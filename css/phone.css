@@ -1,0 +1,211 @@
+/* ---------- phones: no sideways scroll, 40px touch targets, bottom-sheet dialogs ---------- */
+@media (max-width: 760px) {
+  .main {
+    padding: 0 16px 40px;
+  }
+  .btn {
+    height: 40px;
+  }
+  .choice-btn,
+  .choice-menu button {
+    height: 40px;
+  }
+  .grid .rowcard .row-del {
+    width: 32px;
+    height: 32px;
+  }
+  /* phones step page by page; the line under Prev / Next says where they are */
+  .pg-nums {
+    display: none;
+  }
+  .pager .pg-step {
+    flex: 1;
+  }
+  .cal-day {
+    min-height: 44px;
+  }
+  .cal-title {
+    min-width: 0;
+    flex: 1;
+  }
+  .cal-head .btn {
+    margin-left: 0;
+  }
+  /* Gallery's 3 columns leave ~110px cards on a phone: cap at 2 */
+  .grid[data-cols="3"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* no hardware keyboard on a phone: the shortcut list is noise */
+  #kbd-help,
+  .kbd-only {
+    display: none;
+  }
+  /* 16px stops iOS zooming into a focused field */
+  select,
+  input,
+  textarea {
+    font-size: 16px !important;
+  }
+  select,
+  input[type="date"],
+  input[type="text"],
+  input[type="number"],
+  input[type="search"],
+  input:not([type]) {
+    height: 40px;
+  }
+  /* dialogs become a bottom sheet just below the status bar; only .modal-body scrolls */
+  .modal-bg {
+    padding: 10px 0 0;
+    padding-top: calc(10px + var(--safe-t));
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .modal,
+  .modal.sm {
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    border-radius: var(--rxl) var(--rxl) 0 0;
+    margin: 0;
+    animation: sheet-up 0.28s var(--ease);
+  }
+  .modal.sheet-drag {
+    will-change: transform;
+  }
+  .modal-bg.sheet-closing {
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+  .page-head {
+    padding-top: 8px;
+  }
+  .page-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: var(--r);
+  }
+  .page-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+  .page-title {
+    font-size: 26px;
+  }
+  /* settings rows: name + remove on line one, the ten swatches as a grid of equal cells
+     that shrink with the card (padding keeps the selected ring unclipped) */
+  .opt-row {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .opt-name {
+    flex: 1 1 auto;
+  }
+  .opt-del {
+    order: 2;
+  }
+  .swatches {
+    order: 3;
+    flex: 1 1 100%;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+    justify-items: center;
+    gap: 4px;
+    padding: 4px;
+  }
+  .swatch {
+    width: 100%;
+    max-width: 32px;
+    height: auto;
+    aspect-ratio: 1;
+  }
+  .theme-row .seg {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+  .seg-btn {
+    height: 38px;
+    padding: 0 8px;
+  }
+  .tabbar {
+    margin: 14px 0;
+  }
+  .tab {
+    font-size: 11px;
+    letter-spacing: -0.01em;
+  }
+  /* search + primary action on one row, the filter chips scroll sideways below it */
+  .tab-tools {
+    gap: 10px 8px;
+  }
+  .tab-tools input.q {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+  }
+  .tab-tools .btn.primary {
+    flex: none;
+    margin-left: 0;
+  }
+  .tab-tools .filters {
+    order: 1;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: 0 -16px;
+    padding: 0 16px 2px;
+  }
+  .tab-tools .filters::-webkit-scrollbar {
+    display: none;
+  }
+  .tab-tools select {
+    flex: none;
+    height: 40px;
+  }
+  .modal-body,
+  .modal.sm .modal-body {
+    padding: 68px 16px calc(32px + var(--safe-b));
+  }
+  .modal-title {
+    font-size: 24px;
+  }
+  .prop-k {
+    flex-basis: 110px;
+  }
+  /* editor rows: a 40px control in a 2px-padded cell, so the label matches its 44px */
+  .prop:has(input, select, .vref) .prop-k {
+    height: 44px;
+  }
+  /* one line: crumb, actions, ✕ (top-right, room kept for it); the actions drop to a
+     second line only when they don't fit beside the crumb. */
+  .modal-bar {
+    min-height: 56px;
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding: 8px 52px 8px 18px;
+  }
+  .modal-crumb {
+    line-height: 40px;
+  }
+  /* with a record's own actions there is no room for the crumb too (it would land on a row of
+     its own under them); the big title below already names the record */
+  .modal-bar.has-extra .modal-crumb {
+    display: none;
+  }
+  .bar-actions {
+    gap: 4px;
+  }
+  .bar-actions .btn.ghost {
+    padding: 0 10px;
+  }
+  .bar-actions [data-close] {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+  }
+}

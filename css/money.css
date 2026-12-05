@@ -1,0 +1,150 @@
+/* ============ Money Tracker additions ============ */
+/* signed amounts: money in is green, money out red, transfers plain */
+.amt-income {
+  color: var(--tag-green-tx);
+}
+.amt-expense {
+  color: var(--tag-red-tx);
+}
+.row-amt {
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  margin: 2px 0 6px;
+}
+.num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.list-sum {
+  margin: 0 0 10px;
+}
+/* read-only tables inside a view: rows, an amount column, a small action column */
+.vtable td.act {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+.vtable tr.click {
+  cursor: pointer;
+}
+.vtable tr.click:focus-visible {
+  outline: none;
+  box-shadow: inset var(--ring);
+}
+.vtable .hint {
+  font-size: 12.5px;
+}
+.ptable input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  accent-color: var(--acc);
+}
+.sp-table td:first-child {
+  width: 40%;
+}
+.sp-table .sp-ctl input.calc {
+  width: 110px;
+}
+#sp-sum.warn {
+  color: var(--red);
+  font-weight: 600;
+}
+/* Summary: spending by category, one bar per category */
+.catbars {
+  display: grid;
+  gap: 8px;
+}
+.catbar {
+  display: grid;
+  grid-template-columns: minmax(90px, 150px) 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.catbar-track {
+  height: 10px;
+  border-radius: 999px;
+  background: var(--bg-side);
+  overflow: hidden;
+}
+.catbar-fill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tag-gray-tx);
+}
+.catbar-fill.tag-gray { background: var(--tag-gray-tx); }
+.catbar-fill.tag-brown { background: var(--tag-brown-tx); }
+.catbar-fill.tag-orange { background: var(--tag-orange-tx); }
+.catbar-fill.tag-yellow { background: var(--tag-yellow-tx); }
+.catbar-fill.tag-green { background: var(--tag-green-tx); }
+.catbar-fill.tag-cyan { background: var(--tag-cyan-tx); }
+.catbar-fill.tag-blue { background: var(--tag-blue-tx); }
+.catbar-fill.tag-purple { background: var(--tag-purple-tx); }
+.catbar-fill.tag-pink { background: var(--tag-pink-tx); }
+.catbar-fill.tag-red { background: var(--tag-red-tx); }
+.card .svg-wrap {
+  box-shadow: none;
+  padding: 4px 0 0;
+}
+@media (max-width: 760px) {
+  .catbar {
+    grid-template-columns: 96px 1fr auto;
+    gap: 8px;
+  }
+  .sp-table .sp-ctl input.calc {
+    width: 96px;
+  }
+}
+/* the rail gives its labels more room each side, so "Transactions" fits without an ellipsis */
+@media (min-width: 900px) {
+  .tabs {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .tab {
+    padding-left: 0;
+    padding-right: 0;
+  }
+}
+/* a list with an add field under it (a split's people): no rule under the last row, and a gap
+   so the field does not sit on the line */
+.ptable:has(+ .opt-add) tbody tr:last-child td {
+  border-bottom: none;
+}
+.ptable + .opt-add {
+  margin-top: 10px;
+}
+/* an amount with its currency (and the rate row): the number takes the room, the code sits beside */
+.prop-v:has(> .money-in) {
+  padding: 2px 0;
+}
+.money-in {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.money-in > input {
+  flex: 1;
+  min-width: 0;
+}
+.money-in > select {
+  flex: none;
+  width: 104px;
+}
+.money-in > .hint {
+  flex: none;
+  padding: 0 4px;
+}
+.opt-row .acc-cur {
+  flex: none;
+  width: 88px;
+}
+.hint.warn {
+  color: var(--red);
+  font-weight: 600;
+}

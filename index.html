@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Money Tracker</title>
+    <link rel="icon" type="image/png" href="icon.png" />
+    <link rel="stylesheet" href="style.css" />
+    <script>
+      /* apply the saved theme before first paint so the page never flashes the wrong one */
+      try {
+        const t = localStorage.getItem("money-tracker-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {}
+    </script>
+  </head>
+  <body>
+    <header class="hdr">
+      <div class="hdr-left">
+        <span class="hdr-badge">
+          <img class="hdr-logo" src="icon.png" alt="" width="28" height="28" />
+        </span>
+      </div>
+      <span class="crumb" id="crumb-page">Transactions</span>
+      <div class="hdr-right">
+        <button type="button" class="iconbtn hdr-pill" id="kbd-help" title="Keyboard shortcuts (?)"
+          aria-label="Keyboard shortcuts">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.5" y="4" width="13" height="8.5" rx="1.5" /><path d="M4 6.5h.01M6.5 6.5h.01M9 6.5h.01M11.5 6.5h.01M4 9h.01M11.5 9h.01M6 9.8h4" /></svg>
+        </button>
+        <!-- Settings is a page, not a tab: appearance, value lists, data on this device, about -->
+        <button type="button" class="iconbtn hdr-pill" id="settings-btn" title="Settings (,)"
+          aria-label="Settings">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" /></svg>
+        </button>
+      </div>
+    </header>
+    <main class="main">
+      <div class="page-head">
+        <div class="page-icon" id="page-icon" aria-hidden="true"></div>
+        <div class="page-head-text">
+          <h1 class="page-title" id="page-title">Transactions</h1>
+          <p class="page-sub" id="page-sub"></p>
+        </div>
+      </div>
+      <div class="tabbar">
+        <!-- bottom tab bar on phones, left rail from 900px; line icons: patterns.md §11 -->
+        <nav class="tabs" aria-label="Tabs">
+          <button class="tab on" data-t="txns" title="Transactions (1)">
+            <span class="tab-ic">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M16 5H5.5A2.5 2.5 0 0 0 3 7.5v10A2.5 2.5 0 0 0 5.5 20h12a2 2 0 0 0 2-2v-9.5a2 2 0 0 0-2-2H5.5" />
+                <path d="M15.5 13.5h.01" />
+              </svg>
+            </span>
+            <span class="tab-tx">Transactions</span>
+          </button>
+          <button class="tab" data-t="groups" title="Splits (2)">
+            <span class="tab-ic">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="9" cy="8.5" r="3" />
+                <path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" />
+                <path d="M15.5 5.5a3 3 0 0 1 0 6M17.5 14.5a5.5 5.5 0 0 1 3 5" />
+              </svg>
+            </span>
+            <span class="tab-tx">Splits</span>
+          </button>
+          <button class="tab" data-t="summary" title="Summary (3)">
+            <span class="tab-ic">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 19.5h16" />
+                <rect x="5.5" y="11.5" width="3" height="8" rx="1" />
+                <rect x="10.5" y="6.5" width="3" height="13" rx="1" />
+                <rect x="15.5" y="9" width="3" height="10.5" rx="1" />
+              </svg>
+            </span>
+            <span class="tab-tx">Summary</span>
+          </button>
+        </nav>
+        <div class="tab-tools" id="tab-tools"></div>
+      </div>
+      <section class="sec on" id="sec-txns"></section>
+      <section class="sec" id="sec-groups"></section>
+      <section class="sec" id="sec-summary"></section>
+      <section class="sec" id="sec-settings"></section>
+    </main>
+    <script src="data/seed.js"></script>
+    <script src="js/helpers.js"></script>
+    <script src="js/currency.js"></script>
+    <script src="js/formula-input.js"></script>
+    <script src="js/state.js"></script>
+    <script src="js/archive.js"></script>
+    <script src="js/page-shell.js"></script>
+    <script src="js/ask.js"></script>
+    <script src="js/pagination.js"></script>
+    <script src="js/history-calendar.js"></script>
+    <script src="js/transactions-tab.js"></script>
+    <script src="js/toolbar.js"></script>
+    <script src="js/view-dialog.js"></script>
+    <script src="js/transaction-modal.js"></script>
+    <script src="js/splits-model.js"></script>
+    <script src="js/splits-tab.js"></script>
+    <script src="js/group-modal.js"></script>
+    <script src="js/expense-modal.js"></script>
+    <script src="js/summary-tab.js"></script>
+    <script src="js/settings.js"></script>
+    <script src="js/about.js"></script>
+    <script src="js/help.js"></script>
+    <script src="js/theme.js"></script>
+    <script src="js/choice-menus.js"></script>
+    <script src="js/shortcuts.js"></script>
+    <script src="js/modal-bindings.js"></script>
+    <script src="js/phone-bars.js"></script>
+    <script src="js/tab-swipe.js"></script>
+    <script src="js/view-swipe.js"></script>
+    <script src="script.js"></script>
+  </body>
+</html>

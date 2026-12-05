@@ -1,0 +1,46 @@
+/* ---------- phones & tablets: auto-hiding dialog bar (.modal-bar) ---------- */
+@media (max-width: 1024px), (hover: none) and (pointer: coarse) {
+  .modal,
+  .modal.sm {
+    position: relative;
+  }
+  /* sits over .modal-body so sliding it up on scroll-down gives the dialog full height */
+  .modal-bar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    background: var(--pop);
+    background: color-mix(in srgb, var(--pop) 92%, transparent);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    transition: transform 0.18s ease;
+  }
+  .modal-bar.bar-hide {
+    transform: translateY(-100%);
+    pointer-events: none;
+  }
+  .modal-body {
+    padding-top: 84px;
+  }
+  .modal.sm .modal-body {
+    padding-top: 76px;
+  }
+}
+/* ---------- Snaptic: the page bar follows the messenger's collapsing title bar ---------- */
+.host-title-bar .hdr {
+  transform: translateY(calc(-100% * var(--host-bar, 0)));
+  transition: none;
+}
+.host-title-bar .hdr.host-bar-anim {
+  transition: transform 0.25s ease;
+}
+.host-title-bar .hdr.host-bar-hidden {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .host-title-bar .hdr.host-bar-anim {
+    transition: none;
+  }
+}

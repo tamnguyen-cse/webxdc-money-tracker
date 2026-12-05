@@ -1,0 +1,38 @@
+/* ---------- pager under long lists (js/pagination.js) ---------- */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 22px 0 4px;
+}
+.pg-nums {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.pager .pg-num {
+  min-width: 36px;
+  padding: 0 10px;
+  box-shadow: none;
+  background: none;
+  color: var(--muted);
+}
+.pager .pg-num:hover {
+  background: var(--hover);
+}
+.pager .pg-num.on {
+  background: var(--acc-soft);
+  color: var(--acc);
+}
+.pg-gap {
+  color: var(--faint);
+  padding: 0 4px;
+}
+.pg-of {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 13px;
+  color: var(--faint);
+}

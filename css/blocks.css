@@ -1,0 +1,11 @@
+/* ---------- blocks / cards ---------- */
+.card {
+  background: var(--card);
+  border-radius: var(--rl);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+  margin-bottom: 14px;
+  transition:
+    transform 0.1s,
+    box-shadow 0.15s;
+}

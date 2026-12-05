@@ -1,0 +1,85 @@
+/* ---------- buttons: pills; secondary = hairline ring, primary = indigo with a glow ---------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 99px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--border-strong);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 620;
+  letter-spacing: 0.005em;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s,
+    transform 0.08s;
+}
+.btn:hover {
+  background: var(--bg-side);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.btn.primary {
+  background: var(--acc);
+  box-shadow: var(--acc-glow);
+  color: var(--acc-ink);
+}
+.btn.primary:hover {
+  background: var(--acc-hover);
+}
+.btn.primary:focus-visible {
+  box-shadow: var(--ring), var(--acc-glow);
+}
+.btn.danger {
+  color: var(--red);
+}
+.btn.danger:hover {
+  background: var(--red-soft);
+}
+.iconbtn {
+  border: none;
+  background: none;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  cursor: pointer;
+  font-size: 14px;
+  color: var(--muted);
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.iconbtn svg {
+  width: 20px;
+  height: 20px;
+}
+.iconbtn:hover {
+  background: var(--press);
+  color: var(--text);
+}
+/* the gear while the Settings page is showing */
+#settings-btn.on {
+  background: var(--acc-soft);
+  color: var(--acc);
+}

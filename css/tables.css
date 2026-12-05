@@ -1,0 +1,89 @@
+/* ---------- tables: hairline rows, small uppercase headers ---------- */
+table.hist,
+table.ptable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+table.hist th,
+table.hist td,
+.ptable th,
+.ptable td {
+  text-align: left;
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: middle;
+}
+table.hist th,
+.ptable th {
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--faint);
+}
+table.hist tbody tr:hover,
+.ptable tbody tr:hover {
+  background: var(--hover);
+}
+/* editable cells: transparent until hovered/focused, like a database table */
+.ptable input,
+.ptable select {
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 14px;
+  background-color: transparent;
+  box-shadow: none;
+}
+.ptable select {
+  padding-right: 26px;
+}
+.ptable input:hover,
+.ptable select:hover {
+  background-color: var(--bg-side);
+}
+.ptable input:focus,
+.ptable select:focus {
+  background-color: var(--pop);
+  box-shadow: var(--ring);
+}
+.ptable input[type="number"] {
+  width: 72px;
+}
+.svg-wrap {
+  background: var(--card);
+  border-radius: var(--rl);
+  box-shadow: var(--shadow-card);
+  padding: 16px 18px;
+  overflow-x: auto;
+  margin-bottom: 14px;
+}
+/* chart marks take theme colours; CSS overrides the SVG presentation attributes */
+.svg-wrap line {
+  stroke: var(--border-strong);
+}
+.svg-wrap text {
+  fill: var(--faint);
+}
+.svg-wrap polyline {
+  stroke: var(--acc);
+}
+.svg-wrap circle,
+.svg-wrap rect {
+  fill: var(--acc);
+}
+.svg-wrap h3 {
+  font-size: 13px;
+  font-weight: 720;
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  color: var(--faint);
+  margin-bottom: 10px;
+}
+/* inside a card the chart shouldn't draw a second border */
+.card .svg-wrap {
+  box-shadow: none;
+  padding: 0;
+  margin-bottom: 0;
+  border-radius: 0;
+}
