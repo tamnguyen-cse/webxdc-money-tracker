@@ -199,9 +199,16 @@ function addListValue(key, name) {
     inp.focus({ preventScroll: true });
   }
 }
+let tabBeforeSettings = "txns";
 function openSettings() {
   if (modalOpen()) return; // a dialog is modal: the page stays put until it closes
+  if (ui.tab !== "settings") tabBeforeSettings = ui.tab;
   ui.tab = "settings";
+  render();
+}
+function closeSettings() {
+  if (modalOpen() || ui.tab !== "settings") return;
+  ui.tab = tabBeforeSettings;
   render();
 }
 

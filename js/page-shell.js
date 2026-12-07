@@ -95,10 +95,10 @@ function render() {
   $("#page-icon").className = "page-icon tag-" + (PAGE_TINT[ui.tab] || "gray");
   $("#page-title").textContent = title;
   $("#page-sub").textContent = pageSummary();
-  $("#crumb-page").textContent = title;
   document
     .querySelectorAll(".tab")
     .forEach((b) => b.classList.toggle("on", b.dataset.t === ui.tab));
+  placeTabIndicator();
   document
     .querySelectorAll(".sec")
     .forEach((s) => s.classList.toggle("on", s.id === "sec-" + ui.tab));
@@ -166,6 +166,7 @@ function mountModal(root, html, same, barHide) {
   }
 }
 function renderModal() {
+  syncBackButton();
   const root = modalRoot();
   const key = modalKey();
   const same = key && key === shownModal;

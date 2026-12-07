@@ -28,19 +28,42 @@
     padding-top: 76px;
   }
 }
-/* ---------- Snaptic: the page bar follows the messenger's collapsing title bar ---------- */
-.host-title-bar .hdr {
-  transform: translateY(calc(-100% * var(--host-bar, 0)));
-  transition: none;
+/* ---------- Snaptic: one combined bar under the messenger's minimal title bar ----------
+   With `html.glass-bar` (bindTitleBar in js/title-bar.js) the messenger floats Close (left) and its
+   menu (right) over the app; the app's own title and Settings fill the same 44px row between them
+   and stay put on scroll. */
+.glass-bar .hdr {
+  --row: 44px;
+  --beside: 64px; /* the messenger's button (16px margin + 36px) and a gap */
+  --beside-min: 0px;
+  min-height: 0;
+  height: var(--safe-t);
+  gap: 8px;
+  padding: calc(var(--safe-t) - var(--row))
+    max(calc(var(--beside) + env(safe-area-inset-right, 0px)), var(--beside-min)) 0
+    max(calc(var(--beside) + env(safe-area-inset-left, 0px)), var(--beside-min));
+  align-items: center;
 }
-.host-title-bar .hdr.host-bar-anim {
-  transition: transform 0.25s ease;
+.glass-bar .hdr.bar-hide {
+  transform: none;
+  opacity: 1;
+  pointer-events: auto;
 }
-.host-title-bar .hdr.host-bar-hidden {
-  pointer-events: none;
+.glass-bar .hdr-brand,
+.glass-bar .iconbtn.hdr-pill {
+  height: 36px;
 }
-@media (prefers-reduced-motion: reduce) {
-  .host-title-bar .hdr.host-bar-anim {
-    transition: none;
-  }
+.glass-bar .iconbtn.hdr-pill {
+  width: 36px;
+}
+.glass-bar .hdr-brand {
+  visibility: visible;
+}
+.glass-bar .hdr-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+.glass-bar .hdr-name {
+  font-size: 14.5px;
 }

@@ -1,4 +1,4 @@
-/* ---------- app bar: floating icon badge left, centred tab name, glass buttons right ---------- */
+/* ---------- app bar: app title in the middle, glass buttons right ---------- */
 .hdr {
   position: sticky;
   top: 0;
@@ -9,10 +9,21 @@
   align-items: center;
   gap: 12px;
   padding: calc(8px + var(--safe-t)) 14px 8px;
-  background: var(--hdr-fade);
   transition:
     transform 0.22s var(--ease),
     opacity 0.18s ease;
+}
+.hdr::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 -18px;
+  z-index: -1;
+  background: var(--hdr-fade);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 62%, transparent 100%);
+  pointer-events: none;
 }
 .hdr.bar-hide {
   transform: translateY(-100%);
@@ -20,46 +31,38 @@
   pointer-events: none;
 }
 .hdr-left {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
   min-width: 0;
 }
-.hdr-badge {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 42px;
+.hdr-brand {
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
   height: 42px;
-  border-radius: 50%;
-  background: var(--glass-btn-bg);
-  box-shadow: var(--glass-btn-shadow);
-  -webkit-backdrop-filter: blur(2px) saturate(1.8);
-  backdrop-filter: blur(2px) saturate(1.8);
+  text-shadow: var(--glass-tx-shadow);
 }
 .hdr-logo {
   display: block;
-  width: 26px;
-  height: 26px;
+  flex: none;
+  width: 24px;
+  height: 24px;
   border-radius: 7px;
 }
-/* desktop already shows the app logo at the top of the left rail */
-@media (min-width: 900px) {
-  .hdr-badge {
-    display: none;
-  }
-}
-.crumb {
-  justify-self: center;
-  text-align: center;
-  max-width: 100%;
-  font-size: 18px;
+.hdr-name {
+  min-width: 0;
+  font-size: 15.5px;
   font-weight: 720;
   letter-spacing: -0.02em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+@media (min-width: 900px) {
+  .hdr-brand {
+    visibility: hidden;
+  }
 }
 .hdr-right {
   display: flex;
@@ -78,7 +81,6 @@
   backdrop-filter: blur(2px) saturate(1.8);
   color: var(--text);
 }
-.hdr-badge::after,
 .iconbtn.hdr-pill::after,
 .tabs::after {
   content: "";

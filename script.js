@@ -1,6 +1,6 @@
 /* ============================================================
    Money Tracker — app logic
-   Template: sync-app-style 2026-12-04 (upgrades: the skill's references/changelog.md)
+   Template: sync-app-style 2026-12-07.7 (upgrades: the skill's references/changelog.md)
    Code: one file per section in js/, loaded by index.html in order; this file keeps the
    header and init().
    Data model (localStorage key LS in js/helpers.js, seeded from data/seed.js):
@@ -51,6 +51,7 @@ function init() {
   bindChoicePicks();
   bindKeyboardReset();
   bindBarScroll();
+  bindTitleBar();
   bindSwipe();
   bindViewSwipe();
   render();

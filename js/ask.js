@@ -34,6 +34,7 @@ function renderAsk() {
   }
   modalRoot().toggleAttribute("inert", !!askUI);
   setBgInert(modalOpen());
+  syncBackButton();
   if (!askUI) {
     askEl.innerHTML = "";
     return;

@@ -150,6 +150,44 @@
   outline: none;
   box-shadow: var(--ring);
 }
+/* the selected tab's capsule slides between tabs (js/tab-indicator.js); the spring curve
+   overshoots a little, as the iOS tab bar does */
+.tab-ind {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  background: var(--glass-active);
+  box-shadow: var(--glass-active-shadow);
+  pointer-events: none;
+}
+.tab-ind.ready {
+  transition:
+    transform 0.36s cubic-bezier(0.34, 1.32, 0.5, 1),
+    width 0.36s cubic-bezier(0.34, 1.32, 0.5, 1),
+    height 0.22s var(--ease),
+    opacity 0.16s ease;
+}
+.tab-ind.off {
+  opacity: 0;
+}
+.tabs.has-ind .tab {
+  position: relative;
+  z-index: 1;
+}
+.tabs.has-ind .tab.on {
+  background: transparent;
+  box-shadow: none;
+}
+.tabs.has-ind .tab.on:focus-visible {
+  box-shadow: var(--ring);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tab-ind.ready {
+    transition: opacity 0.16s ease;
+  }
+}
 /* scrolling down compacts the bottom dock (narrower pill, icons only) for more reading space */
 @media (max-width: 899px) {
   .tabs.bar-compact {
@@ -243,7 +281,8 @@
   .tab.on .tab-ic {
     background: var(--acc-soft);
   }
-  .tabs::after {
+  .tabs::after,
+  .tab-ind {
     display: none;
   }
   .tabs::before {

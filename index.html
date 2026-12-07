@@ -17,12 +17,12 @@
   </head>
   <body>
     <header class="hdr">
-      <div class="hdr-left">
-        <span class="hdr-badge">
-          <img class="hdr-logo" src="icon.png" alt="" width="28" height="28" />
-        </span>
+      <div class="hdr-left"></div>
+      <!-- the app's own title: logo + name; the page heading below names the tab -->
+      <div class="hdr-brand">
+        <img class="hdr-logo" src="icon.png" alt="" width="24" height="24" />
+        <span class="hdr-name">Money Tracker</span>
       </div>
-      <span class="crumb" id="crumb-page">Transactions</span>
       <div class="hdr-right">
         <button type="button" class="iconbtn hdr-pill" id="kbd-help" title="Keyboard shortcuts (?)"
           aria-label="Keyboard shortcuts">
@@ -111,6 +111,8 @@
     <script src="js/shortcuts.js"></script>
     <script src="js/modal-bindings.js"></script>
     <script src="js/phone-bars.js"></script>
+    <script src="js/title-bar.js"></script>
+    <script src="js/tab-indicator.js"></script>
     <script src="js/tab-swipe.js"></script>
     <script src="js/view-swipe.js"></script>
     <script src="script.js"></script>

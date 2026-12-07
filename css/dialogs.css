@@ -6,7 +6,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px 16px;
+  /* the safe area keeps a dialog clear of the status bar and of a messenger's floating title
+     bar buttons (Snaptic's Close and menu, which take the top inset in landscape too) */
+  padding: calc(24px + var(--safe-t)) calc(16px + env(safe-area-inset-right, 0px))
+    calc(24px + var(--safe-b)) calc(16px + env(safe-area-inset-left, 0px));
   z-index: 200; /* above .hdr (100) and .tabs (110) */
   overflow-y: auto;
   animation: fade-in 0.18s ease;
@@ -17,8 +20,9 @@
   box-shadow: var(--shadow-modal);
   width: 100%;
   max-width: 960px;
-  min-height: 78vh;
-  max-height: calc(100vh - 48px);
+  --modal-room: calc(100vh - 48px - var(--safe-t) - var(--safe-b));
+  min-height: min(78vh, var(--modal-room));
+  max-height: var(--modal-room);
   display: flex;
   flex-direction: column;
   overflow: hidden;

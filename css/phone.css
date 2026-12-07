@@ -209,3 +209,61 @@
     right: 10px;
   }
 }
+/* ---------- a phone on its side ----------
+   Last in the file so it wins over the narrow-phone block above (an iPhone SE on its side is
+   667px wide). Snaptic's buttons sit 38px from the screen's edges, beside the sensor
+   housing, whatever side inset the page is given, so its bar keeps 38 + 36 + a gap clear. */
+@media (orientation: landscape) and (max-height: 500px) {
+  .glass-bar .hdr {
+    --beside-min: 82px;
+  }
+  /* a phone on its side is too short for a centred card: a dialog fills the whole screen,
+     edge to edge. Its bar moves down by --bar-top to clear the status bar, and its bar and body
+     keep the side insets (the sensor housing) clear. */
+  .modal-bg {
+    padding: 0;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .modal,
+  .modal.sm {
+    --bar-top: var(--safe-t);
+    --side-l: max(22px, calc(12px + env(safe-area-inset-left, 0px)));
+    --side-r: max(12px, calc(12px + env(safe-area-inset-right, 0px)));
+    --body-l: max(56px, calc(24px + env(safe-area-inset-left, 0px)));
+    --body-r: max(56px, calc(24px + env(safe-area-inset-right, 0px)));
+    max-width: none;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    max-height: 100%;
+    border-radius: 0;
+    box-shadow: none;
+    margin: 0;
+  }
+  .modal-bar {
+    min-height: calc(60px + var(--bar-top));
+    padding: calc(10px + var(--bar-top)) var(--side-r) 8px var(--side-l);
+  }
+  /* in the bar's row, not pinned to the corner as on a narrow phone held upright */
+  .bar-actions [data-close] {
+    position: static;
+  }
+  .modal-body,
+  .modal.sm .modal-body {
+    padding: calc(84px + var(--bar-top)) var(--body-r) 32px var(--body-l);
+  }
+  /* Under Snaptic's bar the dialog's bar sits in the messenger's row (it ends at the top inset
+     and is 44px high; the bar's items are centred 31px below the bar's top), so Close and the
+     menu sit in the dialog's own bar, as they do in the page bar. Bar and body keep 82px clear
+     on each side for them, which also clears the sensor housing.
+     53 = 44 (the row) - 22 (half the row) + 31. */
+  .glass-bar .modal,
+  .glass-bar .modal.sm {
+    --bar-top: max(0px, calc(var(--safe-t) - 53px));
+    --side-l: 82px;
+    --side-r: 82px;
+    --body-l: 82px;
+    --body-r: 82px;
+  }
+}
