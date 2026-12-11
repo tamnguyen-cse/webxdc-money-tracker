@@ -1,0 +1,20 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 100,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "all",
+  "arrowParens": "always",
+  "endOfLine": "lf",
+  "ignorePatterns": [
+    "dist/",
+    "node_modules/",
+    "src/components/liquid-glass/",
+    "/index.html",
+    "/script.js",
+    "/style.css",
+    "**/*.md"
+  ]
+}

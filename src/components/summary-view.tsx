@@ -1,0 +1,219 @@
+import { useState } from "react";
+
+import { Hero, Stat } from "@/components/hero";
+import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
+import { GlassCard } from "@/components/liquid-glass";
+import { GlassSelect } from "@/components/liquid-glass/glass-select";
+import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
+import { categorySpend, last12, monthTotals, signed, txnMonths } from "@/lib/ledger";
+import { MONTHS, colourIn, live, monthName, plural, today } from "@/lib/model";
+import { CUR_CODES, type Cur, isCur, moneyMinor } from "@/lib/money";
+import type { Ctx } from "@/lib/nav";
+import { myBalance, myLine } from "@/lib/splits";
+
+/* Income and spending per month from Transactions (archived ones included: the money still
+   moved; transfers left out). Everything in one currency, the main one unless picked here. */
+
+function BarChart({ bars }: { bars: { x: string; y: number; label: string }[] }) {
+  if (!bars.some((b) => b.y)) return <Hint>No spending yet.</Hint>;
+  const W = 560;
+  const H = 170;
+  const P = 30;
+  const max = Math.max(...bars.map((b) => b.y), 1);
+  const bw = Math.min((W - 2 * P) / bars.length, 96);
+  const x0 = P + (W - 2 * P - bw * bars.length) / 2;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Spending per month">
+      <line x1={P} y1={H - P} x2={W - P} y2={H - P} className="stroke-current opacity-20" />
+      {bars.map((b, i) => {
+        const bh = (b.y * (H - 2 * P)) / max;
+        return (
+          <g key={b.label}>
+            <rect
+              x={x0 + i * bw + 3}
+              y={H - P - bh}
+              width={bw - 6}
+              height={bh}
+              rx={3}
+              className="fill-emerald-500"
+            >
+              <title>{b.label}</title>
+            </rect>
+            <text
+              x={x0 + i * bw + bw / 2}
+              y={H - P + 14}
+              fontSize={9}
+              textAnchor="middle"
+              className="fill-current opacity-60"
+            >
+              {b.x}
+            </text>
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; cur: Cur }) {
+  if (!rows.length) return <Hint>No spending this month.</Hint>;
+  const max = rows[0]?.[1] ?? 1;
+  return (
+    <div className="flex flex-col gap-2">
+      {rows.map(([c, v]) => {
+        const colour = colourIn(ctx.data, "categories", c);
+        return (
+          <div key={c} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-2">
+            <span className="min-w-0">
+              <Pill text={c} colour={colour} />
+            </span>
+            <span className="h-2.5 overflow-hidden rounded-full bg-current/5">
+              <span
+                className={`tag-${colour} block h-full rounded-full !bg-current`}
+                style={{ width: `${Math.max(2, Math.round((v / max) * 100))}%` }}
+              />
+            </span>
+            <span className="text-sm tabular-nums">{moneyMinor(v, cur)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function SummaryView({ ctx }: { ctx: Ctx }) {
+  const { data, rates } = ctx;
+  const months = txnMonths(data);
+  const [picked, setPicked] = useState("");
+  const [pickedCur, setPickedCur] = useState("");
+  const m = picked && months.includes(picked) ? picked : (months[0] ?? today().slice(0, 7));
+  const cur: Cur = isCur(pickedCur) ? pickedCur : data.settings.currency;
+  const fmt = (c: number) => moneyMinor(c, cur);
+  const t = monthTotals(data, m, cur, rates);
+  const net = t.income - t.expense;
+  const span = last12(m);
+  const bars = span.map((x) => {
+    const y = monthTotals(data, x, cur, rates).expense;
+    return { x: MONTHS[+x.slice(5, 7) - 1] ?? "", y, label: `${monthName(x)}: ${fmt(y)} spent` };
+  });
+  const table = [...span].reverse().flatMap((x) => {
+    const mt = monthTotals(data, x, cur, rates);
+    return mt.list.length ? [{ x, ...mt }] : [];
+  });
+  const days: Record<string, DayEntry[]> = {};
+  for (const tx of data.transactions) {
+    if (!tx.date) continue;
+    (days[tx.date] ??= []).push({
+      key: tx.id,
+      label: tx.name,
+      right: signed(tx),
+      onOpen: () => ctx.go({ kind: "txn", id: tx.id }),
+    });
+  }
+  const open = live(data.groups).filter((g) => myBalance(g));
+
+  return (
+    <>
+      <Hero tone="green">
+        <GlassCard className="mx-auto w-full max-w-sm p-4">
+          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
+            {monthName(m)} · in {cur}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat value={fmt(t.income)} label="income" />
+            <Stat value={fmt(t.expense)} label="spent" />
+            <Stat value={fmt(net)} label="net" />
+            <Stat
+              value={t.income ? `${Math.round((net / t.income) * 100)}%` : "—"}
+              label="saved of income"
+            />
+          </div>
+        </GlassCard>
+        <div className="grid grid-cols-2 gap-2">
+          <GlassSelect
+            label={<span className="sr-only">Month</span>}
+            value={m}
+            onValueChange={(v) => v && setPicked(v)}
+            options={(months.length ? months : [m]).map((x) => ({ value: x, label: monthName(x) }))}
+            className="w-full gap-0"
+          />
+          <GlassSelect
+            label={<span className="sr-only">Show in</span>}
+            value={cur}
+            onValueChange={(v) => v && setPickedCur(v)}
+            options={CUR_CODES.map((c) => ({ value: c, label: `In ${c}` }))}
+            className="w-full gap-0"
+          />
+        </div>
+      </Hero>
+      <div className="flex flex-col gap-3">
+        {t.missing > 0 && (
+          <Hint warn>
+            {plural(t.missing, "transaction")} this month left out: no exchange rate to {cur} yet.
+            Refresh rates in Settings when online.
+          </Hint>
+        )}
+        <Panel>
+          <SectionTitle>Spending by category · {monthName(m)}</SectionTitle>
+          <CategoryBars ctx={ctx} rows={categorySpend(t.list, cur, rates)} cur={cur} />
+        </Panel>
+        <Panel>
+          <SectionTitle>Spending · 12 months to {monthName(m)}</SectionTitle>
+          <BarChart bars={bars} />
+          {table.length > 0 && (
+            <table className="mt-3 w-full text-sm tabular-nums">
+              <thead className="text-neutral-500">
+                <tr>
+                  <th className="py-1 text-left font-medium">Month</th>
+                  <th className="text-right font-medium">In</th>
+                  <th className="text-right font-medium">Out</th>
+                  <th className="text-right font-medium">Net</th>
+                </tr>
+              </thead>
+              <tbody>
+                {table.map((r) => {
+                  const n = r.income - r.expense;
+                  return (
+                    <tr key={r.x} className="border-t border-black/5 dark:border-white/10">
+                      <td className="py-1.5">{monthName(r.x)}</td>
+                      <td className="text-right">{fmt(r.income)}</td>
+                      <td className="text-right">{fmt(r.expense)}</td>
+                      <td
+                        className={`text-right ${n < 0 ? "text-red-600 dark:text-red-400" : "text-green-700 dark:text-green-400"}`}
+                      >
+                        {fmt(n)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+        <Panel>
+          <SectionTitle>Transactions by day</SectionTitle>
+          <HistoryCalendar days={days} unit="transaction" month={m} />
+        </Panel>
+        {open.length > 0 && (
+          <Panel>
+            <SectionTitle>Open splits</SectionTitle>
+            <ul className="flex flex-col">
+              {open.map((g) => (
+                <li key={g.id}>
+                  <button
+                    type="button"
+                    onClick={() => ctx.go({ kind: "group", id: g.id })}
+                    className="flex w-full justify-between gap-3 border-b border-black/5 py-2 text-left last:border-b-0 dark:border-white/10"
+                  >
+                    <span className="font-medium text-[#3291FF]">{g.name}</span>
+                    <span className="text-sm text-neutral-500">{myLine(g)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+      </div>
+    </>
+  );
+}

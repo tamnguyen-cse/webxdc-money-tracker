@@ -20,6 +20,6 @@
                accounts: [{ name, color, currency }] }
 */
 window.MT_SEED = {
-  "transactions": [],
-  "groups": []
+  transactions: [],
+  groups: [],
 };

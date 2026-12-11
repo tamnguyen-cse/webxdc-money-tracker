@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Money Tracker</title>
+    <script>
+      /* the saved theme before first paint, so the page never flashes the wrong one */
+      try {
+        const t = localStorage.getItem("money-tracker-theme");
+        if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+      } catch (e) {
+        console.warn("Theme not read:", e);
+      }
+    </script>
+    <!-- served by the messenger, never shipped: defines window.webxdc; Snaptic swaps in its own -->
+    <script vite-ignore src="webxdc.js"></script>
+    <!-- the starting data of a fresh install, read before the app; the bot packs the real one -->
+    <script vite-ignore src="data/seed.js"></script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>
