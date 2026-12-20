@@ -148,17 +148,29 @@ textarea {
   color: var(--tag-pink-tx);
 }
 
-/* Snaptic on iOS floats its Close and menu buttons over the app's top row (webxdc.ts sets
-   html.glass-bar): the app's header then fills that same 44 px row between them. */
+/* Snaptic on iOS floats its Close and menu buttons over the app's top row (@/ui sets
+   html.glass-bar): the app's title moves into that row (TitleBar), so the page starts 20 px
+   under it, clear of a glass button's reach. */
 .glass-bar .app-shell {
-  padding-top: env(safe-area-inset-top);
+  padding-top: calc(env(safe-area-inset-top) + 20px);
 }
-.glass-bar .app-header {
-  height: 44px;
-  padding-inline: 64px;
+
+/* No rubber-band at the page's ends. iOS's bounce moves the page on screen without moving its
+   layout, so glass that pictures the page from its layout (the band's card, the dock's lens)
+   showed text from further down, and a pull past the top left a gap under Snaptic's bar. */
+html {
+  overscroll-behavior-y: none;
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  .glass-bar .app-header {
-    padding-inline: 82px;
+
+/* A soft fill reads on a pane's glass; on a record page's grey it becomes a white panel. */
+[data-record-page] .soft {
+  background: white;
+}
+[data-theme="dark"] [data-record-page] .soft {
+  background: var(--color-neutral-900);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) [data-record-page] .soft {
+    background: var(--color-neutral-900);
   }
 }

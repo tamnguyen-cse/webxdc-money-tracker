@@ -1,7 +1,7 @@
 import { useState } from "react";
 
-import { ChevronIcon, ChevronLeftIcon } from "@/components/icons";
 import { plural, today } from "@/lib/model";
+import { ChevronIcon, BackIcon } from "@/ui";
 
 /* Dated records as a month grid, not a long list: a day's tint shows how many entries it has,
    and picking a day lists them under the grid. */
@@ -80,7 +80,7 @@ export function HistoryCalendar({
             onClick={() => go(-1)}
             className={navBtn}
           >
-            <ChevronLeftIcon />
+            <BackIcon />
           </button>
           <p className="flex-1 text-center font-semibold">
             {new Date(y, m - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}

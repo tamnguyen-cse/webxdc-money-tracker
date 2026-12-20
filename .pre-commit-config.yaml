@@ -1,7 +1,7 @@
 minimum_pre_commit_version: "3.0.0"
 
 # The kit is copied verbatim and the build is generated; hooks must never rewrite either.
-exclude: "^(src/components/liquid-glass/|index\\.html$|script\\.js$|style\\.css$)"
+exclude: "^(src/components/liquid-glass/|src/ui/|index\\.html$|script\\.js$|style\\.css$)"
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks

@@ -1,15 +1,7 @@
 import { type ReactNode, useState } from "react";
 
 import { ask, tell } from "@/components/ask";
-import { BackupIcon, BoxIcon, ChevronIcon, HelpIcon, RestoreIcon } from "@/components/icons";
-import { GlassActionButton, GlassSlideToConfirm, GlassTabs } from "@/components/liquid-glass";
-import {
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+import { BackupIcon, BoxIcon, HelpIcon, RestoreIcon } from "@/components/icons";
 import { curOptions } from "@/components/money-fields";
 import { APP_VERSION } from "@/components/info-sheets";
 import { Hint, Panel, Pill, SectionTitle, Select, SheetBody, fieldClass } from "@/components/ui";
@@ -25,9 +17,26 @@ import {
 } from "@/lib/model";
 import { CUR_CODES, type Cur } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
-import { eraseAll, storageLine } from "@/lib/storage";
-import { type Theme, chooseTheme, currentTheme } from "@/lib/theme";
+import { THEME_KEY, eraseAll, storageLine } from "@/lib/storage";
 import { pickJsonFile, shareFile } from "@/lib/webxdc";
+import {
+  ChevronIcon,
+  GlassActionButton,
+  GlassSlideToConfirm,
+  GlassTabs,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  useBackScreen,
+  type Theme,
+  THEMES,
+  chooseTheme,
+  currentTheme,
+  PANE_GLASS,
+  PANE_PLACE,
+} from "@/ui";
 
 const LISTS: Record<ListKey, { title: string; one: string; hint: string }> = {
   categories: {
@@ -69,6 +78,7 @@ function ValueSheet({
   if (target && target !== last) setLast(target);
   const shown = target ?? last;
   const v = shown && ctx.data.settings[shown.key].find((x) => x.name === shown.name);
+  useBackScreen(!!target && !!v, onClose);
   const edit = (patch: Partial<ListValue>) =>
     ctx.change((s) => {
       const x = shown && s.settings[shown.key].find((y) => y.name === shown.name);
@@ -90,11 +100,12 @@ function ValueSheet({
   };
   return (
     <GlassDialog open={!!target && !!v} onOpenChange={(open) => !open && onClose()}>
-      <GlassDialogContent>
+      <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
         <GlassDialogTitle>{v?.name ?? ""}</GlassDialogTitle>
         {shown && v && (
           <SheetBody>
-            <div role="radiogroup" aria-label="Colour" className="grid grid-cols-5 gap-2">
+            {/* Each choice is the value's own pill in that colour, the current one ringed. */}
+            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
               {COLOURS.map((c) => (
                 <button
                   key={c}
@@ -103,9 +114,9 @@ function ValueSheet({
                   aria-checked={v.color === c}
                   aria-label={c}
                   onClick={() => edit({ color: c })}
-                  className={`tag-${c} h-11 rounded-2xl text-xs font-semibold aria-checked:ring-2 aria-checked:ring-current`}
+                  className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
                 >
-                  {c}
+                  <Pill text={v.name} colour={c} />
                 </button>
               ))}
             </div>
@@ -257,12 +268,6 @@ function SetRow({
   );
 }
 
-const THEMES = [
-  { value: "os", label: "OS" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
-] as const;
-
 export function SettingsView({ ctx }: { ctx: Ctx }) {
   const { fx, note } = useFx();
   const [theme, setTheme] = useState<Theme>(currentTheme);
@@ -312,6 +317,10 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* Settings has no band: a plain heading, as every page without figures to glance at. */}
+      <h1 className="mt-1 px-1 text-[28px] leading-tight font-extrabold tracking-tight">
+        Settings
+      </h1>
       <Panel>
         <SectionTitle>Appearance</SectionTitle>
         <div className="flex items-center justify-between gap-3">
@@ -320,7 +329,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             aria-label="Theme"
             value={theme}
             onValueChange={(v) => {
-              chooseTheme(v as Theme);
+              chooseTheme(v as Theme, THEME_KEY);
               setTheme(v as Theme);
             }}
             options={THEMES}
@@ -413,9 +422,17 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
           <GlassSlideToConfirm
             size="md"
             fillClassName="bg-red-600 text-white"
-            pendingLabel="Erasing"
+            pendingLabel="Confirm to erase"
             successLabel="Erased"
             onConfirm={async () => {
+              // The slide alone is one gesture from losing everything: ask once more. A throw
+              // springs the thumb back.
+              const yes = await ask(
+                "Erase everything?",
+                "Every transaction, split and setting on this device goes. You can’t undo this.",
+                "Erase",
+              );
+              if (!yes) throw new Error("Erase cancelled");
               eraseAll();
               location.reload();
             }}

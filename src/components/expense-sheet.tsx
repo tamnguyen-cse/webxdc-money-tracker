@@ -1,7 +1,6 @@
 import { useState } from "react";
 
 import { ask } from "@/components/ask";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
 import { MoneyFields } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
 import { listOptions } from "@/components/txn-sheets";
@@ -39,6 +38,7 @@ import {
 } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { linkedTxn, removeExpense, shareCents, syncExpenseTxn } from "@/lib/splits";
+import { GlassDialogClose } from "@/ui";
 
 const MODE_LABELS = [
   { value: "even", label: "Evenly" },

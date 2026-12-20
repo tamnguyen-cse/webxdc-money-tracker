@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { AskHost, cancelQuestion } from "@/components/ask";
+import { AskHost } from "@/components/ask";
 import { ExpenseEditor } from "@/components/expense-sheet";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
+import { ChartIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
-import { GlassTabs } from "@/components/liquid-glass";
-import { warmLean } from "@/components/liquid-glass/glass-gather";
-import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { SettingsView } from "@/components/settings-view";
 import { SplitsView } from "@/components/splits-view";
 import { SummaryView } from "@/components/summary-view";
@@ -15,43 +13,28 @@ import { TxnEditor, TxnView } from "@/components/txn-sheets";
 import { getRates, refreshFx, useFx } from "@/lib/fx";
 import type { Ctx, Nav } from "@/lib/nav";
 import { useAppData } from "@/lib/use-app-data";
-import { bindTitleBar, showBackButton } from "@/lib/webxdc";
+import {
+  AFTER_DIALOG_MS,
+  GearIcon,
+  GlassTabs,
+  GlassToaster,
+  TAB_HIGHLIGHT,
+  TitleBar,
+  toast,
+  useGlassBar,
+  useWarmToasts,
+} from "@/ui";
 
 type Tab = "txns" | "splits" | "summary" | "settings";
 
-/* Words only: four tabs with icons do not fit a phone's width at 48 px. */
-const TABS = [
-  { value: "txns", label: "Transactions" },
-  { value: "splits", label: "Splits" },
-  { value: "summary", label: "Summary" },
-  { value: "settings", label: "Settings" },
-] as const;
-
-const TITLES: Record<Tab, string> = {
-  txns: "Transactions",
-  splits: "Splits",
-  summary: "Summary",
-  settings: "Settings",
-};
-
-/* The dialog's pane takes 150 ms to go; a toast that arrives meanwhile draws the page in while
-   the pane is still on it, so the two motions share frames. */
-const AFTER_DIALOG_MS = 200;
-
-/* A toast's first arrival makes the page lean's WebGL context, program and first picture of
-   the page, mid-motion. Made once while the app is idle, the first toast is as smooth as the
-   rest. Toasts stand at the top right. Safari has no requestIdleCallback. */
-function useWarmToasts() {
-  useEffect(() => {
-    const warm = () => warmLean({ x: innerWidth - 120, y: 48 });
-    if ("requestIdleCallback" in window) {
-      const id = requestIdleCallback(warm, { timeout: 2000 });
-      return () => cancelIdleCallback(id);
-    }
-    const id = setTimeout(warm, 800);
-    return () => clearTimeout(id);
-  }, []);
-}
+/* Icons alone, as Instagram's dock: four tabs fit the smallest phone, and each says its name
+   to a screen reader. */
+const TABS: readonly { value: Tab; label: string; icon: ReactNode }[] = [
+  { value: "txns", label: "Transactions", icon: <WalletIcon /> },
+  { value: "splits", label: "Splits", icon: <PeopleIcon /> },
+  { value: "summary", label: "Summary", icon: <ChartIcon /> },
+  { value: "settings", label: "Settings", icon: <GearIcon /> },
+];
 
 /** Rates on start and whenever the device comes back online (they fail quietly offline). */
 function useRatesRefresh() {
@@ -64,31 +47,52 @@ function useRatesRefresh() {
 }
 
 /**
- * The messenger's Close turns into Back while a pane is open; Back does what Escape does (a
- * pane with unsaved changes asks first). Snaptic's title bar is set up once.
+ * Each tab keeps its own window scroll, since one window scroll serves every view: the tab
+ * switched to is scrolled back to where it was left before it paints.
  */
-function useMessengerBar(open: boolean) {
-  useEffect(() => void bindTitleBar(), []);
-  useEffect(() => void showBackButton(open), [open]);
-  useEffect(() => {
-    const back = () => {
-      if (cancelQuestion()) return;
-      const target = document.activeElement ?? document.body;
-      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    };
-    addEventListener("webxdc-back", back);
-    return () => removeEventListener("webxdc-back", back);
+function useTabScroll(tab: Tab): () => void {
+  const shown = useRef(tab);
+  const saved = useRef<Partial<Record<Tab, number>>>({});
+  useLayoutEffect(() => {
+    if (shown.current === tab) return;
+    shown.current = tab;
+    scrollTo(0, saved.current[tab] ?? 0);
+  }, [tab]);
+  return useCallback(() => {
+    saved.current[shown.current] = scrollY;
   }, []);
+}
+
+/**
+ * The app's logo and name. A tab's band holds its own heading, so the bar names the app. Under
+ * Snaptic's minimal bar it sits in the bar's row, between its Close and ⋯, over a soft fade;
+ * elsewhere it heads the page.
+ */
+function Header() {
+  const glassBar = useGlassBar();
+  const brand = (
+    <span className="flex min-w-0 items-center gap-2">
+      <img src="./icon.png" alt="" width={28} height={28} className="rounded-lg" />
+      <span className="truncate text-[15px] font-semibold">Money Tracker</span>
+    </span>
+  );
+  if (glassBar)
+    return (
+      <TitleBar soft>
+        <span className="flex min-w-0 flex-1 justify-center">{brand}</span>
+      </TitleBar>
+    );
+  return <header className="mb-2 flex h-14 items-center">{brand}</header>;
 }
 
 export function App() {
   const { data, error, change } = useAppData();
   const [tab, setTab] = useState<Tab>("txns");
   const [nav, setNav] = useState<Nav>(null);
+  const leaveTab = useTabScroll(tab);
   useFx();
   useWarmToasts();
   useRatesRefresh();
-  useMessengerBar(nav !== null);
 
   const notify = useCallback((text: string) => {
     setTimeout(() => toast.success(text), AFTER_DIALOG_MS);
@@ -96,11 +100,8 @@ export function App() {
   const ctx: Ctx = { data, change, rates: getRates(), go: setNav, notify };
 
   return (
-    <div className="app-shell mx-auto min-h-dvh max-w-2xl px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(96px+env(safe-area-inset-bottom))]">
-      <header className="app-header mb-3 flex h-14 items-center justify-between gap-2">
-        <h1 className="truncate text-2xl font-bold tracking-tight">{TITLES[tab]}</h1>
-        <img src="./icon.png" alt="" className="size-8 rounded-lg" />
-      </header>
+    <div className="app-shell mx-auto min-h-dvh max-w-2xl overflow-x-clip px-4 pt-[max(16px,env(safe-area-inset-top))] pb-[calc(112px+env(safe-area-inset-bottom))]">
+      <Header />
 
       {error && (
         <p
@@ -136,16 +137,29 @@ export function App() {
       <InfoSheets ctx={ctx} nav={nav} />
       <AskHost />
 
-      <nav className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] flex justify-center">
+      {/* One wide frosted pill floating over the page, as Instagram's: icons spread evenly, the
+          selected one on an opaque pill the lens carries. Plain CSS frost: a clear-glass bar
+          retook its picture of the page on every scroll frame. */}
+      <nav
+        aria-label="Sections"
+        className="fixed inset-x-0 bottom-[max(12px,env(safe-area-inset-bottom))] z-10 flex justify-center px-2"
+      >
         <GlassTabs
           aria-label="Sections"
           size="lg"
+          className="w-full max-w-md justify-between !bg-white/70 p-1.5 shadow-lg ring-1 shadow-black/10 ring-black/5 backdrop-blur-xl backdrop-saturate-150 dark:!bg-neutral-900/70 dark:shadow-black/40 dark:ring-white/10 [&_svg]:!size-6 [&>[role=radio]]:h-11 [&>[role=radio]]:flex-1"
+          highlightClassName={TAB_HIGHLIGHT}
           value={tab}
           onValueChange={(v) => {
+            leaveTab();
             setTab(v as Tab);
-            scrollTo({ top: 0 });
           }}
-          options={TABS}
+          options={TABS.map((t) => ({
+            value: t.value,
+            label: "",
+            icon: t.icon,
+            "aria-label": t.label,
+          }))}
         />
       </nav>
 

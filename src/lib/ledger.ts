@@ -117,13 +117,25 @@ export function categorySpend(list: Txn[], cur: Cur, rates: Rates | null): [stri
   return Object.entries(by).sort((a, b) => b[1] - a[1]);
 }
 
-/** Your net over the live splits, in the main currency (those with no rate left out). */
-export function splitsNet(state: AppState, rates: Rates | null): number {
+/**
+ * What you are owed and what you owe over the live splits, each a positive amount in the main
+ * currency (splits with no rate left out).
+ */
+export function splitsOwing(state: AppState, rates: Rates | null): { owed: number; owe: number } {
   const cur = state.settings.currency;
-  let net = 0;
+  let owed = 0;
+  let owe = 0;
   for (const g of live(state.groups)) {
     const c = convertMinor(rates, balances(g)[ME] ?? 0, g.currency, cur);
-    if (!Number.isNaN(c)) net += c;
+    if (Number.isNaN(c)) continue;
+    if (c > 0) owed += c;
+    else owe -= c;
   }
-  return net;
+  return { owed, owe };
+}
+
+/** Your net over the live splits, in the main currency (those with no rate left out). */
+export function splitsNet(state: AppState, rates: Rates | null): number {
+  const { owed, owe } = splitsOwing(state, rates);
+  return owed - owe;
 }

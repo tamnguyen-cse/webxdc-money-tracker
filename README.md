@@ -6,8 +6,8 @@ across accounts and currencies, in Liquid Glass UI.
 ## Features
 
 - **Transactions:** Log expenses, income, and transfers (supports inline math like `12.5+8`) with
-  categories, accounts, and 10 currencies. Search, filter by type, category and month, and
-  archive what you no longer need.
+  categories, accounts, and 10 currencies. Search, filter by type, category and month. Each
+  record opens on its own page with Edit and a ⋯ menu to archive or delete it.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
   settle up with the fewest payments. Your share lands in Transactions.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,

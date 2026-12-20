@@ -1,13 +1,12 @@
 import { useState } from "react";
 
-import { confirmDelete } from "@/components/ask";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
+import { confirmArchive, confirmDelete } from "@/components/ask";
 import { MoneyFields } from "@/components/money-fields";
+import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
 import {
   Banner,
   BlockTitle,
-  DangerButton,
   Hint,
   Pill,
   Row,
@@ -33,6 +32,7 @@ import {
 } from "@/lib/model";
 import { type MoneyDraft, autoRate, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
+import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 export const AMOUNT_TONE: Record<Kind, string> = {
   expense: "text-red-600 dark:text-red-400",
@@ -48,61 +48,87 @@ export function listOptions(state: AppState, key: "categories" | "accounts", val
   return [{ value: "", label: "None" }, ...values.map((v) => ({ value: v, label: v }))];
 }
 
+/* The page stays under its editor, so Save or Cancel lands back on it. */
+const txnPageId = (n: Nav): string | null =>
+  n?.kind === "txn" ? n.id : n?.kind === "txn-edit" && n.fromView ? n.id : null;
+
 export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "txn" ? n : null));
-  const t = value ? txnById(ctx.data, value.id) : undefined;
+  const id = txnPageId(nav);
+  const t = txnById(ctx.data, id);
   const g = t?.split ? ctx.data.groups.find((x) => x.id === t.split?.group) : undefined;
+  const close = () => ctx.go(null);
 
-  const remove = async () => {
+  const setArchived = (archived: boolean) => {
     if (!t) return;
-    const pick = await confirmDelete(t.name, !!t.archived);
-    if (!pick) return;
     ctx.change((s) => {
-      if (pick === "archive") {
-        const x = txnById(s, t.id);
-        if (x) x.archived = today();
-      } else s.transactions = s.transactions.filter((x) => x.id !== t.id);
+      const x = txnById(s, t.id);
+      if (!x) return;
+      if (archived) x.archived = today();
+      else delete x.archived;
     });
-    ctx.go(null);
-    ctx.notify(pick === "archive" ? "Transaction archived" : "Transaction deleted");
+  };
+  const archive = async () => {
+    if (!t || !(await confirmArchive(t.name))) return;
+    setArchived(true);
+    close();
+    ctx.notify("Transaction archived");
+  };
+  const remove = async () => {
+    if (!t || !(await confirmDelete(t.name))) return;
+    ctx.change((s) => {
+      s.transactions = s.transactions.filter((x) => x.id !== t.id);
+    });
+    close();
+    ctx.notify("Transaction deleted");
+  };
+  const restore = () => {
+    setArchived(false);
+    ctx.notify("Transaction restored");
   };
 
-  const onClose = (v: string) => {
-    if (!t) return ctx.go(null);
-    if (v === "edit") return ctx.go({ kind: "txn-edit", id: t.id, fromView: true });
-    if (v === "split" && g) return ctx.go({ kind: "group", id: g.id });
-    if (v === "restore") {
-      ctx.change((s) => {
-        const x = txnById(s, t.id);
-        if (x) delete x.archived;
-      });
-      ctx.notify("Transaction restored");
-    }
-    ctx.go(null);
-  };
-
-  const footer = !t ? (
-    <GlassDialogClose>Close</GlassDialogClose>
-  ) : t.split ? (
-    <>
-      <GlassDialogClose>Close</GlassDialogClose>
-      {g && (
-        <GlassDialogClose variant="solid" value="split">
-          Open Split
-        </GlassDialogClose>
-      )}
-    </>
+  const main = !t ? null : t.split ? (
+    g && (
+      <GlassButton
+        material="tinted"
+        className={TINTED}
+        onClick={() => ctx.go({ kind: "group", id: g.id })}
+      >
+        Open Split
+      </GlassButton>
+    )
+  ) : t.archived ? (
+    <GlassButton material="tinted" className={TINTED} onClick={restore}>
+      Restore
+    </GlassButton>
   ) : (
-    <>
-      <GlassDialogClose>Close</GlassDialogClose>
-      <GlassDialogClose variant="solid" value={t.archived ? "restore" : "edit"}>
-        {t.archived ? "Restore" : "Edit"}
-      </GlassDialogClose>
-    </>
+    <GlassButton
+      material="tinted"
+      className={TINTED}
+      onClick={() => ctx.go({ kind: "txn-edit", id: t.id, fromView: true })}
+    >
+      Edit
+    </GlassButton>
   );
+  /* A split's transaction is written by its split alone: nothing to archive or delete here. */
+  const more: MoreAction[] =
+    !t || t.split
+      ? []
+      : t.archived
+        ? [{ label: "Delete Forever", run: () => void remove(), destructive: true }]
+        : [
+            { label: "Archive", run: () => void archive() },
+            { label: "Delete", run: () => void remove(), destructive: true },
+          ];
 
   return (
-    <Sheet open={open && !!t} title={t?.name ?? ""} onClose={onClose} footer={footer}>
+    <RecordPage
+      open={!!t}
+      crumb="Transactions"
+      title={t?.name ?? ""}
+      main={main}
+      more={more}
+      onClose={close}
+    >
       {t && (
         <>
           {t.archived && (
@@ -151,14 +177,9 @@ export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
               <p className="px-1 whitespace-pre-line">{t.notes}</p>
             </>
           )}
-          {!t.split && (
-            <DangerButton onClick={() => void remove()}>
-              {t.archived ? "Delete Forever" : "Delete Transaction"}
-            </DangerButton>
-          )}
         </>
       )}
-    </Sheet>
+    </RecordPage>
   );
 }
 

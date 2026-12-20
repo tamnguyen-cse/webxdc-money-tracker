@@ -29,6 +29,17 @@
       {
         "allow": ["_settingsV", "_curV"]
       }
+    ],
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": [
+          {
+            "group": ["@/components/liquid-glass", "@/components/liquid-glass/*"],
+            "message": "Import glass from \"@/ui\", the house layer over the kit (AGENTS.md, Domain invariants)."
+          }
+        ]
+      }
     ]
   },
   "ignorePatterns": [
@@ -38,5 +49,13 @@
     "/index.html",
     "/script.js",
     "/style.css"
+  ],
+  "overrides": [
+    {
+      "files": ["src/ui/**"],
+      "rules": {
+        "no-restricted-imports": "off"
+      }
+    }
   ]
 }

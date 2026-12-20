@@ -12,6 +12,7 @@
     "dist/",
     "node_modules/",
     "src/components/liquid-glass/",
+    "src/ui/",
     "/index.html",
     "/script.js",
     "/style.css",

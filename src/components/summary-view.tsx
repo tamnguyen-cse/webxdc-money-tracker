@@ -1,15 +1,14 @@
+import { ChartIcon } from "@/components/icons";
 import { useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
-import { GlassCard } from "@/components/liquid-glass";
-import { GlassSelect } from "@/components/liquid-glass/glass-select";
 import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
 import { categorySpend, last12, monthTotals, signed, txnMonths } from "@/lib/ledger";
 import { MONTHS, colourIn, live, monthName, plural, today } from "@/lib/model";
 import { CUR_CODES, type Cur, isCur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import { myBalance, myLine } from "@/lib/splits";
+import { GlassSelect, TabHero } from "@/ui";
 
 /* Income and spending per month from Transactions (archived ones included: the money still
    moved; transfers left out). Everything in one currency, the main one unless picked here. */
@@ -114,21 +113,26 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <Hero tone="green">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            {monthName(m)} · in {cur}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat value={fmt(t.income)} label="income" />
-            <Stat value={fmt(t.expense)} label="spent" />
-            <Stat value={fmt(net)} label="net" />
-            <Stat
-              value={t.income ? `${Math.round((net / t.income) * 100)}%` : "—"}
-              label="saved of income"
-            />
-          </div>
-        </GlassCard>
+      <TabHero
+        tone="emerald"
+        icon={<ChartIcon />}
+        title="Summary"
+        summary={
+          months.length
+            ? `${plural(months.length, "month")} with transactions`
+            : "Nothing logged yet"
+        }
+        kicker={`${monthName(m)} · in ${cur}`}
+        stats={[
+          { value: t.income ? fmt(t.income) : "—", label: "income" },
+          { value: t.expense ? fmt(t.expense) : "—", label: "spent" },
+          { value: t.list.length ? fmt(net) : "—", label: "net" },
+          {
+            value: t.income ? `${Math.round((net / t.income) * 100)}%` : "—",
+            label: "saved of income",
+          },
+        ]}
+      >
         <div className="grid grid-cols-2 gap-2">
           <GlassSelect
             label={<span className="sr-only">Month</span>}
@@ -145,7 +149,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
             className="w-full gap-0"
           />
         </div>
-      </Hero>
+      </TabHero>
       <div className="flex flex-col gap-3">
         {t.missing > 0 && (
           <Hint warn>

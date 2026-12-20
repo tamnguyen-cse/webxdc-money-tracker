@@ -1,15 +1,22 @@
 import type { ReactNode } from "react";
-
-import { FilterIcon, PlusIcon, SearchIcon } from "@/components/icons";
-import { GlassButton } from "@/components/liquid-glass";
-import { GlassInput } from "@/components/liquid-glass/glass-input";
 import {
-  GlassMenu,
+  BackMenu,
+  FilterIcon,
+  PlusIcon,
+  SearchIcon,
+  GlassButton,
+  GlassInput,
   GlassMenuContent,
   GlassMenuTrigger,
-} from "@/components/liquid-glass/glass-menu";
+  TINTED_FILL,
+} from "@/ui";
 
-/** A list's 48 px row on the hero: search, the filter menu, and New. */
+/**
+ * A list's 48 px row on the band: search, the filter menu, and New. The adapter's `ListTools`
+ * with one difference: New is left out on the Archive shelf. Search and New are clear glass
+ * like the card; the menu's trigger stays filled, so the list it opens never shows the page
+ * through its rows.
+ */
 export function ListTools({
   query,
   onQuery,
@@ -38,8 +45,12 @@ export function ListTools({
         onValueChange={(v: string) => onQuery(v)}
         className="min-w-0 flex-1"
       />
-      <GlassMenu>
-        <GlassMenuTrigger aria-label={filtered ? "Filters (on)" : "Filters"} className="w-12 px-0">
+      <BackMenu>
+        <GlassMenuTrigger
+          aria-label={filtered ? "Filters (on)" : "Filters"}
+          data-glass-fill=""
+          className={`w-12 !px-0 ${TINTED_FILL}`}
+        >
           <span className="relative">
             <FilterIcon />
             {filtered && (
@@ -50,7 +61,7 @@ export function ListTools({
         <GlassMenuContent align="end" className="min-w-56">
           {filters}
         </GlassMenuContent>
-      </GlassMenu>
+      </BackMenu>
       {onNew && (
         <GlassButton
           size="lg"

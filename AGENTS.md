@@ -6,8 +6,15 @@ wearing [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) component
 offline inside the messenger and keeps its data on the device. It is not a bank client: no
 account numbers, no syncing with a bank.
 
-Template: sync-app-style liquid-glass 2026-12-09 (the `sync-app-style` skill's liquid-glass
-look; `references/liquid-glass.md` in that skill lists what the template holds).
+## Style
+
+- style: liquid-glass
+- library: bilalgursen/liquid-glass@eb79ea7
+- stamp: 2026-12-20.2
+
+The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
+`src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's
+`style_status.py money-tracker` and follow its `styles/README.md` §5.
 
 Global standards live in `~/.claude/CLAUDE.md`; under another harness, adopt the shared tier in
 `~/Workspace/ai-harness` with its `init-harness` skill. This file overrides only where needed.
@@ -36,11 +43,16 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header, the four tab views (kept mounted), glass tab dock, panes, toaster, messenger Back |
+| `src/app.tsx` | Shell: header (or the title in Snaptic's bar row), the four tab views (kept mounted), the icon dock, pages and panes, toaster |
 | `src/components/*-view.tsx` | Transactions, Splits, Summary, Settings |
-| `src/components/*-sheet(s).tsx` | The panes: a record's view and editor, an expense, About and Help |
-| `src/components/ask.tsx` | Every question and notice (`ask`, `choose`, `tell`, `confirmDelete`): one glass alert |
-| `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at `f938e12` |
+| `src/components/*-sheet(s).tsx` | A record's page (`RecordPage`), its editor pane, an expense, About and Help |
+| `src/components/record-page.tsx` | A record's page over the tab: Edit (or the one main action) and a ⋯ menu |
+| `src/components/list-tools.tsx` | The band's tools row (the adapter's `ListTools`, with no + on the Archive shelf) and "Show more" |
+| `src/components/icons.tsx` | The app's own line icons, drawn with `Line` from `@/ui` |
+| `src/components/ask.tsx` | Every question and notice (`ask`, `choose`, `tell`, `confirmArchive`, `confirmDelete`): one glass alert |
+| `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at the Style block's pin |
+| `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, the `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
+| `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
 | `src/lib/model.ts` | Data model, migrations (`upgrade`), load and save (tested) |
 | `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
 | `src/lib/splits.ts` | Shares, balances, settle-up, the transactions a split writes (tested) |
@@ -54,10 +66,13 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 
 ## Domain invariants — do not violate
 
-- **Never edit `src/components/liquid-glass/`.** Customise the glass only through props,
-  `className` and `--glass-tint`, as the kit's skill requires. To update it, copy the kit's
-  folder again whole and record the new commit above. An edit is lost on the next copy and
-  breaks the kit's promise that a copy matches its demo.
+- **Never edit `src/components/liquid-glass/` or `src/ui/`.** Customise the glass only through
+  props, `className` and `--glass-tint`, as the kit's skill requires. Both folders are copied
+  whole from the skill when the Style block moves; an edit is lost on the next copy, so a
+  change the app needs goes into the skill's adapter with a changelog entry.
+- **App code imports glass only from `@/ui`**, never `@/components/liquid-glass*`; the
+  `no-restricted-imports` rule refuses it outside `src/ui/`. The adapter is the one place a kit
+  update is absorbed, so a direct import is code the next kit update breaks app by app.
 - **The kit is why three TypeScript flags are off** (`noUncheckedIndexedAccess`,
   `exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`): its source does not
   compile with them. Turn them back on only if the kit does. oxlint, oxfmt and prek skip the
@@ -88,11 +103,23 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   split's next save.
 - **`data/seed.js` is a classic script, loaded before the module.** Snaptic swaps in the real
   seed from `../_data/money-tracker/`; it must stay a plain file at `data/seed.js` in the build.
-- **The messenger's Back does what Escape does** (`useMessengerBar` in `src/app.tsx`): it closes
-  an open question through its controller (a synthetic Escape does not reach the alert), else
-  sends Escape to the open pane, which asks before dropping unsaved changes. A press on the alert
-  counts as a press outside the pane under it, so `Sheet` ignores dismiss attempts while
-  `asking()`; without that the pane asks its question twice.
+- **Every page, pane, alert and menu registers with `useBackScreen`** (`@/ui`):
+  the messenger's Back leaves the one opened last, and its Close turns into Back only while one
+  is open. A pane with unsaved changes asks first (`Sheet`); the alert closes through its
+  controller (a synthetic Escape does not reach it). Menus come from `@/ui`'s `Back*` wrappers;
+  `GlassSelect` has no `open` prop and stays outside. Anything left out makes Back close the
+  whole app over it. A press on the alert counts as a press outside the pane under it, so
+  `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
+  twice.
+- **A record's page stays open under the editor it opened** (`txnPageId`, `groupPageId`), so
+  Save or Cancel lands back on it. Opening the editor in its place would drop the user on the
+  tab behind.
+- **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
+  (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
+  are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
+  `TINTED_FILL`. Clear glass there showed the page it is meant to hide and mirrored page text
+  in its rim. A record page also calls `usePageLock`, or a drag over its bar scrolls the list
+  behind it.
 - **Clear glass needs something to bend.** Over a flat panel use `material="tinted"` with a
   `bg-*` class. `GlassCard` is a small card over colour, never a layout box.
 
@@ -101,7 +128,10 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 - Lint: `unicorn/no-array-sort` and `no-array-reverse` are off because every sorted array is a
   fresh copy and `toSorted()` needs ES2023, newer than some messenger web views; `_settingsV` and
   `_curV` are allowed dangling underscores because they are stored field names.
-- Every pane goes through `Sheet` (title, a body that scrolls inside it, footer of
+- A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
+  Split), every other action in its ⋯ menu, each confirmed by an alert. List rows only open the
+  page.
+- Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the
   draft has a problem: the pane stays open and shows why.
 - Files are kebab-case. Imports use the `@/` alias, never `../`.

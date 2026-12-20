@@ -54,7 +54,7 @@ export function Row({ label, children }: { label: string; children: ReactNode })
 
 /** A group of rows on a soft fill, inside a dialog's pane. */
 export function Rows({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl bg-current/5 px-3.5">{children}</div>;
+  return <div className="soft rounded-2xl bg-current/5 px-3.5">{children}</div>;
 }
 
 export const fieldClass =
@@ -145,7 +145,7 @@ export function DangerButton({ children, onClick }: { children: ReactNode; onCli
     <button
       type="button"
       onClick={onClick}
-      className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
+      className="soft h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
     >
       {children}
     </button>
@@ -153,5 +153,5 @@ export function DangerButton({ children, onClick }: { children: ReactNode; onCli
 }
 
 export function Banner({ children }: { children: ReactNode }) {
-  return <div className="rounded-2xl bg-current/5 p-3 text-sm">{children}</div>;
+  return <div className="soft rounded-2xl bg-current/5 p-3 text-sm">{children}</div>;
 }

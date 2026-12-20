@@ -1,20 +1,10 @@
 import { useRef, useState } from "react";
 
-import { ask, confirmDelete } from "@/components/ask";
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
+import { ask, confirmArchive, confirmDelete } from "@/components/ask";
 import { curOptions } from "@/components/money-fields";
+import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
-import {
-  Banner,
-  BlockTitle,
-  DangerButton,
-  Hint,
-  Pill,
-  Row,
-  Rows,
-  Select,
-  fieldClass,
-} from "@/components/ui";
+import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
 import { origLine } from "@/lib/ledger";
 import { type AppState, type Group, ME, type Person, plural, today, uid } from "@/lib/model";
 import { CURRENCIES, type Cur, money, moneyMinor } from "@/lib/money";
@@ -33,6 +23,7 @@ import {
   shareCents,
   syncGroupTxns,
 } from "@/lib/splits";
+import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 const groupById = (s: AppState, id: string | null) => s.groups.find((g) => g.id === id);
 
@@ -105,7 +96,7 @@ function Expenses({ g, ctx }: { g: Group; ctx: Ctx }) {
   if (!g.expenses.length) return <Hint>No expenses yet.</Hint>;
   const list = [...g.expenses].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
   return (
-    <div className="flex flex-col overflow-hidden rounded-2xl bg-current/5">
+    <div className="soft flex flex-col overflow-hidden rounded-2xl bg-current/5">
       {list.map((e) => {
         const mine = shareCents(g, e)[ME] ?? 0;
         return (
@@ -172,59 +163,79 @@ function Payments({ g, ctx }: { g: Group; ctx: Ctx }) {
   );
 }
 
-export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "group" ? n : null));
-  const g = value ? groupById(ctx.data, value.id) : undefined;
+/* The page stays under the editors it opens (the split's own, an expense's), so closing one
+   lands back on it. */
+const groupPageId = (n: Nav): string | null =>
+  n?.kind === "group"
+    ? n.id
+    : n?.kind === "group-edit" && n.fromView
+      ? n.id
+      : n?.kind === "expense-edit"
+        ? n.group
+        : null;
 
+export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  const g = groupById(ctx.data, groupPageId(nav));
+  const close = () => ctx.go(null);
+
+  const archive = async () => {
+    if (!g || !(await confirmArchive(g.name))) return;
+    ctx.change((s) => {
+      const x = groupById(s, g.id);
+      if (x) x.archived = today();
+    });
+    close();
+    ctx.notify("Split archived");
+  };
   const remove = async () => {
     if (!g) return;
     const n = groupTxns(ctx.data, g).length;
     const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
-    const pick = await confirmDelete(g.name, !!g.archived, detail);
-    if (!pick) return;
+    if (!(await confirmDelete(g.name, detail))) return;
+    ctx.change((s) => removeGroup(s, g.id));
+    close();
+    ctx.notify("Split deleted");
+  };
+  const restore = () => {
+    if (!g) return;
     ctx.change((s) => {
-      if (pick === "delete") return removeGroup(s, g.id);
       const x = groupById(s, g.id);
-      if (x) x.archived = today();
+      if (x) delete x.archived;
     });
-    ctx.go(null);
-    ctx.notify(pick === "archive" ? "Split archived" : "Split deleted");
+    ctx.notify("Split restored");
   };
 
-  const onClose = (v: string) => {
-    if (!g) return ctx.go(null);
-    if (v === "edit") return ctx.go({ kind: "group-edit", id: g.id, fromView: true });
-    if (v === "expense") return ctx.go({ kind: "expense-edit", group: g.id, id: null });
-    if (v === "restore") {
-      ctx.change((s) => {
-        const x = groupById(s, g.id);
-        if (x) delete x.archived;
-      });
-      ctx.notify("Split restored");
-    }
-    ctx.go(null);
-  };
-
-  const footer = (
-    <>
-      <GlassDialogClose>Close</GlassDialogClose>
-      {g?.archived ? (
-        <GlassDialogClose variant="solid" value="restore">
-          Restore
-        </GlassDialogClose>
-      ) : (
-        <>
-          <GlassDialogClose value="edit">Edit</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="expense">
-            Add Expense
-          </GlassDialogClose>
-        </>
-      )}
-    </>
+  const main = !g ? null : g.archived ? (
+    <GlassButton material="tinted" className={TINTED} onClick={restore}>
+      Restore
+    </GlassButton>
+  ) : (
+    <GlassButton
+      material="tinted"
+      className={TINTED}
+      onClick={() => ctx.go({ kind: "group-edit", id: g.id, fromView: true })}
+    >
+      Edit
+    </GlassButton>
   );
+  const more: MoreAction[] = !g
+    ? []
+    : g.archived
+      ? [{ label: "Delete Forever", run: () => void remove(), destructive: true }]
+      : [
+          { label: "Archive", run: () => void archive() },
+          { label: "Delete", run: () => void remove(), destructive: true },
+        ];
 
   return (
-    <Sheet open={open && !!g} title={g?.name ?? ""} onClose={onClose} footer={footer}>
+    <RecordPage
+      open={!!g}
+      crumb="Splits"
+      title={g?.name ?? ""}
+      main={main}
+      more={more}
+      onClose={close}
+    >
       {g && (
         <>
           {g.archived && (
@@ -255,6 +266,15 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
           <BlockTitle>Settle up</BlockTitle>
           <SettleUp g={g} ctx={ctx} />
           <BlockTitle>Expenses</BlockTitle>
+          {!g.archived && (
+            <button
+              type="button"
+              onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: null })}
+              className="soft h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-blue-600 dark:text-blue-400"
+            >
+              Add Expense
+            </button>
+          )}
           <Expenses g={g} ctx={ctx} />
           <Payments g={g} ctx={ctx} />
           {g.notes && (
@@ -263,12 +283,9 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
               <p className="px-1 whitespace-pre-line">{g.notes}</p>
             </>
           )}
-          <DangerButton onClick={() => void remove()}>
-            {g.archived ? "Delete Forever" : "Delete Split"}
-          </DangerButton>
         </>
       )}
-    </Sheet>
+    </RecordPage>
   );
 }
 

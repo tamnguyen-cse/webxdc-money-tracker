@@ -1,18 +1,6 @@
+import { WalletIcon } from "@/components/icons";
 import { useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
-import { GlassCard } from "@/components/liquid-glass";
-import {
-  GlassMenuGroup,
-  GlassMenuItem,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuSeparator,
-  GlassMenuSub,
-  GlassMenuSubContent,
-  GlassMenuSubTrigger,
-} from "@/components/liquid-glass/glass-menu";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { AMOUNT_TONE } from "@/components/txn-sheets";
 import { Hint, Pill } from "@/components/ui";
@@ -38,6 +26,18 @@ import {
 } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
+import {
+  GlassMenuGroup,
+  GlassMenuItem,
+  GlassMenuLabel,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuSeparator,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+  TabHero,
+} from "@/ui";
 
 const NO_FILTER: TxnFilter = { q: "", kind: "", cat: "", month: "", shelf: false };
 
@@ -160,16 +160,27 @@ export function TransactionsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <Hero tone="indigo">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            This month · {plural(live(data.transactions).length, "transaction")}
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Stat value={moneyMinor(month.income, cur)} label="in" />
-            <Stat value={moneyMinor(month.expense, cur)} label="out" />
-          </div>
-        </GlassCard>
+      <TabHero
+        tone="indigo"
+        icon={<WalletIcon />}
+        title="Transactions"
+        summary={`${plural(live(data.transactions).length, "transaction")}${archivedCount ? ` · ${archivedCount} archived` : ""}`}
+        kicker={f.shelf ? "Archive" : "This month"}
+        stats={
+          f.shelf
+            ? [
+                { value: String(archivedCount), label: "archived" },
+                {
+                  value: month.expense ? moneyMinor(month.expense, cur) : "—",
+                  label: "out this month",
+                },
+              ]
+            : [
+                { value: month.income ? moneyMinor(month.income, cur) : "—", label: "in" },
+                { value: month.expense ? moneyMinor(month.expense, cur) : "—", label: "out" },
+              ]
+        }
+      >
         <ListTools
           query={f.q}
           onQuery={(q) => set({ q })}
@@ -178,8 +189,7 @@ export function TransactionsView({ ctx }: { ctx: Ctx }) {
           newLabel="New transaction"
           onNew={f.shelf ? null : () => ctx.go({ kind: "txn-edit", id: null, fromView: false })}
         />
-      </Hero>
-      {f.shelf && <p className="mb-2 px-1 text-sm font-semibold">Archive</p>}
+      </TabHero>
       {list.length > 0 && filtered && (
         <p className="mb-2 px-1 text-sm text-neutral-500">{listTotals(list, cur, rates)}</p>
       )}

@@ -1,10 +1,10 @@
-import { GlassDialogClose } from "@/components/liquid-glass/glass-dialog";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, Pill, Row, Rows } from "@/components/ui";
 import { STORAGE_KEY, plural } from "@/lib/model";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { fmtSize, storageUse } from "@/lib/storage";
 import { inMessenger } from "@/lib/webxdc";
+import { GlassDialogClose } from "@/ui";
 
 /* About and Help: read-only panes opened from Settings. Add a CHANGES entry (newest first) for
    every build handed out: the top one is the version shown everywhere. */
@@ -25,6 +25,16 @@ const ABOUT = {
 
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions table. */
 const CHANGES = [
+  {
+    v: "2.1.0",
+    date: "2026-12-20",
+    what:
+      "Transactions and splits open on a page of their own, with Edit and a ⋯ menu for " +
+      "Archive and Delete. Each tab opens with its colour band holding its title and what is " +
+      "happening now; the dock is a frosted bar of icons; each tab keeps its scroll; panes stay " +
+      "clear of the messenger's bar; a category's colour is picked as its own pill; erasing " +
+      "asks once more after the slide; and the messenger's Back closes menus and questions too.",
+  },
   {
     v: "2.0.0",
     date: "2026-12-09",
@@ -91,7 +101,7 @@ const HELP: [string, string][] = [
   ],
   [
     "Archive and back up",
-    "Delete offers Archive to hide old records without losing them; the filter menu shows the " +
+    "A record's ⋯ menu archives it, hiding it without losing it; the filter menu shows the " +
       "archive. Settings → Make a backup saves everything in one file.",
   ],
 ];
@@ -177,7 +187,7 @@ function HelpBody() {
           <BlockTitle>On a phone or tablet</BlockTitle>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
             <li>Switch tabs from the glass dock at the bottom.</li>
-            <li>The messenger’s Back closes an open pane.</li>
+            <li>The messenger’s Back closes what is open: a menu, a pane, a record’s page.</li>
           </ul>
         </>
       )}

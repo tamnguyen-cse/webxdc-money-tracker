@@ -1,20 +1,20 @@
+import { PeopleIcon } from "@/components/icons";
 import { useState } from "react";
 
-import { Hero, Stat } from "@/components/hero";
-import { GlassCard } from "@/components/liquid-glass";
+import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
+import { Hint, Pill } from "@/components/ui";
+import { splitsOwing } from "@/lib/ledger";
+import { type Group, live, plural } from "@/lib/model";
+import { moneyMinor } from "@/lib/money";
+import type { Ctx } from "@/lib/nav";
+import { groupMeta, myBalance, peopleCount } from "@/lib/splits";
 import {
   GlassMenuGroup,
   GlassMenuLabel,
   GlassMenuRadioGroup,
   GlassMenuRadioItem,
-} from "@/components/liquid-glass/glass-menu";
-import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
-import { Hint, Pill } from "@/components/ui";
-import { splitsNet } from "@/lib/ledger";
-import { type Group, live, plural } from "@/lib/model";
-import { moneyMinor } from "@/lib/money";
-import type { Ctx } from "@/lib/nav";
-import { groupMeta, myBalance, peopleCount } from "@/lib/splits";
+  TabHero,
+} from "@/ui";
 
 function GroupRow({ g, ctx }: { g: Group; ctx: Ctx }) {
   const c = myBalance(g);
@@ -52,7 +52,8 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
   const { data, rates } = ctx;
   const cur = data.settings.currency;
   const active = live(data.groups);
-  const net = splitsNet(data, rates);
+  const owing = splitsOwing(data, rates);
+  const archived = data.groups.length - active.length;
   const needle = q.trim().toLowerCase();
   const list = data.groups
     .filter((g) => !!g.archived === shelf)
@@ -85,16 +86,23 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <Hero tone="orange">
-        <GlassCard className="mx-auto w-full max-w-sm p-4">
-          <p className="mb-2 text-xs font-semibold tracking-wide uppercase opacity-70">
-            {active.length ? plural(active.length, "split") : "Share bills with people"}
-          </p>
-          <Stat
-            value={net ? moneyMinor(Math.abs(net), cur) : "All settled"}
-            label={net > 0 ? "owed to you" : net < 0 ? "you owe" : "nobody owes anything"}
-          />
-        </GlassCard>
+      <TabHero
+        tone="orange"
+        icon={<PeopleIcon />}
+        title="Splits"
+        summary={
+          data.groups.length
+            ? `${plural(active.length, "split")}${archived ? ` · ${archived} archived` : ""}`
+            : "Share bills with people"
+        }
+        kicker={shelf ? "Archive" : "Your balance"}
+        stats={[
+          shelf
+            ? { value: String(archived), label: "archived" }
+            : { value: owing.owed ? moneyMinor(owing.owed, cur) : "—", label: "owed to you" },
+          { value: owing.owe ? moneyMinor(owing.owe, cur) : "—", label: "you owe" },
+        ]}
+      >
         <ListTools
           query={q}
           onQuery={(v) => {
@@ -106,8 +114,7 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
           newLabel="New split"
           onNew={shelf ? null : () => ctx.go({ kind: "group-edit", id: null, fromView: false })}
         />
-      </Hero>
-      {shelf && <p className="mb-2 px-1 text-sm font-semibold">Archive</p>}
+      </TabHero>
       {list.length === 0 ? (
         <div className="py-10 text-center">
           <Hint>
