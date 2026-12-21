@@ -10,14 +10,16 @@ import { GlassDialogClose } from "@/ui";
    every build handed out: the top one is the version shown everywhere. */
 
 const ABOUT = {
-  summary: "Track your income, expenses and shared bills across accounts and currencies.",
+  summary: "Track your income, expenses, shared bills and loans across accounts and currencies.",
   features: [
     "Transactions: log expenses, income and transfers — type 12.5+8 and it adds up — with " +
       "categories, accounts and ten currencies.",
     "Splits: share bills with people (even, by shares or exact amounts), see live balances, " +
       "and settle up in the fewest payments; your share lands in Transactions automatically.",
+    "Finances: keep what you lent, borrowed or invested outside banks, with interest and " +
+      "payment schedules worked out for you.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
-      "chart, a calendar of transactions by day, and open splits.",
+      "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
     "Archive transactions and splits you no longer need, and bring them back any time.",
     "Settings: pick your main currency, refresh exchange rates, and edit categories and accounts.",
   ],
@@ -25,6 +27,14 @@ const ABOUT = {
 
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions table. */
 const CHANGES = [
+  {
+    v: "2.2.0",
+    date: "2026-12-21",
+    what:
+      "A new Finances tab for money lent, borrowed and invested: the app works out the " +
+      "interest and what is due, records payments into Transactions, and can draft a " +
+      "reminder. Summary lists what is due soon, and Settings is now the gear in the title bar.",
+  },
   {
     v: "2.1.0",
     date: "2026-12-20",
@@ -80,8 +90,8 @@ export const APP_VERSION = CHANGES[0]?.v ?? "";
 const HELP: [string, string][] = [
   [
     "Set your currency and accounts",
-    "Settings (the gear in the title bar): pick your main currency, then add your accounts (names and currencies only — " +
-      "never account numbers) and categories.",
+    "Settings (the gear in the title bar): pick your main currency, then add your accounts " +
+      "(names and currencies only — never account numbers) and categories.",
   ],
   [
     "Record a transaction",
@@ -95,9 +105,14 @@ const HELP: [string, string][] = [
       "Your share lands in Transactions; press Record on a settle-up line once it is paid.",
   ],
   [
+    "Keep a loan or investment",
+    "Finances → Loans or Investments → +: name the person, the amount and the terms. Open it " +
+      "to record each repayment or return; the app works out the interest and what is due.",
+  ],
+  [
     "Review your month",
     "Summary: income, spending, net and savings rate, category bars, 12 months of spending, " +
-      "open splits, and a calendar: pick any day for its transactions.",
+      "loan payments due soon, open splits, and a calendar: pick any day for its transactions.",
   ],
   [
     "Archive and back up",
