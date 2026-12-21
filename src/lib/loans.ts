@@ -60,9 +60,9 @@ export function addPeriods(start: string, period: Period, k: number): string {
   return `${year}-${pad(month + 1)}-${pad(Math.min(+start.slice(8, 10), lastDay))}`;
 }
 
-const KIND_ORDER: Record<LoanEntryKind, number> = { lend: 0, repay: 1, charge: 2 };
+const KIND_ORDER: Record<LoanEntryKind, number> = { lend: 0, charge: 1, repay: 2 };
 
-/** Entries by date; on one date lend, then repay, then charge; then by id. */
+/** Entries by date; on one date lend, then charge, then repay; then by id. */
 function sortedEntries(entries: LoanEntry[]): LoanEntry[] {
   return [...entries].sort(
     (a, b) =>

@@ -189,15 +189,27 @@ describe("charges", () => {
     expect(st.base).toBe(1000);
   });
 
-  it("applies a charge after a repay on the same date", () => {
+  it("applies a charge before a repay on the same date", () => {
     const l = loan({ earn: "none", payback: "whenever" }, [
-      entry("c", "2026-02-01", "charge", 50),
       entry("r", "2026-02-01", "repay", 100),
+      entry("c", "2026-02-01", "charge", 50),
       entry("a", "2026-01-01", "lend", 1000),
     ]);
     const st = loanState(l, "2026-02-01");
-    expect(st.splits.r).toEqual({ interest: 0, fees: 0, base: 100 });
-    expect(st.fees).toBe(50);
+    expect(st.splits.r).toEqual({ interest: 0, fees: 50, base: 50 });
+    expect(st.fees).toBe(0);
+  });
+
+  it("lets a same-day repay of maxPayment pay off a charged loan", () => {
+    const base = loan({ earn: "none", payback: "whenever" }, [
+      entry("a", "2026-01-01", "lend", 1000),
+      entry("c", "2026-03-01", "charge", 50),
+    ]);
+    const max = maxPayment(base, "2026-03-01");
+    expect(max).toBe(1050);
+    const l = loan(base.terms, [...base.entries, entry("r", "2026-03-01", "repay", max)]);
+    expect(historyProblem(l)).toBe("");
+    expect(loanState(l, "2026-03-01").paidOff).toBe(true);
   });
 });
 
