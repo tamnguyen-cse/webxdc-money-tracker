@@ -71,9 +71,9 @@ describe("a lend", () => {
   });
 });
 
-describe("a repay", () => {
-  const part = (s: AppState, p: string) => s.transactions.find((t) => t.loan?.part === p);
+const part = (s: AppState, p: string) => s.transactions.find((t) => t.loan?.part === p);
 
+describe("a repay", () => {
   it("writes the base as a transfer and the interest as income", () => {
     const s = sync(example1());
     expect(part(s, "base")?.loan?.entry).toBe("a");
@@ -164,12 +164,13 @@ describe("syncing again", () => {
   });
 });
 
+const eur = (l: Loan) => {
+  const s = fresh(l);
+  s.settings.accounts = [{ name: "Cash", color: "blue", currency: "EUR" }] as never;
+  return s;
+};
+
 describe("an account in another currency", () => {
-  const eur = (l: Loan) => {
-    const s = fresh(l);
-    s.settings.accounts = [{ name: "Cash", color: "blue", currency: "EUR" }] as never;
-    return s;
-  };
   const l = loan("lent", [entry("a", "2026-01-01", "lend", 20 * M)]);
 
   it("keeps the loan's currency with no rate", () => {

@@ -3,10 +3,10 @@ import { useState } from "react";
 import { HandCoinsIcon } from "@/components/icons";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { Hint, Pill } from "@/components/ui";
-import { loanTotals } from "@/lib/ledger";
+import { type LoanTotals, loanTotals } from "@/lib/ledger";
 import { loanState, owedNow } from "@/lib/loans";
 import { type Loan, type LoanKind, live, today } from "@/lib/model";
-import { moneyMinor } from "@/lib/money";
+import { type Cur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import {
   GlassMenuGroup,
@@ -60,6 +60,108 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
   );
 }
 
+function FinanceFilters({
+  investing,
+  which,
+  onWhich,
+  shelf,
+  onShelf,
+  active,
+  archived,
+}: {
+  investing: boolean;
+  which: Which;
+  onWhich: (v: Which) => void;
+  shelf: boolean;
+  onShelf: (v: boolean) => void;
+  active: number;
+  archived: number;
+}) {
+  return (
+    <>
+      {!investing && (
+        <GlassMenuGroup>
+          <GlassMenuLabel>Kind</GlassMenuLabel>
+          <GlassMenuRadioGroup value={which} onValueChange={(v: string) => onWhich(v as Which)}>
+            <GlassMenuRadioItem value="all">All</GlassMenuRadioItem>
+            <GlassMenuRadioItem value="lent">Lent</GlassMenuRadioItem>
+            <GlassMenuRadioItem value="borrowed">Borrowed</GlassMenuRadioItem>
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      )}
+      <GlassMenuGroup>
+        <GlassMenuLabel>Show</GlassMenuLabel>
+        <GlassMenuRadioGroup
+          value={shelf ? "archive" : "active"}
+          onValueChange={(v: string) => onShelf(v === "archive")}
+        >
+          <GlassMenuRadioItem value="active">Active ({active})</GlassMenuRadioItem>
+          <GlassMenuRadioItem value="archive">Archive ({archived})</GlassMenuRadioItem>
+        </GlassMenuRadioGroup>
+      </GlassMenuGroup>
+    </>
+  );
+}
+
+function bandStats(t: LoanTotals, investing: boolean, nextPayout: string | undefined, cur: Cur) {
+  const dash = (v: number) => (v ? moneyMinor(v, cur) : "—");
+  if (investing)
+    return [
+      { value: dash(t.putIn), label: "put in" },
+      { value: dash(t.returns), label: "returns received" },
+      { value: dash(t.putIn + t.returns), label: "worth" },
+      { value: nextPayout ?? "—", label: "next payout" },
+    ];
+  return [
+    { value: dash(t.owedToYou), label: "owed to you" },
+    { value: dash(t.youOwe), label: "you owe" },
+    { value: String(t.overdue), label: "overdue" },
+    {
+      value: t.owedToYou || t.youOwe ? moneyMinor(t.owedToYou - t.youOwe, cur) : "—",
+      label: "net",
+    },
+  ];
+}
+
+function summaryLine(
+  total: number,
+  count: number,
+  archived: number,
+  missing: number,
+  investing: boolean,
+) {
+  if (!total) return "Money lent, borrowed or invested";
+  const noun = investing ? "investment" : "loan";
+  return `${count} ${noun}${count === 1 ? "" : "s"}${archived ? ` · ${archived} archived` : ""}${
+    missing ? ` · ${missing} left out (no exchange rate yet)` : ""
+  }`;
+}
+
+function emptyText(needle: string, q: string, shelf: boolean, investing: boolean) {
+  if (needle) return `Nothing matches “${q}”.`;
+  if (shelf) return "Nothing archived.";
+  return investing
+    ? "No investments yet — add one with + for a deposit, a share or a bond."
+    : "No loans yet — add one with + for money you lent or borrowed.";
+}
+
+function earliestNext(loans: Loan[], asOf: string): string | undefined {
+  return live(loans)
+    .map((l) => loanState(l, asOf).next?.date)
+    .filter((d): d is string => !!d)
+    .sort()[0];
+}
+
+function visibleLoans(inSection: Loan[], f: { shelf: boolean; which: Which; needle: string }) {
+  return inSection
+    .filter((l) => !!l.archived === f.shelf)
+    .filter((l) => l.kind === "invested" || f.which === "all" || l.kind === f.which)
+    .filter(
+      (l) => !f.needle || `${l.person} ${l.name || ""} ${l.notes}`.toLowerCase().includes(f.needle),
+    )
+    .sort((a, b) => (a.name || a.person).localeCompare(b.name || b.person));
+}
+
 export function FinancesView({ ctx }: { ctx: Ctx }) {
   const [section, setSection] = useState<Section>("loans");
   const [q, setQ] = useState("");
@@ -74,75 +176,11 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
   const needle = q.trim().toLowerCase();
   const inSection = data.loans.filter((l) => (l.kind === "invested") === investing);
   const archived = inSection.length - live(inSection).length;
-  const list = inSection
-    .filter((l) => !!l.archived === shelf)
-    .filter((l) => investing || which === "all" || l.kind === which)
-    .filter(
-      (l) => !needle || `${l.person} ${l.name || ""} ${l.notes}`.toLowerCase().includes(needle),
-    )
-    .sort((a, b) => (a.name || a.person).localeCompare(b.name || b.person));
+  const list = visibleLoans(inSection, { shelf, which, needle });
 
-  const nextPayout = investing
-    ? live(inSection)
-        .map((l) => loanState(l, asOf).next?.date)
-        .filter((d): d is string => !!d)
-        .sort()[0]
-    : undefined;
+  const nextPayout = investing ? earliestNext(inSection, asOf) : undefined;
 
   const reset = () => setShown(PAGE);
-  const filters = (
-    <>
-      {!investing && (
-        <GlassMenuGroup>
-          <GlassMenuLabel>Kind</GlassMenuLabel>
-          <GlassMenuRadioGroup
-            value={which}
-            onValueChange={(v: string) => {
-              setWhich(v as Which);
-              reset();
-            }}
-          >
-            <GlassMenuRadioItem value="all">All</GlassMenuRadioItem>
-            <GlassMenuRadioItem value="lent">Lent</GlassMenuRadioItem>
-            <GlassMenuRadioItem value="borrowed">Borrowed</GlassMenuRadioItem>
-          </GlassMenuRadioGroup>
-        </GlassMenuGroup>
-      )}
-      <GlassMenuGroup>
-        <GlassMenuLabel>Show</GlassMenuLabel>
-        <GlassMenuRadioGroup
-          value={shelf ? "archive" : "active"}
-          onValueChange={(v: string) => {
-            setShelf(v === "archive");
-            reset();
-          }}
-        >
-          <GlassMenuRadioItem value="active">
-            Active ({inSection.length - archived})
-          </GlassMenuRadioItem>
-          <GlassMenuRadioItem value="archive">Archive ({archived})</GlassMenuRadioItem>
-        </GlassMenuRadioGroup>
-      </GlassMenuGroup>
-    </>
-  );
-
-  const dash = (v: number) => (v ? moneyMinor(v, cur) : "—");
-  const stats = investing
-    ? [
-        { value: dash(t.putIn), label: "put in" },
-        { value: dash(t.returns), label: "returns received" },
-        { value: dash(t.putIn + t.returns), label: "worth" },
-        { value: nextPayout ?? "—", label: "next payout" },
-      ]
-    : [
-        { value: dash(t.owedToYou), label: "owed to you" },
-        { value: dash(t.youOwe), label: "you owe" },
-        { value: String(t.overdue), label: "overdue" },
-        {
-          value: t.owedToYou === t.youOwe ? "—" : moneyMinor(t.owedToYou - t.youOwe, cur),
-          label: "net",
-        },
-      ];
   const count = live(inSection).length;
 
   return (
@@ -151,15 +189,9 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         tone="violet"
         icon={<HandCoinsIcon />}
         title="Finances"
-        summary={
-          data.loans.length
-            ? `${count} ${investing ? "investment" : "loan"}${count === 1 ? "" : "s"}${
-                archived ? ` · ${archived} archived` : ""
-              }${t.missing ? ` · ${t.missing} left out (no exchange rate yet)` : ""}`
-            : "Money lent, borrowed or invested"
-        }
+        summary={summaryLine(data.loans.length, count, archived, t.missing, investing)}
         kicker={shelf ? "Archive" : investing ? "Your investments" : "Your loans"}
-        stats={stats}
+        stats={bandStats(t, investing, nextPayout, cur)}
       >
         <GlassTabs
           aria-label="Finances section"
@@ -180,7 +212,23 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
             setQ(v);
             reset();
           }}
-          filters={filters}
+          filters={
+            <FinanceFilters
+              investing={investing}
+              which={which}
+              onWhich={(v) => {
+                setWhich(v);
+                reset();
+              }}
+              shelf={shelf}
+              onShelf={(v) => {
+                setShelf(v);
+                reset();
+              }}
+              active={inSection.length - archived}
+              archived={archived}
+            />
+          }
           filtered={shelf || (!investing && which !== "all")}
           newLabel={investing ? "New investment" : "New loan"}
           onNew={
@@ -198,15 +246,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
       </TabHero>
       {list.length === 0 ? (
         <div className="py-10 text-center">
-          <Hint>
-            {needle
-              ? `Nothing matches “${q}”.`
-              : shelf
-                ? "Nothing archived."
-                : investing
-                  ? "No investments yet — add one with + for a deposit, a share or a bond."
-                  : "No loans yet — add one with + for money you lent or borrowed."}
-          </Hint>
+          <Hint>{emptyText(needle, q, shelf, investing)}</Hint>
         </div>
       ) : (
         <ul className="flex flex-col gap-2">

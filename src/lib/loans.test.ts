@@ -669,6 +669,15 @@ describe("loanTotals", () => {
     expect(loanTotals(state([due]), null, "VND", "2026-02-01").overdue).toBe(0);
   });
 
+  it("does not count an overdue investment as an overdue loan", () => {
+    const due = loan(
+      { earn: "none", payback: "due", due: "2026-03-01" },
+      [entry("a", "2026-01-01", "lend", M)],
+      { kind: "invested" },
+    );
+    expect(loanTotals(state([due]), null, "VND", "2026-03-02").overdue).toBe(0);
+  });
+
   it("counts a loan with no rate to the main currency as missing", () => {
     const t = loanTotals(state([lent]), null, "EUR", "2026-07-01");
     expect(t.missing).toBe(1);

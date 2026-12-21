@@ -170,7 +170,7 @@ export function loanTotals(
       out.missing++;
       continue;
     }
-    if (st.overdueCount > 0) out.overdue++;
+    if (l.kind !== "invested" && st.overdueCount > 0) out.overdue++;
     if (l.kind === "lent") out.owedToYou += owed;
     else if (l.kind === "borrowed") out.youOwe += owed;
     else {
