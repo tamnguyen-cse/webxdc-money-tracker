@@ -69,13 +69,6 @@ const PAYBACK_WORDS: Record<Payback, (t: Terms) => string> = {
   whenever: () => "pay back whenever",
 };
 
-const COMPOUNDS: Record<Period, string> = {
-  month: "monthly",
-  quarter: "quarterly",
-  half: "half-yearly",
-  year: "yearly",
-};
-
 /** "Lent · 12%/yr · monthly", and "· compounds yearly" when interest compounds. */
 function termsLine(l: Loan): string {
   const t = l.terms;
@@ -84,7 +77,7 @@ function termsLine(l: Loan): string {
     EARN_WORDS[t.earn](t, l.currency),
     PAYBACK_WORDS[t.payback](t),
   ];
-  if (t.compound) parts.push(`compounds ${COMPOUNDS[t.compound]}`);
+  if (t.compound) parts.push(`compounds ${EVERY[t.compound]}`);
   return parts.join(" · ");
 }
 
