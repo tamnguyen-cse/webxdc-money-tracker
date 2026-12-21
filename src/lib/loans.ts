@@ -511,6 +511,26 @@ export function historyProblem(loan: Loan): string {
   return `The repayment on ${over.date} would pay ${amount} more than was owed.`;
 }
 
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** "01 Jan" for "2026-01-01". */
+export const dayMonth = (d: string): string => `${d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]}`;
+
+/** The date the oldest overdue money fell due: the first unpaid instalment, or the due date. */
+function oldestDue(loan: Loan, st: LoanState): string {
+  const first = st.schedule.find((i) => i.interest + i.base > i.paid);
+  return first?.date ?? loan.terms.due ?? loan.start;
+}
+
+/** A message for the other person about what is overdue, e.g. to share into the chat. */
+export function reminderText(loan: Loan, st: LoanState): string {
+  const what = loan.kind === "invested" ? "investment" : "loan";
+  const overdue = moneyMinor(st.overdue, loan.currency);
+  const lent = moneyMinor(st.lent, loan.currency);
+  const date = dayMonth(oldestDue(loan, st));
+  return `Hi ${loan.person}, ${overdue} was due on ${date} for the ${what} of ${lent}.`;
+}
+
 const EARNS = new Set<Earn>(["none", "rate", "fixed", "total"]);
 const PAYBACKS = new Set<Payback>(["period", "equal", "due", "whenever"]);
 const isPeriod = (p: unknown): boolean => PERIODS.some((x) => x.value === p);

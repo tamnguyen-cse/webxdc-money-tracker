@@ -6,11 +6,13 @@ import {
   loanState,
   maxPayment,
   owedNow,
+  reminderText,
   termsProblem,
   yearInterest,
 } from "@/lib/loans";
 import { loanTotals } from "@/lib/ledger";
 import type { AppState, Loan, LoanEntry, LoanEntryKind, Terms } from "@/lib/model";
+import { moneyMinor } from "@/lib/money";
 
 const M = 1_000_000;
 
@@ -682,5 +684,45 @@ describe("loanTotals", () => {
     const t = loanTotals(state([lent]), null, "EUR", "2026-07-01");
     expect(t.missing).toBe(1);
     expect(t.owedToYou).toBe(0);
+  });
+});
+
+const vnd = (c: number) => moneyMinor(c, "VND");
+
+describe("reminderText", () => {
+  it("names the overdue amount, the oldest due date and the amount lent", () => {
+    const l = loan(monthly(), [entry("a", "2026-01-01", "lend", 20 * M)]);
+    const st = loanState(l, "2026-03-15");
+    expect(reminderText(l, st)).toBe(
+      `Hi Minh, ${vnd(400_000)} was due on 01 Feb for the loan of ${vnd(20 * M)}.`,
+    );
+  });
+
+  it("skips instalments already paid when picking the oldest date", () => {
+    const l = loan(monthly(), [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("r", "2026-02-05", "repay", 200_000),
+    ]);
+    const st = loanState(l, "2026-04-15");
+    expect(reminderText(l, st)).toBe(
+      `Hi Minh, ${vnd(400_000)} was due on 01 Mar for the loan of ${vnd(20 * M)}.`,
+    );
+  });
+
+  it("uses the due date of a due-date deal", () => {
+    const l = loan(rate(10, { payback: "due", due: "2026-07-01" }), [
+      entry("a", "2026-01-01", "lend", 10 * M),
+    ]);
+    const st = loanState(l, "2026-07-02");
+    expect(reminderText(l, st)).toBe(
+      `Hi Minh, ${vnd(st.overdue)} was due on 01 Jul for the loan of ${vnd(10 * M)}.`,
+    );
+  });
+
+  it("calls an investment an investment", () => {
+    const l = loan(monthly(), [entry("a", "2026-01-01", "lend", 20 * M)], { kind: "invested" });
+    expect(reminderText(l, loanState(l, "2026-02-02"))).toBe(
+      `Hi Minh, ${vnd(200_000)} was due on 01 Feb for the investment of ${vnd(20 * M)}.`,
+    );
   });
 });
