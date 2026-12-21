@@ -170,6 +170,23 @@ const eur = (l: Loan) => {
   return s;
 };
 
+describe("a long-running deal", () => {
+  it.each([
+    ["interest each month", { earn: "rate", rate: 12, payback: "period", period: "month" }],
+    ["compounding monthly", { ...whenever, compound: "month" }],
+  ] as const)("syncs fast with finite amounts on %s", (_, terms: Terms) => {
+    const l = loan("lent", [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("r", "2026-05-01", "repay", 5 * M),
+    ]);
+    const t0 = performance.now();
+    const txns = loanTxns(sync({ ...l, terms }), l);
+    expect(performance.now() - t0).toBeLessThan(100);
+    expect(txns.length).toBeGreaterThan(1);
+    for (const t of txns) expect(Number.isFinite(t.amount)).toBe(true);
+  });
+});
+
 describe("an account in another currency", () => {
   const l = loan("lent", [entry("a", "2026-01-01", "lend", 20 * M)]);
 

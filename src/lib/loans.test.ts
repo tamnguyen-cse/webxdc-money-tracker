@@ -4,6 +4,7 @@ import {
   addPeriods,
   dueSoon,
   historyProblem,
+  loanSplits,
   loanState,
   maxPayment,
   owedNow,
@@ -107,6 +108,63 @@ describe("example 2: compounding yearly", () => {
     const st = loanState(paid, "2027-01-01");
     expect(st.splits.r).toEqual({ interest: 2 * M, fees: 0, base: 0 });
     expect(st.base).toBe(20 * M);
+  });
+});
+
+describe("compounding, then repaid", () => {
+  const eur = { currency: "EUR" } as const;
+  const l = loan(
+    rate(12, { compound: "month" }),
+    [entry("a", "2026-01-01", "lend", 1000), entry("r", "2026-03-01", "repay", 100)],
+    eur,
+  );
+
+  it("books interest that joined the base as interest when repaid", () => {
+    const st = loanState(l, "2026-03-01");
+    expect(st.splits.r).toEqual({ interest: 1019 + 930, fees: 0, base: 10_000 - 1019 - 930 });
+    expect(st.paidInterest).toBe(1949);
+    expect(st.paidBase).toBe(8051);
+  });
+
+  it("still shows the base with the interest that joined it", () => {
+    const before = loanState(loan(l.terms, l.entries.slice(0, 1), eur), "2026-03-01");
+    expect(before.base).toBe(100_000 + 1019 + 930);
+    expect(loanState(l, "2026-03-01").base).toBe(100_000 - 8051);
+  });
+
+  it("pays base only once the interest that joined it is paid", () => {
+    const st = loanState(
+      loan(l.terms, [l.entries[0]!, entry("r", "2026-03-01", "repay", 10)], eur),
+      "2026-03-01",
+    );
+    expect(st.splits.r).toEqual({ interest: 1000, fees: 0, base: 0 });
+  });
+});
+
+describe("loanSplits", () => {
+  const far = "2100-12-31";
+  const deals = {
+    period: loan(monthly(), [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("r", "2026-03-10", "repay", 5 * M),
+    ]),
+    compounding: loan(rate(12, { compound: "month" }), [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("r", "2026-05-01", "repay", 5 * M),
+    ]),
+  };
+
+  it.each(Object.entries(deals))("matches a far-off walk on a %s deal", (_, l) => {
+    expect(loanSplits(l)).toEqual(loanState(l, far).splits);
+  });
+
+  it.each(Object.entries(deals))("is fast and finite on a %s deal", (_, l) => {
+    const t0 = performance.now();
+    const splits = loanSplits(l);
+    expect(performance.now() - t0).toBeLessThan(50);
+    for (const s of Object.values(splits)) {
+      for (const v of Object.values(s)) expect(Number.isFinite(v)).toBe(true);
+    }
   });
 });
 
@@ -578,6 +636,22 @@ describe("equal with earn total", () => {
   });
 });
 
+describe("equal, first lend after start", () => {
+  const total: Terms = { earn: "total", total: 1200, payback: "equal", period: "month", term: 12 };
+  const owed = (terms: Terms, start: string) => {
+    const l = loan(terms, [entry("a", "2026-01-15", "lend", 1000)], { start });
+    return sum(loanState(l, "2026-01-15").schedule.map((i) => i.interest + i.base));
+  };
+
+  it.each([
+    ["a fixed total", total, 1200],
+    ["a rate", equal(), 1120],
+  ] as const)("opens the schedule with %s whatever its date", (_, terms, expected) => {
+    expect(owed(terms, "2026-01-15")).toBe(expected);
+    expect(owed(terms, "2026-01-01")).toBe(expected);
+  });
+});
+
 describe("equal, lend more", () => {
   const first = entry("a", "2026-01-01", "lend", 20 * M);
   const plain = loanState(loan(equal(), [first]), "2026-04-15").schedule;
@@ -649,6 +723,7 @@ describe("loanTotals", () => {
     expect(t.youOwe).toBe(500_000);
     expect(t.putIn).toBe(50 * M);
     expect(t.returns).toBe(yearInterest(50 * M, 12, 181));
+    expect(t.worth).toBe(45 * M + yearInterest(50 * M, 12, 181));
     expect(t.overdue).toBe(0);
     expect(t.missing).toBe(0);
   });

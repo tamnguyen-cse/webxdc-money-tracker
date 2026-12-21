@@ -5,7 +5,9 @@
  * the terms' `fixed` and `total` are whole units, converted with `minor()`.
  *
  * Interest by days (`base × rate × days / 365`) applies only to payback `due` and `whenever`.
- * A repayment covers accrued interest first, then charges, then the base.
+ * A repayment covers accrued interest first, then charges, then the base. Interest that
+ * compounding added to the base is still interest: a repayment pays it after the charges and
+ * before the amount lent, and books it as interest.
  *
  * Payback `period` and `equal` follow a schedule of instalments dated `addPeriods(start, k)`,
  * each worth `rate ÷ periods per year`. On `equal` the schedule is fixed by the terms and the
@@ -88,6 +90,7 @@ type Slot = { date: string; interest: number; base: number; paidI: number; paidB
 type Run = {
   slots: Slot[];
   base: number;
+  capital: number;
   accrued: number;
   fees: number;
   lent: number;
@@ -128,7 +131,13 @@ function compoundDates(loan: Loan, until: string): string[] {
 function compound(run: Run, date: string, rate: number): void {
   accrueTo(run, date, rate);
   run.base += run.accrued;
+  run.capital += run.accrued;
   run.accrued = 0;
+}
+
+/** Compounds on every date still in `folds` that comes before `date`, taking it off. */
+function foldBefore(run: Run, folds: string[], date: string, rate: number): void {
+  while (folds.length > 0 && (folds[0] ?? "") < date) compound(run, folds.shift() ?? "", rate);
 }
 
 /** Books a repayment's `split`; `left` is what it paid beyond everything owed. */
@@ -142,12 +151,17 @@ function settle(run: Run, e: LoanEntry, split: Split, left: number): void {
   run.splits[e.id] = split;
 }
 
+/** Pays accrued interest, then charges, then compounded interest, then the amount lent. */
 function repay(run: Run, e: LoanEntry, amount: number): void {
   const interest = Math.min(amount, run.accrued);
   const fees = Math.min(amount - interest, run.fees);
-  const base = Math.min(amount - interest - fees, run.base);
+  const capital = Math.min(amount - interest - fees, run.capital);
+  const base = Math.min(amount - interest - fees - capital, run.base - run.capital);
   run.accrued -= interest;
-  settle(run, e, { interest, fees, base }, amount - interest - fees - base);
+  run.capital -= capital;
+  run.base -= capital;
+  const left = amount - interest - fees - capital - base;
+  settle(run, e, { interest: interest + capital, fees, base }, left);
 }
 
 function apply(run: Run, loan: Loan, e: LoanEntry): void {
@@ -171,6 +185,7 @@ const entriesTo = (loan: Loan, until: string): LoanEntry[] =>
 const newRun = (last: string): Run => ({
   slots: [],
   base: 0,
+  capital: 0,
   accrued: 0,
   fees: 0,
   lent: 0,
@@ -190,13 +205,12 @@ function dayWalk(loan: Loan, until: string): Run {
   const first = entries[0]?.date ?? loan.start;
   const run = newRun(first < loan.start ? first : loan.start);
   const folds = compoundDates(loan, until);
-  let f = 0;
   for (const e of entries) {
-    while (f < folds.length && (folds[f] ?? "") < e.date) compound(run, folds[f++] ?? "", rate);
+    foldBefore(run, folds, e.date, rate);
     accrueTo(run, e.date, rate);
     apply(run, loan, e);
   }
-  while (f < folds.length) compound(run, folds[f++] ?? "", rate);
+  for (const d of folds) compound(run, d, rate);
   accrueTo(run, until, rate);
   return run;
 }
@@ -311,7 +325,8 @@ function payPeriod(run: Run, e: LoanEntry, amount: number): void {
   settle(run, e, split, left);
 }
 
-function applyScheduled(run: Run, loan: Loan, e: LoanEntry): void {
+/** Applies a scheduled deal's entry; on equal payments every lend but `opening` is lent more. */
+function applyScheduled(run: Run, loan: Loan, e: LoanEntry, opening?: LoanEntry): void {
   const amount = minor(e.amount, loan.currency);
   if (e.kind === "charge") run.fees += amount;
   if (e.kind === "repay") {
@@ -321,26 +336,27 @@ function applyScheduled(run: Run, loan: Loan, e: LoanEntry): void {
   if (e.kind !== "lend") return;
   run.base += amount;
   run.lent += amount;
-  if (loan.terms.payback === "equal" && e.date > loan.start) lendMore(run, loan, e, amount);
+  if (loan.terms.payback === "equal" && e !== opening) lendMore(run, loan, e, amount);
 }
 
-/** An equal-payments deal: the schedule from the amount lent by `start`, then the entries. */
+/**
+ * An equal-payments deal: the schedule from the first amount lent, whatever its date, then the
+ * entries; every later lend is lent more.
+ */
 function equalWalk(loan: Loan, until: string): Run {
   const entries = entriesTo(loan, until);
   const t = loan.terms;
-  let opening = 0;
-  for (const e of entries) {
-    if (e.kind === "lend" && e.date <= loan.start) opening += minor(e.amount, loan.currency);
-  }
+  const opening = entries.find((e) => e.kind === "lend");
+  const amount = opening ? minor(opening.amount, loan.currency) : 0;
   const run = newRun(loan.start);
-  const parts = equalParts(loan, opening, Math.max(1, t.term ?? 1), true);
+  const parts = equalParts(loan, amount, Math.max(1, t.term ?? 1), true);
   run.slots = parts.map((p, k) => ({
     date: addPeriods(loan.start, t.period ?? "month", k + 1),
     ...p,
     paidI: 0,
     paidB: 0,
   }));
-  for (const e of entries) applyScheduled(run, loan, e);
+  for (const e of entries) applyScheduled(run, loan, e, opening);
   return run;
 }
 
@@ -363,22 +379,26 @@ function periodInterest(loan: Loan, clock: Clock, periodDays: number): number {
   return Math.round((clock.baseDays * (t.rate ?? 0)) / (100 * perYearOf(t.period) * periodDays));
 }
 
-/** Closes every instalment dated up to `upTo`; the last of a term also returns the base. */
+/** Closes the running instalment on its `date`; the last of a term also returns the base. */
+function closeSlot(run: Run, loan: Loan, clock: Clock, date: string): void {
+  advance(run, clock, date);
+  const from = addPeriods(loan.start, loan.terms.period ?? "month", clock.k - 1);
+  const interest = periodInterest(loan, clock, dayNumber(date) - dayNumber(from));
+  const base = clock.k === loan.terms.term ? run.base : 0;
+  if (interest > 0 || base > 0) run.slots.push({ date, interest, base, paidI: 0, paidB: 0 });
+  clock.k += 1;
+  clock.baseDays = 0;
+  clock.held = run.base > 0;
+}
+
+/** Closes every instalment dated up to `upTo`, and none past the term. */
 function closeSlots(run: Run, loan: Loan, clock: Clock, upTo: string): void {
   const t = loan.terms;
-  const period = t.period ?? "month";
   for (;;) {
     if (t.term && clock.k > t.term) return;
-    const date = addPeriods(loan.start, period, clock.k);
+    const date = addPeriods(loan.start, t.period ?? "month", clock.k);
     if (date > upTo) return;
-    advance(run, clock, date);
-    const from = addPeriods(loan.start, period, clock.k - 1);
-    const interest = periodInterest(loan, clock, dayNumber(date) - dayNumber(from));
-    const base = clock.k === t.term ? run.base : 0;
-    if (interest > 0 || base > 0) run.slots.push({ date, interest, base, paidI: 0, paidB: 0 });
-    clock.k += 1;
-    clock.baseDays = 0;
-    clock.held = run.base > 0;
+    closeSlot(run, loan, clock, date);
   }
 }
 
@@ -398,7 +418,7 @@ function periodWalk(loan: Loan, until: string, ahead: boolean): Run {
   return run;
 }
 
-const scheduled = (loan: Loan): boolean =>
+const scheduled = (loan: Pick<Loan, "terms">): boolean =>
   loan.terms.payback === "period" || loan.terms.payback === "equal";
 
 /** Walks a loan's history to `until`; `ahead` lets a periodic deal show its next instalment. */
@@ -440,6 +460,16 @@ function scheduleState(run: Run, asOf: string): Partial<LoanState> {
   };
 }
 
+/** What was repaid after `after`, up to and including `upTo`. */
+function repaidBetween(loan: Loan, after: string, upTo: string): number {
+  let paid = 0;
+  for (const e of loan.entries) {
+    if (e.kind === "repay" && e.date > after && e.date <= upTo)
+      paid += minor(e.amount, loan.currency);
+  }
+  return paid;
+}
+
 /** A due-date deal: the one payment due on `due`, and what of it is overdue after that day. */
 function dueState(loan: Loan, asOf: string): Partial<LoanState> {
   const due = loan.terms.due;
@@ -451,13 +481,7 @@ function dueState(loan: Loan, asOf: string): Partial<LoanState> {
     const next = { date: due, interest: atDue.accrued, base: atDue.base + atDue.fees, paid: 0 };
     return { next };
   }
-  let paidAfter = 0;
-  for (const e of loan.entries) {
-    if (e.kind === "repay" && e.date > due && e.date <= asOf) {
-      paidAfter += minor(e.amount, loan.currency);
-    }
-  }
-  const overdue = Math.max(0, owed - paidAfter);
+  const overdue = Math.max(0, owed - repaidBetween(loan, due, asOf));
   return { overdue, overdueCount: overdue > 0 ? 1 : 0 };
 }
 
@@ -503,11 +527,23 @@ export function maxPayment(loan: Loan, date: string, exceptEntry?: string): numb
   return left;
 }
 
-/** "" or why the history does not add up: a repayment that pays more than was owed. */
-export function historyProblem(loan: Loan): string {
+/** The start date or the last entry's date, whichever is later: where a history ends. */
+function historyEnd(loan: Loan): string {
   let end = loan.start;
   for (const e of loan.entries) if (e.date > end) end = e.date;
-  const over = walk(loan, end).over;
+  return end;
+}
+
+/**
+ * How each repayment was split. A split depends only on the entries up to its date, so the walk
+ * stops at the last entry.
+ */
+export const loanSplits = (loan: Loan): Record<string, Split> =>
+  walk(loan, historyEnd(loan)).splits;
+
+/** "" or why the history does not add up: a repayment that pays more than was owed. */
+export function historyProblem(loan: Loan): string {
+  const over = walk(loan, historyEnd(loan)).over;
   if (!over) return "";
   const amount = moneyMinor(over.amount, loan.currency);
   return `The repayment on ${over.date} would pay ${amount} more than was owed.`;
@@ -574,36 +610,46 @@ const isPeriod = (p: unknown): boolean => PERIODS.some((x) => x.value === p);
 const isDate = (d: unknown): boolean => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
 const positive = (n: unknown): boolean => typeof n === "number" && Number.isFinite(n) && n > 0;
 
-function earnProblem(t: Terms, firstLend: number): string {
-  if (t.earn === "rate" && !positive(t.rate)) return "Enter a yearly rate above 0.";
-  if (t.earn === "fixed") {
-    if (!positive(t.fixed)) return "Enter the amount earned each period.";
-    if (t.payback !== "period") return "A fixed amount per period is paid each period.";
-  }
-  if (t.earn === "total") {
-    if (!positive(t.total)) return "Enter the total to pay back.";
-    if ((t.total ?? 0) < firstLend) return "The total to pay back is less than the amount lent.";
-    if (t.payback === "period") {
-      return "A fixed total is paid back at a due date, whenever, or in equal payments.";
-    }
+function fixedProblem(t: Terms): string {
+  if (!positive(t.fixed)) return "Enter the amount earned each period.";
+  if (t.payback !== "period") return "A fixed amount per period is paid each period.";
+  return "";
+}
+
+function totalProblem(t: Terms, firstLend: number): string {
+  if (!positive(t.total)) return "Enter the total to pay back.";
+  if ((t.total ?? 0) < firstLend) return "The total to pay back is less than the amount lent.";
+  if (t.payback === "period") {
+    return "A fixed total is paid back at a due date, whenever, or in equal payments.";
   }
   return "";
 }
 
+function earnProblem(t: Terms, firstLend: number): string {
+  if (t.earn === "rate" && !positive(t.rate)) return "Enter a yearly rate above 0.";
+  if (t.earn === "fixed") return fixedProblem(t);
+  if (t.earn === "total") return totalProblem(t, firstLend);
+  return "";
+}
+
+function equalProblem(t: Terms): string {
+  if (!Number.isInteger(t.term) || (t.term ?? 0) < 1) return "Enter 1 or more payments.";
+  if (t.style !== undefined && t.style !== "flat" && t.style !== "declining") {
+    return "Choose flat or declining payments.";
+  }
+  return "";
+}
+
+function dueProblem(t: Terms, start: string): string {
+  if (!isDate(t.due)) return "Enter the due date.";
+  if ((t.due ?? "") < start) return "The due date is before the start date.";
+  return "";
+}
+
 function paybackProblem(t: Terms, start: string): string {
-  if ((t.payback === "period" || t.payback === "equal") && !isPeriod(t.period)) {
-    return "Choose how often payments fall due.";
-  }
-  if (t.payback === "equal") {
-    if (!Number.isInteger(t.term) || (t.term ?? 0) < 1) return "Enter 1 or more payments.";
-    if (t.style !== undefined && t.style !== "flat" && t.style !== "declining") {
-      return "Choose flat or declining payments.";
-    }
-  }
-  if (t.payback === "due") {
-    if (!isDate(t.due)) return "Enter the due date.";
-    if ((t.due ?? "") < start) return "The due date is before the start date.";
-  }
+  if (scheduled({ terms: t }) && !isPeriod(t.period)) return "Choose how often payments fall due.";
+  if (t.payback === "equal") return equalProblem(t);
+  if (t.payback === "due") return dueProblem(t, start);
   return "";
 }
 

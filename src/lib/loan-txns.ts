@@ -9,8 +9,8 @@
  */
 
 import { type LinkedFields, linkedMoney, writeLinkedTxn } from "@/lib/linked";
-import { type Split, loanState } from "@/lib/loans";
-import { type AppState, type Loan, type LoanRef, type Txn } from "@/lib/model";
+import { type Split, loanSplits } from "@/lib/loans";
+import { type AppState, type Loan, type LoanEntry, type LoanRef, type Txn } from "@/lib/model";
 import { type Rates, minor } from "@/lib/money";
 
 type Part = LoanRef["part"];
@@ -48,36 +48,45 @@ function shape(loan: Loan, part: Part, lend: boolean): Shape {
   return { name: earnedName(loan, "Fees"), kind, category: "Fees" };
 }
 
+const NO_SPLIT: Split = { base: 0, interest: 0, fees: 0 };
+
+/** What an entry moved, by part: a lend all base, a repay as the engine split it. */
+function moneyOf(loan: Loan, e: LoanEntry, splits: Record<string, Split>): Split {
+  if (e.kind === "lend") return { ...NO_SPLIT, base: minor(e.amount, loan.currency) };
+  return splits[e.id] ?? NO_SPLIT;
+}
+
+type Write = { state: AppState; rates: Rates | null; loan: Loan; notes: string };
+
+/** Writes, updates or removes one part's transaction; returns it when it stays. */
+function writePart(w: Write, e: LoanEntry, part: Part, amount: number): Txn | undefined {
+  const { state, loan } = w;
+  const ref: LoanRef = { loan: loan.id, entry: e.id, part };
+  const find = matches(ref);
+  const old = state.transactions.find(find);
+  const fields =
+    amount > 0
+      ? {
+          ...shape(loan, part, e.kind === "lend"),
+          date: e.date,
+          account: loan.account,
+          notes: w.notes,
+          ...linkedMoney(state, w.rates, loan.currency, old, amount, loan.account),
+        }
+      : null;
+  writeLinkedTxn(state, find, { loan: ref }, fields);
+  return state.transactions.find(find);
+}
+
 export function syncLoanTxns(state: AppState, rates: Rates | null, loan: Loan): void {
-  const splits = loanState(loan, "9999-12-31").splits;
-  const notes = `Loan “${loan.name || loan.person}”`;
+  const splits = loanSplits(loan);
+  const w: Write = { state, rates, loan, notes: `Loan “${loan.name || loan.person}”` };
   const kept = new Set<Txn>();
   for (const e of loan.entries) {
-    const lend = e.kind === "lend";
-    if (!lend && e.kind !== "repay") continue;
-    const split: Split = lend
-      ? { base: minor(e.amount, loan.currency), interest: 0, fees: 0 }
-      : (splits[e.id] ?? { base: 0, interest: 0, fees: 0 });
+    if (e.kind === "charge") continue;
+    const money = moneyOf(loan, e, splits);
     for (const part of PARTS) {
-      const ref: LoanRef = { loan: loan.id, entry: e.id, part };
-      const find = matches(ref);
-      const c = split[part];
-      const old = state.transactions.find(find);
-      writeLinkedTxn(
-        state,
-        find,
-        { loan: ref },
-        c > 0
-          ? {
-              ...shape(loan, part, lend),
-              date: e.date,
-              account: loan.account,
-              notes,
-              ...linkedMoney(state, rates, loan.currency, old, c, loan.account),
-            }
-          : null,
-      );
-      const t = state.transactions.find(find);
+      const t = writePart(w, e, part, money[part]);
       if (t) kept.add(t);
     }
   }

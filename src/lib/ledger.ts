@@ -147,13 +147,15 @@ export type LoanTotals = {
   overdue: number;
   putIn: number;
   returns: number;
+  worth: number;
   missing: number;
 };
 
 /**
  * The Finances band over the live loans, in minor units of `to`: what you are owed and owe, how
- * many loans are overdue on `asOf`, and what investments put in and returned (interest
- * received). A loan with no rate to `to` is left out and counted in `missing`.
+ * many loans are overdue on `asOf`, and what investments put in, returned (interest received)
+ * and are worth now (everything still owed on them). A loan with no rate to `to` is left out
+ * and counted in `missing`.
  */
 export function loanTotals(
   state: AppState,
@@ -161,7 +163,15 @@ export function loanTotals(
   to: Cur,
   asOf: string,
 ): LoanTotals {
-  const out: LoanTotals = { owedToYou: 0, youOwe: 0, overdue: 0, putIn: 0, returns: 0, missing: 0 };
+  const out: LoanTotals = {
+    owedToYou: 0,
+    youOwe: 0,
+    overdue: 0,
+    putIn: 0,
+    returns: 0,
+    worth: 0,
+    missing: 0,
+  };
   for (const l of live(state.loans)) {
     const st = loanState(l, asOf);
     const conv = (v: number) => convertMinor(rates, v, l.currency, to);
@@ -176,6 +186,7 @@ export function loanTotals(
     else {
       out.putIn += conv(st.lent);
       out.returns += conv(st.paidInterest);
+      out.worth += owed;
     }
   }
   return out;
