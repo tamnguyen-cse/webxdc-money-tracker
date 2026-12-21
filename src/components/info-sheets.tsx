@@ -80,7 +80,7 @@ export const APP_VERSION = CHANGES[0]?.v ?? "";
 const HELP: [string, string][] = [
   [
     "Set your currency and accounts",
-    "Settings: pick your main currency, then add your accounts (names and currencies only — " +
+    "Settings (the gear in the title bar): pick your main currency, then add your accounts (names and currencies only — " +
       "never account numbers) and categories.",
   ],
   [
