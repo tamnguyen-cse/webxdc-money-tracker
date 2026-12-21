@@ -693,7 +693,7 @@ describe("reminderText", () => {
   it("names the overdue amount, the oldest due date and the amount lent", () => {
     const l = loan(monthly(), [entry("a", "2026-01-01", "lend", 20 * M)]);
     const st = loanState(l, "2026-03-15");
-    expect(reminderText(l, st)).toBe(
+    expect(reminderText(l, st, "2026-03-15")).toBe(
       `Hi Minh, ${vnd(400_000)} was due on 01 Feb for the loan of ${vnd(20 * M)}.`,
     );
   });
@@ -704,7 +704,7 @@ describe("reminderText", () => {
       entry("r", "2026-02-05", "repay", 200_000),
     ]);
     const st = loanState(l, "2026-04-15");
-    expect(reminderText(l, st)).toBe(
+    expect(reminderText(l, st, "2026-04-15")).toBe(
       `Hi Minh, ${vnd(400_000)} was due on 01 Mar for the loan of ${vnd(20 * M)}.`,
     );
   });
@@ -714,14 +714,22 @@ describe("reminderText", () => {
       entry("a", "2026-01-01", "lend", 10 * M),
     ]);
     const st = loanState(l, "2026-07-02");
-    expect(reminderText(l, st)).toBe(
-      `Hi Minh, ${vnd(st.overdue)} was due on 01 Jul for the loan of ${vnd(10 * M)}.`,
+    expect(reminderText(l, st, "2026-07-02")).toBe(
+      `Hi Minh, ${vnd(10_495_890)} was due on 01 Jul for the loan of ${vnd(10 * M)}.`,
+    );
+  });
+
+  it("adds the year to a due date from another year", () => {
+    const l = loan(monthly(), [entry("a", "2025-11-01", "lend", 20 * M)], { start: "2025-11-01" });
+    const st = loanState(l, "2026-01-15");
+    expect(reminderText(l, st, "2026-01-15")).toBe(
+      `Hi Minh, ${vnd(400_000)} was due on 01 Dec 2025 for the loan of ${vnd(20 * M)}.`,
     );
   });
 
   it("calls an investment an investment", () => {
     const l = loan(monthly(), [entry("a", "2026-01-01", "lend", 20 * M)], { kind: "invested" });
-    expect(reminderText(l, loanState(l, "2026-02-02"))).toBe(
+    expect(reminderText(l, loanState(l, "2026-02-02"), "2026-02-02")).toBe(
       `Hi Minh, ${vnd(200_000)} was due on 01 Feb for the investment of ${vnd(20 * M)}.`,
     );
   });

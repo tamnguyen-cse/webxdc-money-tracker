@@ -516,18 +516,25 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "
 /** "01 Jan" for "2026-01-01". */
 export const dayMonth = (d: string): string => `${d.slice(8, 10)} ${MONTHS[+d.slice(5, 7) - 1]}`;
 
+/** "01 Jan", with the year added when it is not the year of `asOf`. */
+export const shortDate = (d: string, asOf: string): string =>
+  d.slice(0, 4) === asOf.slice(0, 4) ? dayMonth(d) : `${dayMonth(d)} ${d.slice(0, 4)}`;
+
 /** The date the oldest overdue money fell due: the first unpaid instalment, or the due date. */
 function oldestDue(loan: Loan, st: LoanState): string {
   const first = st.schedule.find((i) => i.interest + i.base > i.paid);
   return first?.date ?? loan.terms.due ?? loan.start;
 }
 
-/** A message for the other person about what is overdue, e.g. to share into the chat. */
-export function reminderText(loan: Loan, st: LoanState): string {
+/**
+ * A message for the other person about what is overdue as of `asOf` (the day `st` was worked
+ * out for), e.g. to share into the chat.
+ */
+export function reminderText(loan: Loan, st: LoanState, asOf: string): string {
   const what = loan.kind === "invested" ? "investment" : "loan";
   const overdue = moneyMinor(st.overdue, loan.currency);
   const lent = moneyMinor(st.lent, loan.currency);
-  const date = dayMonth(oldestDue(loan, st));
+  const date = shortDate(oldestDue(loan, st), asOf);
   return `Hi ${loan.person}, ${overdue} was due on ${date} for the ${what} of ${lent}.`;
 }
 
