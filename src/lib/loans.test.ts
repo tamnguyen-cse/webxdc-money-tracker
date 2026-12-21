@@ -352,3 +352,274 @@ describe("addPeriods", () => {
     expect(addPeriods("2026-01-01", "month", 0)).toBe("2026-01-01");
   });
 });
+
+const monthly = (more: Partial<Terms> = {}): Terms =>
+  rate(12, { payback: "period", period: "month", ...more });
+const equal = (more: Partial<Terms> = {}): Terms =>
+  rate(12, { payback: "equal", period: "month", term: 12, ...more });
+const unpaid = (i: { interest: number; base: number; paid: number }): number =>
+  i.interest + i.base - i.paid;
+const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0);
+
+describe("example 3: interest each month", () => {
+  const l = loan(monthly(), [entry("a", "2026-01-01", "lend", 20 * M)]);
+
+  it("falls due by period, not by days, February too", () => {
+    const st = loanState(l, "2026-06-01");
+    expect(st.schedule.slice(0, 3)).toEqual([
+      { date: "2026-02-01", interest: 200_000, base: 0, paid: 0 },
+      { date: "2026-03-01", interest: 200_000, base: 0, paid: 0 },
+      { date: "2026-04-01", interest: 200_000, base: 0, paid: 0 },
+    ]);
+  });
+
+  it("counts unpaid instalments as overdue and shows the next one", () => {
+    const st = loanState(l, "2026-03-15");
+    expect(st.overdueCount).toBe(2);
+    expect(st.overdue).toBe(400_000);
+    expect(st.interest).toBe(400_000);
+    expect(st.base).toBe(20 * M);
+    expect(st.next?.date).toBe("2026-04-01");
+    expect(st.next?.interest).toBe(200_000);
+  });
+
+  it("is due, not overdue, on the instalment's own date", () => {
+    const st = loanState(l, "2026-02-01");
+    expect(st.overdueCount).toBe(0);
+    expect(st.next?.date).toBe("2026-02-01");
+    expect(st.interest).toBe(200_000);
+  });
+
+  it("pays due interest oldest first, then base", () => {
+    const paid = loan(l.terms, [...l.entries, entry("r", "2026-03-15", "repay", 1 * M)]);
+    const st = loanState(paid, "2026-03-15");
+    expect(st.splits.r).toEqual({ interest: 400_000, fees: 0, base: 600_000 });
+    expect(st.overdueCount).toBe(0);
+    expect(st.base).toBe(19_400_000);
+  });
+
+  it("charges less interest after base is repaid mid-period", () => {
+    const paid = loan(l.terms, [...l.entries, entry("r", "2026-02-15", "repay", 10_200_000)]);
+    const march = loanState(paid, "2026-04-01").schedule.find((i) => i.date === "2026-03-01");
+    expect(march?.interest).toBe(Math.round(((20 * M * 14 + 10 * M * 14) * 0.01) / 28));
+  });
+
+  it("is paid off once base and due interest are repaid", () => {
+    const paid = loan(l.terms, [...l.entries, entry("r", "2026-02-01", "repay", 20_200_000)]);
+    const st = loanState(paid, "2026-02-01");
+    expect(st.paidOff).toBe(true);
+    expect(st.next).toBeNull();
+    expect(maxPayment(l, "2026-02-01")).toBe(20_200_000);
+    expect(historyProblem(paid)).toBe("");
+  });
+
+  it("returns the base on the last instalment when a term is given", () => {
+    const st = loanState(loan(monthly({ term: 3 }), l.entries), "2026-04-02");
+    expect(st.schedule).toEqual([
+      { date: "2026-02-01", interest: 200_000, base: 0, paid: 0 },
+      { date: "2026-03-01", interest: 200_000, base: 0, paid: 0 },
+      { date: "2026-04-01", interest: 200_000, base: 20 * M, paid: 0 },
+    ]);
+    expect(st.overdue).toBe(20_600_000);
+    expect(st.overdueCount).toBe(3);
+    expect(st.next).toBeNull();
+  });
+
+  it("gives the same state whatever order entries are stored in", () => {
+    const entries = [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("c", "2026-02-10", "charge", 50_000),
+      entry("r", "2026-03-01", "repay", 1 * M),
+      entry("b", "2026-03-20", "lend", 5 * M),
+    ];
+    const forward = loanState(loan(monthly(), entries), "2026-06-01");
+    expect(loanState(loan(monthly(), [...entries].reverse()), "2026-06-01")).toEqual(forward);
+  });
+});
+
+describe("period, lend more mid-period", () => {
+  it("prorates the instalment by days within the period", () => {
+    const l = loan(monthly(), [
+      entry("a", "2026-01-01", "lend", 10 * M),
+      entry("b", "2026-01-16", "lend", 10 * M),
+    ]);
+    const st = loanState(l, "2026-03-01");
+    expect(st.schedule[0]).toEqual({
+      date: "2026-02-01",
+      interest: Math.round(100_000 + (100_000 * 16) / 31),
+      base: 0,
+      paid: 0,
+    });
+    expect(st.schedule[1]?.interest).toBe(200_000);
+  });
+});
+
+describe("fixed per period", () => {
+  const terms: Terms = { earn: "fixed", fixed: 1 * M, payback: "period", period: "month" };
+  const invested = { kind: "invested" as const };
+
+  it("earns the fixed amount every period", () => {
+    const l = loan(terms, [entry("a", "2026-01-01", "lend", 50 * M)], invested);
+    const st = loanState(l, "2026-05-01");
+    expect(st.schedule.map((i) => i.interest)).toEqual([1 * M, 1 * M, 1 * M, 1 * M, 1 * M]);
+  });
+
+  it("keeps the fixed amount when more is put in", () => {
+    const l = loan(
+      terms,
+      [entry("a", "2026-01-01", "lend", 50 * M), entry("b", "2026-02-10", "lend", 20 * M)],
+      invested,
+    );
+    const st = loanState(l, "2026-05-01");
+    expect(st.schedule.map((i) => i.interest)).toEqual([1 * M, 1 * M, 1 * M, 1 * M, 1 * M]);
+  });
+});
+
+describe("equal flat", () => {
+  const l = loan(equal(), [entry("a", "2026-01-01", "lend", 20 * M)]);
+
+  it("splits interest on the starting base and the base equally", () => {
+    const { schedule } = loanState(l, "2026-01-01");
+    expect(schedule).toHaveLength(12);
+    expect(schedule[0]).toEqual({
+      date: "2026-02-01",
+      interest: 200_000,
+      base: 1_666_667,
+      paid: 0,
+    });
+    for (const i of schedule.slice(0, 11)) expect(i.interest + i.base).toBe(1_866_667);
+    expect(schedule[11]?.date).toBe("2027-01-01");
+    expect(sum(schedule.map((i) => i.interest + i.base))).toBe(22_400_000);
+    expect(sum(schedule.map((i) => i.base))).toBe(20 * M);
+  });
+
+  it("is flat when no style is given", () => {
+    expect(loanState(loan(equal({ style: "flat" }), l.entries), "2026-01-01")).toEqual(
+      loanState(l, "2026-01-01"),
+    );
+  });
+
+  it("counts extra money as paid ahead", () => {
+    const ahead = loan(l.terms, [...l.entries, entry("r", "2026-02-01", "repay", 3_733_334)]);
+    const st = loanState(ahead, "2026-03-02");
+    expect(st.splits.r).toEqual({ interest: 400_000, fees: 0, base: 3_333_334 });
+    expect(st.overdueCount).toBe(0);
+    expect(st.overdue).toBe(0);
+    expect(st.next?.date).toBe("2026-04-01");
+  });
+
+  it("leaves the rest of a short payment overdue", () => {
+    const short = loan(l.terms, [...l.entries, entry("r", "2026-02-01", "repay", 1 * M)]);
+    const st = loanState(short, "2026-02-02");
+    expect(st.splits.r).toEqual({ interest: 200_000, fees: 0, base: 800_000 });
+    expect(st.overdue).toBe(866_667);
+    expect(st.overdueCount).toBe(1);
+    expect(st.schedule[0]?.paid).toBe(1 * M);
+  });
+
+  it("pays a charge after the instalment's interest, before its base", () => {
+    const charged = loan(l.terms, [
+      ...l.entries,
+      entry("c", "2026-01-20", "charge", 50_000),
+      entry("r", "2026-02-01", "repay", 300_000),
+    ]);
+    const st = loanState(charged, "2026-02-01");
+    expect(st.splits.r).toEqual({ interest: 200_000, fees: 50_000, base: 50_000 });
+    expect(st.fees).toBe(0);
+  });
+
+  it("lets the whole remaining schedule be paid, and no more", () => {
+    expect(maxPayment(l, "2026-02-01")).toBe(22_400_000);
+    const all = loan(l.terms, [...l.entries, entry("r", "2026-02-01", "repay", 22_400_000)]);
+    expect(historyProblem(all)).toBe("");
+    const st = loanState(all, "2026-02-01");
+    expect(st.paidOff).toBe(true);
+    expect(st.next).toBeNull();
+    const over = loan(l.terms, [...l.entries, entry("r", "2026-02-01", "repay", 22_400_001)]);
+    expect(historyProblem(over)).toContain("2026-02-01");
+  });
+});
+
+describe("equal declining", () => {
+  const l = loan(equal({ style: "declining" }), [entry("a", "2026-01-01", "lend", 20 * M)]);
+
+  it("keeps the payment equal with interest on what is still owed", () => {
+    const { schedule } = loanState(l, "2026-01-01");
+    expect(schedule).toHaveLength(12);
+    expect(schedule[0]).toEqual({
+      date: "2026-02-01",
+      interest: 200_000,
+      base: 1_576_976,
+      paid: 0,
+    });
+    for (const i of schedule.slice(0, 11)) expect(i.interest + i.base).toBe(1_776_976);
+    expect(schedule[1]?.interest).toBe(Math.round((20 * M - 1_576_976) * 0.01));
+    expect(Math.abs(sum(schedule.map((i) => i.interest + i.base)) - 21_323_709)).toBeLessThan(12);
+    expect(sum(schedule.map((i) => i.base))).toBe(20 * M);
+  });
+});
+
+describe("equal with earn total", () => {
+  it("spreads the total evenly", () => {
+    const terms: Terms = {
+      earn: "total",
+      total: 22_800_000,
+      payback: "equal",
+      period: "month",
+      term: 12,
+    };
+    const st = loanState(loan(terms, [entry("a", "2026-01-01", "lend", 20 * M)]), "2026-01-01");
+    for (const i of st.schedule) expect(i.interest + i.base).toBe(1_900_000);
+    expect(st.interest).toBe(0);
+  });
+});
+
+describe("equal, lend more", () => {
+  const first = entry("a", "2026-01-01", "lend", 20 * M);
+  const plain = loanState(loan(equal(), [first]), "2026-04-15").schedule;
+
+  it("adds the amount to the last instalment's base without spread", () => {
+    const l = loan(equal(), [first, entry("b", "2026-04-15", "lend", 6 * M)]);
+    const { schedule } = loanState(l, "2026-04-15");
+    expect(schedule.slice(0, 11)).toEqual(plain.slice(0, 11));
+    expect(schedule[11]?.base).toBe((plain[11]?.base ?? 0) + 6 * M);
+    expect(schedule[11]?.interest).toBe(plain[11]?.interest);
+  });
+
+  it("divides the amount and its flat interest over later instalments with spread", () => {
+    const more = { ...entry("b", "2026-04-15", "lend", 6 * M), spread: true };
+    const { schedule } = loanState(loan(equal(), [first, more]), "2026-04-15");
+    expect(schedule.slice(0, 3)).toEqual(plain.slice(0, 3));
+    const later = schedule.slice(3);
+    expect(later).toHaveLength(9);
+    for (const i of later) expect(i.interest).toBe(260_000);
+    expect(later[0]?.base).toBe(1_666_667 + 666_667);
+    expect(sum(schedule.map((i) => i.base))).toBe(26 * M);
+  });
+});
+
+describe("month-end start", () => {
+  it("falls on the month's last day in shorter months", () => {
+    const l = loan(monthly(), [entry("a", "2026-01-31", "lend", 20 * M)], { start: "2026-01-31" });
+    const dates = loanState(l, "2026-03-31").schedule.map((i) => i.date);
+    expect(dates.slice(0, 2)).toEqual(["2026-02-28", "2026-03-31"]);
+    const e = loan(equal({ term: 3 }), l.entries, { start: "2026-01-31" });
+    expect(loanState(e, "2026-01-31").schedule.map((i) => i.date)).toEqual([
+      "2026-02-28",
+      "2026-03-31",
+      "2026-04-30",
+    ]);
+  });
+});
+
+describe("next on a schedule", () => {
+  it("is the first instalment not fully paid from asOf on", () => {
+    const l = loan(equal(), [
+      entry("a", "2026-01-01", "lend", 20 * M),
+      entry("r", "2026-01-10", "repay", 1_000_000),
+    ]);
+    const next = loanState(l, "2026-01-10").next;
+    expect(next?.date).toBe("2026-02-01");
+    expect(next && unpaid(next)).toBe(866_667);
+  });
+});

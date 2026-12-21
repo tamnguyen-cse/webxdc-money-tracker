@@ -6,6 +6,11 @@
  *
  * Interest by days (`base × rate × days / 365`) applies only to payback `due` and `whenever`.
  * A repayment covers accrued interest first, then charges, then the base.
+ *
+ * Payback `period` and `equal` follow a schedule of instalments dated `addPeriods(start, k)`,
+ * each worth `rate ÷ periods per year`. On `equal` the schedule is fixed by the terms and the
+ * lend entries, and extra money pays later instalments ahead; on `period` the base comes back
+ * whenever, and each instalment's interest follows the base actually owed during its period.
  */
 
 import { minor, moneyMinor } from "@/lib/money";
@@ -46,13 +51,15 @@ const DAY_MS = 86_400_000;
 const dayNumber = (d: string): number =>
   Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) / DAY_MS;
 const pad = (n: number): string => String(n).padStart(2, "0");
+const perYearOf = (period: Period | undefined): number =>
+  PERIODS.find((p) => p.value === period)?.perYear ?? 12;
 
 /**
  * The date `k` periods after `start`, always counted from `start` itself: a day 29–31 falls on
  * the month's last day in shorter months (31 Jan → 28 Feb → 31 Mar).
  */
 export function addPeriods(start: string, period: Period, k: number): string {
-  const perYear = PERIODS.find((p) => p.value === period)?.perYear ?? 12;
+  const perYear = perYearOf(period);
   const monthIndex = +start.slice(5, 7) - 1 + (12 / perYear) * k;
   const year = +start.slice(0, 4) + Math.floor(monthIndex / 12);
   const month = monthIndex - 12 * Math.floor(monthIndex / 12);
@@ -72,8 +79,12 @@ function sortedEntries(entries: LoanEntry[]): LoanEntry[] {
   );
 }
 
+/** One instalment of a schedule while a walk runs: what falls due, and what of it is paid. */
+type Slot = { date: string; interest: number; base: number; paidI: number; paidB: number };
+
 /** The running totals of one walk through a loan's history. */
 type Run = {
+  slots: Slot[];
   base: number;
   accrued: number;
   fees: number;
@@ -118,19 +129,23 @@ function compound(run: Run, date: string, rate: number): void {
   run.accrued = 0;
 }
 
+/** Books a repayment's `split`; `left` is what it paid beyond everything owed. */
+function settle(run: Run, e: LoanEntry, split: Split, left: number): void {
+  if (left > 0 && !run.over) run.over = { date: e.date, amount: left };
+  run.fees -= split.fees;
+  run.base -= split.base;
+  run.paidInterest += split.interest;
+  run.paidFees += split.fees;
+  run.paidBase += split.base;
+  run.splits[e.id] = split;
+}
+
 function repay(run: Run, e: LoanEntry, amount: number): void {
   const interest = Math.min(amount, run.accrued);
   const fees = Math.min(amount - interest, run.fees);
   const base = Math.min(amount - interest - fees, run.base);
-  const left = amount - interest - fees - base;
-  if (left > 0 && !run.over) run.over = { date: e.date, amount: left };
   run.accrued -= interest;
-  run.fees -= fees;
-  run.base -= base;
-  run.paidInterest += interest;
-  run.paidFees += fees;
-  run.paidBase += base;
-  run.splits[e.id] = { interest, fees, base };
+  settle(run, e, { interest, fees, base }, amount - interest - fees - base);
 }
 
 function apply(run: Run, loan: Loan, e: LoanEntry): void {
@@ -148,24 +163,30 @@ function apply(run: Run, loan: Loan, e: LoanEntry): void {
   run.lent += amount;
 }
 
-/** Walks the entries dated up to `until` and accrues interest to `until`. */
-function walk(loan: Loan, until: string): Run {
+const entriesTo = (loan: Loan, until: string): LoanEntry[] =>
+  sortedEntries(loan.entries).filter((e) => e.date <= until);
+
+const newRun = (last: string): Run => ({
+  slots: [],
+  base: 0,
+  accrued: 0,
+  fees: 0,
+  lent: 0,
+  paidBase: 0,
+  paidInterest: 0,
+  paidFees: 0,
+  splits: {},
+  last,
+  totalAdded: false,
+  over: null,
+});
+
+/** Walks the entries dated up to `until` and accrues interest by days to `until`. */
+function dayWalk(loan: Loan, until: string): Run {
   const rate = dayRate(loan.terms);
-  const entries = sortedEntries(loan.entries).filter((e) => e.date <= until);
+  const entries = entriesTo(loan, until);
   const first = entries[0]?.date ?? loan.start;
-  const run: Run = {
-    base: 0,
-    accrued: 0,
-    fees: 0,
-    lent: 0,
-    paidBase: 0,
-    paidInterest: 0,
-    paidFees: 0,
-    splits: {},
-    last: first < loan.start ? first : loan.start,
-    totalAdded: false,
-    over: null,
-  };
+  const run = newRun(first < loan.start ? first : loan.start);
   const folds = compoundDates(loan, until);
   let f = 0;
   for (const e of entries) {
@@ -176,6 +197,245 @@ function walk(loan: Loan, until: string): Run {
   while (f < folds.length) compound(run, folds[f++] ?? "", rate);
   accrueTo(run, until, rate);
   return run;
+}
+
+type Part = { interest: number; base: number };
+
+/** An even share of `total` over `n`, rounded, but never so big the last share goes negative. */
+function share(total: number, n: number): number {
+  const each = Math.round(total / n);
+  return each * (n - 1) <= total ? each : Math.floor(total / n);
+}
+
+/** `base` and `interest` each in `n` equal parts; the last part takes the rounding. */
+function flatParts(base: number, interest: number, n: number): Part[] {
+  const b = share(base, n);
+  const i = share(interest, n);
+  const parts: Part[] = [];
+  for (let k = 1; k < n; k++) parts.push({ interest: i, base: b });
+  parts.push({ interest: interest - i * (n - 1), base: base - b * (n - 1) });
+  return parts;
+}
+
+/** An annuity: equal payments at rate `r` a period, interest on what is still owed. */
+function decliningParts(base: number, r: number, n: number): Part[] {
+  const pay = Math.round((base * r) / (1 - (1 + r) ** -n));
+  const parts: Part[] = [];
+  let left = base;
+  for (let k = 1; k <= n; k++) {
+    const interest = Math.round(left * r);
+    const part = k === n ? left : Math.min(left, Math.max(0, pay - interest));
+    parts.push({ interest, base: part });
+    left -= part;
+  }
+  return parts;
+}
+
+/**
+ * `amount` paid back over `n` equal payments under the loan's terms. `opening` marks the first
+ * amount lent, the only one a fixed total earns on; lent more keeps the total as it is.
+ */
+function equalParts(loan: Loan, amount: number, n: number, opening: boolean): Part[] {
+  const t = loan.terms;
+  const perYear = perYearOf(t.period);
+  const rate = t.earn === "rate" ? (t.rate ?? 0) : 0;
+  if (rate > 0 && t.style === "declining") return decliningParts(amount, rate / 100 / perYear, n);
+  let interest = Math.round((amount * rate * n) / (100 * perYear));
+  if (t.earn === "total") {
+    interest = opening ? Math.max(0, minor(t.total ?? 0, loan.currency) - amount) : 0;
+  }
+  return flatParts(amount, interest, n);
+}
+
+/**
+ * Lent more on an equal-payments deal: spread over the instalments after its date as a fresh
+ * schedule of its own, or, unspread (or with none left), added to the last instalment's base.
+ */
+function lendMore(run: Run, loan: Loan, e: LoanEntry, amount: number): void {
+  const later = run.slots.filter((s) => s.date > e.date);
+  const last = run.slots.at(-1);
+  if (!e.spread || later.length === 0) {
+    if (last) last.base += amount;
+    return;
+  }
+  const parts = equalParts(loan, amount, later.length, false);
+  later.forEach((s, k) => {
+    s.interest += parts[k]?.interest ?? 0;
+    s.base += parts[k]?.base ?? 0;
+  });
+}
+
+/** Pays instalments in date order, each its interest, then charges, then its base. */
+function payEqual(run: Run, e: LoanEntry, amount: number): void {
+  let left = amount;
+  const take = (owed: number): number => {
+    const paid = Math.min(left, owed);
+    left -= paid;
+    return paid;
+  };
+  const split: Split = { interest: 0, fees: 0, base: 0 };
+  for (const s of run.slots) {
+    const interest = take(s.interest - s.paidI);
+    split.fees += take(run.fees - split.fees);
+    const base = take(s.base - s.paidB);
+    s.paidI += interest;
+    s.paidB += base;
+    split.interest += interest;
+    split.base += base;
+  }
+  split.fees += take(run.fees - split.fees);
+  settle(run, e, split, left);
+}
+
+/** Pays the due instalments' interest oldest first, then charges, then the base. */
+function payPeriod(run: Run, e: LoanEntry, amount: number): void {
+  let left = amount;
+  const split: Split = { interest: 0, fees: 0, base: 0 };
+  for (const s of run.slots) {
+    const interest = Math.min(left, s.interest - s.paidI);
+    s.paidI += interest;
+    split.interest += interest;
+    left -= interest;
+  }
+  split.fees = Math.min(left, run.fees);
+  split.base = Math.min(left - split.fees, run.base);
+  left -= split.fees + split.base;
+  let credit = split.base;
+  for (const s of run.slots) {
+    const base = Math.min(credit, s.base - s.paidB);
+    s.paidB += base;
+    credit -= base;
+  }
+  settle(run, e, split, left);
+}
+
+function applyScheduled(run: Run, loan: Loan, e: LoanEntry): void {
+  const amount = minor(e.amount, loan.currency);
+  if (e.kind === "charge") run.fees += amount;
+  if (e.kind === "repay") {
+    if (loan.terms.payback === "equal") payEqual(run, e, amount);
+    else payPeriod(run, e, amount);
+  }
+  if (e.kind !== "lend") return;
+  run.base += amount;
+  run.lent += amount;
+  if (loan.terms.payback === "equal" && e.date > loan.start) lendMore(run, loan, e, amount);
+}
+
+/** An equal-payments deal: the schedule from the amount lent by `start`, then the entries. */
+function equalWalk(loan: Loan, until: string): Run {
+  const entries = entriesTo(loan, until);
+  const t = loan.terms;
+  let opening = 0;
+  for (const e of entries) {
+    if (e.kind === "lend" && e.date <= loan.start) opening += minor(e.amount, loan.currency);
+  }
+  const run = newRun(loan.start);
+  const parts = equalParts(loan, opening, Math.max(1, t.term ?? 1), true);
+  run.slots = parts.map((p, k) => ({
+    date: addPeriods(loan.start, t.period ?? "month", k + 1),
+    ...p,
+    paidI: 0,
+    paidB: 0,
+  }));
+  for (const e of entries) applyScheduled(run, loan, e);
+  return run;
+}
+
+/** Where an interest-each-period deal stands within its running period. */
+type Clock = { k: number; last: string; baseDays: number; held: boolean };
+
+function advance(run: Run, clock: Clock, date: string): void {
+  const days = dayNumber(date) - dayNumber(clock.last);
+  if (days <= 0) return;
+  clock.baseDays += run.base * days;
+  if (run.base > 0) clock.held = true;
+  clock.last = date;
+}
+
+/** Instalment interest: the base owed in each stretch of the period, weighed by its days. */
+function periodInterest(loan: Loan, clock: Clock, periodDays: number): number {
+  const t = loan.terms;
+  if (t.earn === "fixed") return clock.held ? minor(t.fixed ?? 0, loan.currency) : 0;
+  if (t.earn !== "rate" || periodDays <= 0) return 0;
+  return Math.round((clock.baseDays * (t.rate ?? 0)) / (100 * perYearOf(t.period) * periodDays));
+}
+
+/** Closes every instalment dated up to `upTo`; the last of a term also returns the base. */
+function closeSlots(run: Run, loan: Loan, clock: Clock, upTo: string): void {
+  const t = loan.terms;
+  const period = t.period ?? "month";
+  for (;;) {
+    if (t.term && clock.k > t.term) return;
+    const date = addPeriods(loan.start, period, clock.k);
+    if (date > upTo) return;
+    advance(run, clock, date);
+    const from = addPeriods(loan.start, period, clock.k - 1);
+    const interest = periodInterest(loan, clock, dayNumber(date) - dayNumber(from));
+    const base = clock.k === t.term ? run.base : 0;
+    if (interest > 0 || base > 0) run.slots.push({ date, interest, base, paidI: 0, paidB: 0 });
+    clock.k += 1;
+    clock.baseDays = 0;
+    clock.held = run.base > 0;
+  }
+}
+
+/** An interest-each-period deal to `until`; `ahead` also closes the next instalment after it. */
+function periodWalk(loan: Loan, until: string, ahead: boolean): Run {
+  const run = newRun(loan.start);
+  const clock: Clock = { k: 1, last: loan.start, baseDays: 0, held: false };
+  for (const e of entriesTo(loan, until)) {
+    closeSlots(run, loan, clock, e.date);
+    advance(run, clock, e.date);
+    applyScheduled(run, loan, e);
+  }
+  closeSlots(run, loan, clock, until);
+  if (ahead) {
+    closeSlots(run, loan, clock, addPeriods(loan.start, loan.terms.period ?? "month", clock.k));
+  }
+  return run;
+}
+
+const scheduled = (loan: Loan): boolean =>
+  loan.terms.payback === "period" || loan.terms.payback === "equal";
+
+/** Walks a loan's history to `until`; `ahead` lets a periodic deal show its next instalment. */
+function walk(loan: Loan, until: string, ahead = false): Run {
+  if (loan.terms.payback === "equal") return equalWalk(loan, until);
+  if (loan.terms.payback === "period") return periodWalk(loan, until, ahead);
+  return dayWalk(loan, until);
+}
+
+const unpaid = (s: Slot): number => s.interest + s.base - s.paidI - s.paidB;
+const instalment = (s: Slot): Instalment => ({
+  date: s.date,
+  interest: s.interest,
+  base: s.base,
+  paid: s.paidI + s.paidB,
+});
+
+/** A scheduled deal: interest owed is what fell due by `asOf`; overdue is what fell due before. */
+function scheduleState(run: Run, asOf: string): Partial<LoanState> {
+  let interest = 0;
+  let overdue = 0;
+  let overdueCount = 0;
+  for (const s of run.slots) {
+    if (s.date <= asOf) interest += s.interest - s.paidI;
+    if (s.date < asOf && unpaid(s) > 0) {
+      overdue += unpaid(s);
+      overdueCount += 1;
+    }
+  }
+  const next = run.slots.find((s) => s.date >= asOf && unpaid(s) > 0);
+  const settled = run.base + run.fees === 0 && run.slots.every((s) => unpaid(s) === 0);
+  return {
+    interest,
+    schedule: run.slots.map(instalment),
+    next: next ? instalment(next) : null,
+    overdue,
+    overdueCount,
+    paidOff: run.lent > 0 && settled,
+  };
 }
 
 /** A due-date deal: the one payment due on `due`, and what of it is overdue after that day. */
@@ -204,7 +464,7 @@ function dueState(loan: Loan, asOf: string): Partial<LoanState> {
  * then. Entries may be stored in any order.
  */
 export function loanState(loan: Loan, asOf: string): LoanState {
-  const run = walk(loan, asOf);
+  const run = walk(loan, asOf, true);
   const st: LoanState = {
     lent: run.lent,
     base: run.base,
@@ -221,16 +481,24 @@ export function loanState(loan: Loan, asOf: string): LoanState {
     splits: run.splits,
   };
   if (loan.terms.payback === "due") Object.assign(st, dueState(loan, asOf));
+  if (scheduled(loan)) Object.assign(st, scheduleState(run, asOf));
   return st;
 }
 
 /** Base, interest and charges owed now. */
 export const owedNow = (st: LoanState): number => st.base + st.interest + st.fees;
 
-/** The most a repayment on `date` may be; `exceptEntry` is the repay being edited, left out. */
+/**
+ * The most a repayment on `date` may be; `exceptEntry` is the repay being edited, left out. On
+ * equal payments that is everything still owed on the schedule, paid ahead.
+ */
 export function maxPayment(loan: Loan, date: string, exceptEntry?: string): number {
   const entries = loan.entries.filter((e) => e.id !== exceptEntry);
-  return owedNow(loanState({ ...loan, entries }, date));
+  const st = loanState({ ...loan, entries }, date);
+  if (loan.terms.payback !== "equal") return owedNow(st);
+  let left = st.fees;
+  for (const i of st.schedule) left += i.interest + i.base - i.paid;
+  return left;
 }
 
 /** "" or why the history does not add up: a repayment that pays more than was owed. */
