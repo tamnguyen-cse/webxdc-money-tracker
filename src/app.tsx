@@ -6,6 +6,7 @@ import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
 import { ChartIcon, HandCoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
+import { LoanEditor } from "@/components/loan-editor";
 import { LoanEntryEditor } from "@/components/loan-entry-sheet";
 import { LoanView } from "@/components/loan-view";
 import { SettingsView } from "@/components/settings-view";
@@ -215,6 +216,7 @@ export function App() {
       <GroupEditor ctx={ctx} nav={nav} />
       <ExpenseEditor ctx={ctx} nav={nav} />
       <LoanView ctx={ctx} nav={nav} />
+      <LoanEditor ctx={ctx} nav={nav} />
       <LoanEntryEditor ctx={ctx} nav={nav} />
       <InfoSheets ctx={ctx} nav={nav} />
       <AskHost />
