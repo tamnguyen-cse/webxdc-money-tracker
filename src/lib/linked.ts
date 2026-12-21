@@ -35,6 +35,12 @@ export function writeLinkedTxn(
   if (!t) state.transactions.push(rec);
 }
 
+/** The rate `old` was converted at from `from` to `to`, or 0 when it carries none. */
+function keptRate(old: Txn | undefined, from: Cur, to: Cur): number {
+  if (!old?.orig || old.orig.cur !== from || old.cur !== to) return 0;
+  return old.orig.rate;
+}
+
 /**
  * Money fields for a linked transaction worth `c` minor units of `from`, kept in the account's
  * currency: at the rate `old` already carries (a rename never re-prices it), else the latest;
@@ -51,8 +57,7 @@ export function linkedMoney(
   const amount = c / unitOf(from);
   const to = accountCur(state, account);
   if (to === from) return { amount, cur: from, orig: null };
-  const kept = old?.orig && old.orig.cur === from && old.cur === to ? old.orig.rate : 0;
-  const rate = kept || niceRate(fxRate(rates, from, to));
+  const rate = keptRate(old, from, to) || niceRate(fxRate(rates, from, to));
   if (!(typeof rate === "number" && rate > 0)) return { amount, cur: from, orig: null };
   return { amount: roundCur(amount * rate, to), cur: to, orig: { cur: from, amount, rate } };
 }

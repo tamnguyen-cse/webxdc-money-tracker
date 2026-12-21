@@ -52,10 +52,51 @@ export function listOptions(state: AppState, key: "categories" | "accounts", val
 const txnPageId = (n: Nav): string | null =>
   n?.kind === "txn" ? n.id : n?.kind === "txn-edit" && n.fromView ? n.id : null;
 
+/** The split or loan that writes a transaction: it alone changes it, so the page links there. */
+type Source = { open: string; to: Nav; from: string };
+
+function splitSource(data: AppState, groupId: string): Source {
+  const g = data.groups.find((x) => x.id === groupId);
+  const to: Nav = g ? { kind: "group", id: g.id } : null;
+  return { open: "Open Split", to, from: `the split “${g?.name ?? "removed group"}”` };
+}
+
+function loanSource(data: AppState, loanId: string): Source {
+  const l = data.loans.find((x) => x.id === loanId);
+  if (!l) return { open: "Open Loan", to: null, from: "a removed loan" };
+  const what = l.kind === "invested" ? "investment" : "loan";
+  return {
+    open: "Open Loan",
+    to: { kind: "loan", id: l.id },
+    from: `the ${what} “${l.name || l.person}”`,
+  };
+}
+
+function sourceOf(data: AppState, t: Txn): Source | null {
+  if (t.split) return splitSource(data, t.split.group);
+  if (t.loan) return loanSource(data, t.loan.loan);
+  return null;
+}
+
+/* A written transaction has nothing to archive or delete here: its split or loan owns it. */
+function moreActions(
+  t: Txn | undefined,
+  written: boolean,
+  archive: () => Promise<void>,
+  remove: () => Promise<void>,
+): MoreAction[] {
+  if (!t || written) return [];
+  if (t.archived) return [{ label: "Delete Forever", run: () => void remove(), destructive: true }];
+  return [
+    { label: "Archive", run: () => void archive() },
+    { label: "Delete", run: () => void remove(), destructive: true },
+  ];
+}
+
 export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const id = txnPageId(nav);
   const t = txnById(ctx.data, id);
-  const g = t?.split ? ctx.data.groups.find((x) => x.id === t.split?.group) : undefined;
+  const source = t ? sourceOf(ctx.data, t) : null;
   const close = () => ctx.go(null);
 
   const setArchived = (archived: boolean) => {
@@ -86,14 +127,10 @@ export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     ctx.notify("Transaction restored");
   };
 
-  const main = !t ? null : t.split ? (
-    g && (
-      <GlassButton
-        material="tinted"
-        className={TINTED}
-        onClick={() => ctx.go({ kind: "group", id: g.id })}
-      >
-        Open Split
+  const main = !t ? null : source ? (
+    source.to && (
+      <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(source.to)}>
+        {source.open}
       </GlassButton>
     )
   ) : t.archived ? (
@@ -109,16 +146,7 @@ export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       Edit
     </GlassButton>
   );
-  /* A split's transaction is written by its split alone: nothing to archive or delete here. */
-  const more: MoreAction[] =
-    !t || t.split
-      ? []
-      : t.archived
-        ? [{ label: "Delete Forever", run: () => void remove(), destructive: true }]
-        : [
-            { label: "Archive", run: () => void archive() },
-            { label: "Delete", run: () => void remove(), destructive: true },
-          ];
+  const more = moreActions(t, !!source, archive, remove);
 
   return (
     <RecordPage
@@ -137,11 +165,7 @@ export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
               it to edit it.
             </Banner>
           )}
-          {t.split && (
-            <Banner>
-              From the split “{g?.name ?? "removed group"}”. Change it there and this follows.
-            </Banner>
-          )}
+          {source && <Banner>From {source.from}. Change it there and this follows.</Banner>}
           <Rows>
             <Row label="Amount">
               <b className={`text-lg tabular-nums ${AMOUNT_TONE[t.kind]}`}>{signed(t)}</b>

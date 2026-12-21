@@ -61,21 +61,37 @@ const periodOptions = PERIODS.map((p) => ({ value: p.value, label: p.label }));
 const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
 const num = (s: string): number | undefined => (s.trim() ? Number(s) : undefined);
 
+const NEW_TERMS: TermsDraft = {
+  earn: "none",
+  payback: "whenever",
+  reinvest: false,
+  rate: "",
+  fixed: "",
+  total: "",
+  period: "month",
+  term: "12",
+  style: "flat",
+  due: "",
+  compound: false,
+  compoundEvery: "year",
+};
+
 /** The draft of stored terms, or of a new deal's. A whenever deal that compounds shows as such. */
 export function termsDraft(t: Terms | undefined): TermsDraft {
+  if (!t) return { ...NEW_TERMS };
   return {
-    earn: t?.earn ?? "none",
-    payback: t?.payback ?? "whenever",
-    reinvest: false,
-    rate: text(t?.rate),
-    fixed: text(t?.fixed),
-    total: text(t?.total),
-    period: t?.period ?? "month",
-    term: t?.term === undefined ? "12" : String(t.term),
-    style: t?.style ?? "flat",
-    due: t?.due ?? "",
-    compound: t?.compound !== undefined,
-    compoundEvery: t?.compound ?? "year",
+    ...NEW_TERMS,
+    earn: t.earn,
+    payback: t.payback,
+    rate: text(t.rate),
+    fixed: text(t.fixed),
+    total: text(t.total),
+    period: t.period ?? NEW_TERMS.period,
+    term: text(t.term) || NEW_TERMS.term,
+    style: t.style ?? NEW_TERMS.style,
+    due: t.due ?? "",
+    compound: t.compound !== undefined,
+    compoundEvery: t.compound ?? NEW_TERMS.compoundEvery,
   };
 }
 
@@ -114,7 +130,10 @@ export function draftTerms(d: TermsDraft): Terms {
   };
 }
 
-/** A new way of earning keeps the payback when it still goes with it, or takes the first that does. */
+/**
+ * A new way of earning keeps the payback when it still goes with it, or takes the first that
+ * does.
+ */
 function withEarn(d: TermsDraft, earn: Earn): Partial<TermsDraft> {
   const allowed = PAYBACKS_FOR[earn];
   return { earn, payback: allowed.includes(d.payback) ? d.payback : (allowed[0] ?? "whenever") };

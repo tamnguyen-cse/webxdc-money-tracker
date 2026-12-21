@@ -61,23 +61,44 @@ const PERSON_HINT: Record<LoanKind, string> = {
   borrowed: "Who did you borrow from?",
   invested: "Whose venture is it?",
 };
+const LOCKED_HINT =
+  "The kind and currency are fixed once the deal has entries — its transactions follow them.";
 const NOUN: Record<LoanKind, string> = { lent: "Loan", borrowed: "Loan", invested: "Investment" };
 
-function loanDraft(state: AppState, l: Loan | undefined, v: EditNav | null, rates: Ctx["rates"]) {
-  const account = l ? l.account : (listNames(state, "accounts")[0] ?? "");
-  const currency = l ? l.currency : accountCur(state, account);
-  const draft: LoanDraft = {
-    kind: l?.kind ?? v?.kind0 ?? "lent",
-    person: l?.person ?? "",
-    name: l?.name ?? "",
+function newLoanDraft(state: AppState, v: EditNav | null, rates: Ctx["rates"]): LoanDraft {
+  const account = listNames(state, "accounts")[0] ?? "";
+  const currency = accountCur(state, account);
+  return {
+    kind: v?.kind0 ?? "lent",
+    person: "",
+    name: "",
     currency,
     account,
-    start: l?.start ?? today(),
-    notes: l?.notes ?? "",
+    start: today(),
+    notes: "",
     money: moneyDraft(null, currency, rates),
-    terms: termsDraft(l?.terms),
+    terms: termsDraft(undefined),
   };
-  return draft;
+}
+
+function loanDraft(
+  state: AppState,
+  l: Loan | undefined,
+  v: EditNav | null,
+  rates: Ctx["rates"],
+): LoanDraft {
+  if (!l) return newLoanDraft(state, v, rates);
+  return {
+    kind: l.kind,
+    person: l.person,
+    name: l.name ?? "",
+    currency: l.currency,
+    account: l.account,
+    start: l.start,
+    notes: l.notes,
+    money: moneyDraft(null, l.currency, rates),
+    terms: termsDraft(l.terms),
+  };
 }
 
 /** The first amount lent, in whole units, as the engine orders entries; 0 when there is none. */
@@ -131,7 +152,21 @@ function recalculates(d: LoanDraft, original: Loan | undefined): boolean {
   return was !== JSON.stringify(draftTerms(d.terms)) || d.start !== original.start;
 }
 
-/** Writes the draft's loan, with its first lend when it is new, and brings its transactions in line. */
+/** Asks before Save works the deal out again; throws, keeping the pane open, on Cancel. */
+async function confirmRecalculate(d: LoanDraft, original: Loan | undefined): Promise<void> {
+  if (!recalculates(d, original)) return;
+  const yes = await ask(
+    "Recalculate this deal from the start?",
+    "Interest, the schedule and its transactions are worked out again under the new terms.",
+    "Recalculate",
+  );
+  if (!yes) throw new Error("Not recalculated.");
+}
+
+/**
+ * Writes the draft's loan, with its first lend when it is new, and brings its transactions in
+ * line.
+ */
 function commit(ctx: Ctx, d: LoanDraft, id: string, original: Loan | undefined) {
   const m = moneyResult(d.money, d.currency);
   ctx.change((s) => {
@@ -185,14 +220,7 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     setTried(true);
     if (problem) throw new Error(problem);
     if (original && !dirty) return;
-    if (recalculates(draft, original)) {
-      const yes = await ask(
-        "Recalculate this deal from the start?",
-        "Interest, the schedule and its transactions are worked out again under the new terms.",
-        "Recalculate",
-      );
-      if (!yes) throw new Error("Not recalculated.");
-    }
+    await confirmRecalculate(draft, original);
     const id = original?.id ?? uid();
     commit(ctx, draft, id, original);
     savedId.current = id;
@@ -276,6 +304,7 @@ function DealFields({
         label="Kind"
         value={draft.kind}
         options={KINDS}
+        disabled={locked}
         onChange={(kind) => set({ kind })}
       />
       <input
@@ -331,11 +360,7 @@ function DealFields({
           />
         </Row>
       </Rows>
-      <Hint>
-        {locked
-          ? "The currency is fixed once the deal has entries — its amounts are kept in it."
-          : "Amounts and interest are kept in this currency."}
-      </Hint>
+      <Hint>{locked ? LOCKED_HINT : "Amounts and interest are kept in this currency."}</Hint>
     </>
   );
 }

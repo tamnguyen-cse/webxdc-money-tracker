@@ -636,19 +636,20 @@ describe("equal with earn total", () => {
   });
 });
 
+const scheduleTotal = (terms: Terms, start: string) => {
+  const l = loan(terms, [entry("a", "2026-01-15", "lend", 1000)], { start });
+  return sum(loanState(l, "2026-01-15").schedule.map((i) => i.interest + i.base));
+};
+
 describe("equal, first lend after start", () => {
   const total: Terms = { earn: "total", total: 1200, payback: "equal", period: "month", term: 12 };
-  const owed = (terms: Terms, start: string) => {
-    const l = loan(terms, [entry("a", "2026-01-15", "lend", 1000)], { start });
-    return sum(loanState(l, "2026-01-15").schedule.map((i) => i.interest + i.base));
-  };
 
   it.each([
     ["a fixed total", total, 1200],
     ["a rate", equal(), 1120],
   ] as const)("opens the schedule with %s whatever its date", (_, terms, expected) => {
-    expect(owed(terms, "2026-01-15")).toBe(expected);
-    expect(owed(terms, "2026-01-01")).toBe(expected);
+    expect(scheduleTotal(terms, "2026-01-15")).toBe(expected);
+    expect(scheduleTotal(terms, "2026-01-01")).toBe(expected);
   });
 });
 

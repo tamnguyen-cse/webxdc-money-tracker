@@ -20,12 +20,14 @@ const ABOUT = {
       "payment schedules worked out for you.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
       "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
-    "Archive transactions and splits you no longer need, and bring them back any time.",
+    "Archive transactions, splits, loans and investments you no longer need, and bring them " +
+      "back any time.",
     "Settings: pick your main currency, refresh exchange rates, and edit categories and accounts.",
   ],
 };
 
-/* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions table. */
+/* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions
+   table. */
 const CHANGES = [
   {
     v: "2.2.0",

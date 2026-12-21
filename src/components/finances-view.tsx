@@ -4,7 +4,7 @@ import { HandCoinsIcon } from "@/components/icons";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { Hint, Pill } from "@/components/ui";
 import { type LoanTotals, loanTotals } from "@/lib/ledger";
-import { loanState, owedNow } from "@/lib/loans";
+import { type LoanState, loanState, owedNow, shortDate } from "@/lib/loans";
 import { type Loan, type LoanKind, live, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
@@ -25,6 +25,14 @@ const KIND_LABEL: Record<LoanKind, string> = {
   borrowed: "Borrowed",
   invested: "Invested",
 };
+const KIND_COLOUR = { lent: "green", borrowed: "orange", invested: "gray" } as const;
+
+/** The person when the deal has a name, and the next due date; else when it started. */
+function rowLine(loan: Loan, st: LoanState, asOf: string): string {
+  const next = st.next ? `next due ${shortDate(st.next.date, asOf)}` : "";
+  const line = [loan.name ? loan.person : "", next].filter(Boolean).join(" · ");
+  return line || `since ${shortDate(loan.start, asOf)}`;
+}
 
 function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
   const st = loanState(loan, asOf);
@@ -43,18 +51,11 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
           </span>
         </span>
         <span className="flex flex-wrap gap-1.5">
-          <Pill
-            text={KIND_LABEL[loan.kind]}
-            colour={loan.kind === "lent" ? "green" : loan.kind === "borrowed" ? "orange" : "gray"}
-          />
+          <Pill text={KIND_LABEL[loan.kind]} colour={KIND_COLOUR[loan.kind]} />
           {st.overdueCount > 0 && <Pill text="Overdue" colour="orange" />}
           {st.paidOff && <Pill text="Paid off" colour="blue" />}
         </span>
-        <span className="text-sm text-neutral-500">
-          {[loan.name ? loan.person : "", st.next ? `next due ${st.next.date}` : ""]
-            .filter(Boolean)
-            .join(" · ") || `since ${loan.start}`}
-        </span>
+        <span className="text-sm text-neutral-500">{rowLine(loan, st, asOf)}</span>
       </button>
     </li>
   );
@@ -109,8 +110,8 @@ function bandStats(t: LoanTotals, investing: boolean, nextPayout: string | undef
     return [
       { value: dash(t.putIn), label: "put in" },
       { value: dash(t.returns), label: "returns received" },
-      { value: dash(t.putIn + t.returns), label: "worth" },
-      { value: nextPayout ?? "—", label: "next payout" },
+      { value: dash(t.worth), label: "worth" },
+      { value: nextPayout ? shortDate(nextPayout, today()) : "—", label: "next payout" },
     ];
   return [
     { value: dash(t.owedToYou), label: "owed to you" },
@@ -152,6 +153,17 @@ function earliestNext(loans: Loan[], asOf: string): string | undefined {
     .sort()[0];
 }
 
+function kicker(shelf: boolean, investing: boolean): string {
+  if (shelf) return "Archive";
+  return investing ? "Your investments" : "Your loans";
+}
+
+/** The kind a new deal starts as: what the section and the Kind filter show. */
+function newKind(investing: boolean, which: Which): LoanKind {
+  if (investing) return "invested";
+  return which === "borrowed" ? "borrowed" : "lent";
+}
+
 function visibleLoans(inSection: Loan[], f: { shelf: boolean; which: Which; needle: string }) {
   return inSection
     .filter((l) => !!l.archived === f.shelf)
@@ -190,7 +202,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         icon={<HandCoinsIcon />}
         title="Finances"
         summary={summaryLine(data.loans.length, count, archived, t.missing, investing)}
-        kicker={shelf ? "Archive" : investing ? "Your investments" : "Your loans"}
+        kicker={kicker(shelf, investing)}
         stats={bandStats(t, investing, nextPayout, cur)}
       >
         <GlassTabs
@@ -239,7 +251,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
                     kind: "loan-edit",
                     id: null,
                     fromView: false,
-                    kind0: investing ? "invested" : which === "borrowed" ? "borrowed" : "lent",
+                    kind0: newKind(investing, which),
                   })
           }
         />
