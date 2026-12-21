@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { STORAGE_KEY, keepExpr, loadState, plural, saveState, today, upgrade } from "@/lib/model";
+import {
+  type Loan,
+  PERIODS,
+  STORAGE_KEY,
+  keepExpr,
+  loadState,
+  plural,
+  saveState,
+  today,
+  upgrade,
+} from "@/lib/model";
 
 const memoryStorage = (init: Record<string, string> = {}) => {
   const items = new Map(Object.entries(init));
@@ -13,14 +23,14 @@ const memoryStorage = (init: Record<string, string> = {}) => {
 describe("upgrade", () => {
   it("seeds the default lists once on new data", () => {
     const s = upgrade({ transactions: [] });
-    expect(s.settings.categories.length).toBe(12);
+    expect(s.settings.categories.length).toBe(14);
     expect(s.settings.accounts.every((a) => a.currency === "EUR")).toBe(true);
     expect(s._settingsV).toBe(1);
     expect(s._curV).toBe(1);
   });
 
   it("keeps an emptied list empty after the first migration", () => {
-    const s = upgrade({ transactions: [], settings: { categories: [] }, _settingsV: 1 });
+    const s = upgrade({ transactions: [], settings: { categories: [] }, _settingsV: 1, _loanV: 1 });
     expect(s.settings.categories).toEqual([]);
   });
 
@@ -41,6 +51,7 @@ describe("upgrade", () => {
     const s = upgrade({
       transactions: [],
       settings: { categories: [{ name: " " }, { name: "Food", color: "teal" }] },
+      _loanV: 1,
     });
     expect(s.settings.categories).toEqual([{ name: "Food", color: "gray" }]);
   });
@@ -49,6 +60,78 @@ describe("upgrade", () => {
     const input = { transactions: [{ id: "a" }] };
     upgrade(input);
     expect(input).toEqual({ transactions: [{ id: "a" }] });
+  });
+});
+
+describe("loans migration", () => {
+  it("adds loans, the flag and the Interest and Fees categories to old data", () => {
+    const s = upgrade({ transactions: [] });
+    expect(s.loans).toEqual([]);
+    expect(s._loanV).toBe(1);
+    expect(s.settings.categories).toContainEqual({ name: "Interest", color: "green" });
+    expect(s.settings.categories).toContainEqual({ name: "Fees", color: "orange" });
+  });
+
+  it("does not add the categories again once flagged", () => {
+    const s = upgrade({
+      transactions: [],
+      settings: { categories: [] },
+      _settingsV: 1,
+      _loanV: 1,
+    });
+    expect(s.settings.categories).toEqual([]);
+  });
+
+  it("does not add a category that already exists", () => {
+    const s = upgrade({
+      transactions: [],
+      settings: { categories: [{ name: "Interest", color: "red" }] },
+      _settingsV: 1,
+      _curV: 1,
+    });
+    expect(s.settings.categories.filter((c) => c.name === "Interest")).toEqual([
+      { name: "Interest", color: "red" },
+    ]);
+    expect(s.settings.categories.filter((c) => c.name === "Fees")).toHaveLength(1);
+  });
+
+  it("fills a backup loan's missing entries, terms and currency", () => {
+    const s = upgrade({
+      transactions: [],
+      settings: { currency: "USD" },
+      loans: [{ id: "l", kind: "lent", person: "Ann", currency: "ZZZ", start: "2026-01-01" }],
+    });
+    expect(s.loans[0]?.entries).toEqual([]);
+    expect(s.loans[0]?.terms).toEqual({ earn: "none", payback: "whenever" });
+    expect(s.loans[0]?.currency).toBe("USD");
+  });
+
+  it("round-trips a loan through save and load", () => {
+    const loan: Loan = {
+      id: "l",
+      kind: "borrowed",
+      person: "Bob",
+      name: "Car",
+      currency: "EUR",
+      account: "Main account",
+      start: "2026-01-31",
+      notes: "",
+      updated: "2026-01-31",
+      terms: { earn: "rate", payback: "equal", rate: 12, period: "month", term: 12 },
+      entries: [{ id: "e", date: "2026-01-31", kind: "lend", amount: 100000, notes: "" }],
+    };
+    const storage = memoryStorage();
+    saveState(storage, { ...upgrade({ transactions: [] }), loans: [loan] });
+    expect(loadState(storage, undefined).loans).toEqual([loan]);
+  });
+
+  it("lists the periods with their count per year", () => {
+    expect(PERIODS.map((p) => [p.value, p.perYear])).toEqual([
+      ["month", 12],
+      ["quarter", 4],
+      ["half", 2],
+      ["year", 1],
+    ]);
   });
 });
 

@@ -16,23 +16,13 @@ import {
   type Payment,
   type SplitRef,
   type Txn,
-  accountCur,
-  keepOrig,
   listNames,
   plural,
   today,
   uid,
 } from "@/lib/model";
-import {
-  type Rates,
-  fxRate,
-  minor,
-  money,
-  moneyMinor,
-  niceRate,
-  roundCur,
-  unitOf,
-} from "@/lib/money";
+import { type LinkedFields, linkedMoney, writeLinkedTxn } from "@/lib/linked";
+import { type Rates, minor, money, moneyMinor, unitOf } from "@/lib/money";
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -150,49 +140,22 @@ export function linkedTxn(state: AppState, ref: SplitRef): Txn | undefined {
   );
 }
 
-type LinkedFields = Pick<Txn, "name" | "kind" | "date" | "category" | "account" | "notes"> & {
-  amount: number;
-  cur: Txn["cur"];
-  orig: Txn["orig"] | null;
-};
+const matches = (ref: SplitRef) => (t: Txn) =>
+  t.split?.group === ref.group &&
+  (ref.expense ? t.split.expense === ref.expense : t.split.payment === ref.payment);
 
-/** fields = null removes the linked transaction; otherwise it is created or updated. */
-export function writeLinked(state: AppState, ref: SplitRef, fields: LinkedFields | null): void {
-  const t = linkedTxn(state, ref);
-  if (!fields) {
-    if (t) state.transactions = state.transactions.filter((x) => x !== t);
-    return;
-  }
-  const { orig, ...rest } = fields;
-  const rec: Txn = t ?? ({ id: uid(), split: ref } as Txn);
-  Object.assign(rec, rest, { updated: today() });
-  keepOrig(rec, orig ?? null);
-  if (!t) state.transactions.push(rec);
+function writeLinked(state: AppState, ref: SplitRef, fields: LinkedFields | null): void {
+  writeLinkedTxn(state, matches(ref), { split: ref }, fields);
 }
 
-/**
- * Money fields for a linked transaction worth `c` minor units of the group's currency, kept in
- * the account's currency: at the rate it already carries (a rename never re-prices it), else the
- * latest; with no rate on record it stays in the group's currency.
- */
-function linkedMoney(
+const splitMoney = (
   state: AppState,
   rates: Rates | null,
   g: Group,
   ref: SplitRef,
   c: number,
   account: string,
-): Pick<LinkedFields, "amount" | "cur" | "orig"> {
-  const gc = g.currency;
-  const amount = c / unitOf(gc);
-  const to = accountCur(state, account);
-  if (to === gc) return { amount, cur: gc, orig: null };
-  const old = linkedTxn(state, ref);
-  const kept = old?.orig && old.orig.cur === gc && old.cur === to ? old.orig.rate : 0;
-  const rate = kept || niceRate(fxRate(rates, gc, to));
-  if (!(typeof rate === "number" && rate > 0)) return { amount, cur: gc, orig: null };
-  return { amount: roundCur(amount * rate, to), cur: to, orig: { cur: gc, amount, rate } };
-}
+) => linkedMoney(state, rates, g.currency, linkedTxn(state, ref), c, account);
 
 export function syncExpenseTxn(state: AppState, rates: Rates | null, g: Group, e: Expense) {
   const ref = { group: g.id, expense: e.id };
@@ -210,7 +173,7 @@ export function syncExpenseTxn(state: AppState, rates: Rates | null, g: Group, e
           category: e.category || "Shared",
           account,
           notes: `Your share of ${money(e.amount, g.currency)} (${paid}) · split “${g.name}”`,
-          ...linkedMoney(state, rates, g, ref, mine, account),
+          ...splitMoney(state, rates, g, ref, mine, account),
         }
       : null,
   );
@@ -232,7 +195,7 @@ export function syncPaymentTxn(state: AppState, rates: Rates | null, g: Group, p
           category: "",
           account,
           notes: `Settle-up · split “${g.name}”`,
-          ...linkedMoney(state, rates, g, ref, minor(p.amount, g.currency), account),
+          ...splitMoney(state, rates, g, ref, minor(p.amount, g.currency), account),
         }
       : null,
   );

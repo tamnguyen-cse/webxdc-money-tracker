@@ -98,20 +98,28 @@ export function Segmented<T extends string>({
   onChange,
   options,
   label,
+  disabled = false,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: readonly { value: T; label: string }[];
   label: string;
+  disabled?: boolean;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-xl bg-current/8 p-0.5">
+    <div
+      role="radiogroup"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      className="flex rounded-xl bg-current/8 p-0.5 aria-disabled:opacity-50"
+    >
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
           role="radio"
           aria-checked={o.value === value}
+          disabled={disabled}
           onClick={() => onChange(o.value)}
           className="h-9 flex-1 rounded-[10px] px-2.5 text-sm font-medium whitespace-nowrap aria-checked:bg-white aria-checked:shadow-sm dark:aria-checked:bg-neutral-600"
         >

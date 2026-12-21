@@ -302,9 +302,14 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       return;
     }
     const next = upgrade(p);
+    const counts = [
+      plural(next.transactions.length, "transaction"),
+      plural(next.groups.length, "split"),
+      plural(next.loans.length, "loan"),
+    ].join(" · ");
     const yes = await ask(
       "Replace everything on this device with this backup?",
-      `${plural(next.transactions.length, "transaction")} · ${plural(next.groups.length, "split")} in the file. You can’t undo this.`,
+      `${counts} in the file. You can’t undo this.`,
       "Replace",
     );
     if (!yes) return;
@@ -429,7 +434,8 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
               // springs the thumb back.
               const yes = await ask(
                 "Erase everything?",
-                "Every transaction, split and setting on this device goes. You can’t undo this.",
+                "Every transaction, split, loan and setting on this device goes. " +
+                  "You can’t undo this.",
                 "Erase",
               );
               if (!yes) throw new Error("Erase cancelled");
@@ -440,8 +446,8 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             Slide to erase everything
           </GlassSlideToConfirm>
           <Hint>
-            Deletes every transaction, split and setting on this device, then starts fresh. Make a
-            backup first if you may want them back.
+            Deletes every transaction, split, loan and setting on this device, then starts fresh.
+            Make a backup first if you may want them back.
           </Hint>
         </div>
       </Panel>

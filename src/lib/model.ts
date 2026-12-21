@@ -8,6 +8,9 @@
  *   transaction written by a split (your share of a bill, or a settle-up), edited only there.
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
  *   "me" is you, in every group.
+ * loans: Loan[], money lent, borrowed or invested outside banks, in the loan's `currency`. A
+ *   loan keeps its terms and entries; balances and schedules are derived, never stored. The
+ *   transactions it writes carry `loan` and are edited only there.
  * settings: the main currency and the Category and Account lists.
  * `expr` keeps the formula behind an amount ("12+8"); `archived` (ISO date) hides a record.
  */
@@ -44,6 +47,7 @@ export const kindInfo = (k: Kind) => KINDS.find((x) => x.value === k) ?? KINDS[0
 export type Orig = { cur: Cur; amount: number; rate: number };
 export type Expr = { amount?: string };
 export type SplitRef = { group: string; expense?: string; payment?: string };
+export type LoanRef = { loan: string; entry: string; part: "base" | "interest" | "fees" };
 
 export type Txn = {
   id: string;
@@ -58,6 +62,7 @@ export type Txn = {
   updated: string;
   orig?: Orig;
   split?: SplitRef;
+  loan?: LoanRef;
   archived?: string;
   expr?: Expr;
 };
@@ -90,6 +95,54 @@ export type Group = {
   archived?: string;
 };
 
+export type LoanKind = "lent" | "borrowed" | "invested";
+export type Period = "month" | "quarter" | "half" | "year";
+export const PERIODS: { value: Period; label: string; perYear: number }[] = [
+  { value: "month", label: "Month", perYear: 12 },
+  { value: "quarter", label: "Quarter", perYear: 4 },
+  { value: "half", label: "Half year", perYear: 2 },
+  { value: "year", label: "Year", perYear: 1 },
+];
+export type Earn = "none" | "rate" | "fixed" | "total";
+export type Payback = "period" | "equal" | "due" | "whenever";
+export type Terms = {
+  earn: Earn;
+  payback: Payback;
+  rate?: number;
+  fixed?: number;
+  total?: number;
+  period?: Period;
+  term?: number;
+  style?: "flat" | "declining";
+  due?: string;
+  compound?: Period;
+};
+export type LoanEntryKind = "lend" | "repay" | "charge";
+export type LoanEntry = {
+  id: string;
+  date: string;
+  kind: LoanEntryKind;
+  amount: number;
+  notes: string;
+  spread?: boolean;
+  orig?: Orig;
+  expr?: Expr;
+};
+export type Loan = {
+  id: string;
+  kind: LoanKind;
+  person: string;
+  name?: string;
+  currency: Cur;
+  account: string;
+  start: string;
+  notes: string;
+  updated: string;
+  archived?: string;
+  terms: Terms;
+  entries: LoanEntry[];
+};
+
 export type ListValue = { name: string; color: Colour; currency?: Cur };
 export type Settings = { currency: Cur; categories: ListValue[]; accounts: ListValue[] };
 export type ListKey = "categories" | "accounts";
@@ -97,9 +150,11 @@ export type ListKey = "categories" | "accounts";
 export type AppState = {
   transactions: Txn[];
   groups: Group[];
+  loans: Loan[];
   settings: Settings;
   _settingsV?: number;
   _curV?: number;
+  _loanV?: number;
 };
 
 export const DEFAULT_CATEGORIES: [string, Colour][] = [
@@ -163,6 +218,24 @@ function migrateCurrency(s: Loose): Loose {
   return { ...s, settings, _curV: 1 };
 }
 
+const LOAN_CATEGORIES: [string, Colour][] = [
+  ["Interest", "green"],
+  ["Fees", "orange"],
+];
+
+/* Loans: the Interest and Fees categories their transactions use are added once, unless a
+   category of that name exists. Marked by _loanV. */
+function migrateLoans(s: Loose): Loose {
+  if (s._loanV) return s;
+  const settings = obj(s.settings);
+  const categories = arr(settings.categories);
+  for (const [name, color] of LOAN_CATEGORIES) {
+    if (!categories.some((c) => c.name === name)) categories.push({ name, color });
+  }
+  settings.categories = categories;
+  return { ...s, settings, _loanV: 1 };
+}
+
 function normalize(s: Loose): AppState {
   const raw = obj(s.settings);
   const currency: Cur = isCur(raw.currency) ? raw.currency : "EUR";
@@ -186,9 +259,16 @@ function normalize(s: Loose): AppState {
       currency: isCur(g.currency) ? g.currency : currency,
     };
   }) as unknown as Group[];
-  const out: AppState = { transactions, groups, settings };
+  const loans = arr(s.loans).map((l) => ({
+    ...l,
+    currency: isCur(l.currency) ? l.currency : currency,
+    terms: l.terms && typeof l.terms === "object" ? l.terms : { earn: "none", payback: "whenever" },
+    entries: arr(l.entries),
+  })) as unknown as Loan[];
+  const out: AppState = { transactions, groups, loans, settings };
   if (s._settingsV) out._settingsV = Number(s._settingsV);
   if (s._curV) out._curV = Number(s._curV);
+  if (s._loanV) out._loanV = Number(s._loanV);
   return out;
 }
 
@@ -198,7 +278,7 @@ function normalize(s: Loose): AppState {
  */
 export function upgrade(input: unknown): AppState {
   const s = structuredClone(obj(input));
-  return normalize(migrateCurrency(migrateSettings(s)));
+  return normalize(migrateLoans(migrateCurrency(migrateSettings(s))));
 }
 
 /** True when a parsed value is this app's data (it has a transactions list). */

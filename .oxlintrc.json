@@ -27,7 +27,7 @@
     "no-underscore-dangle": [
       "warn",
       {
-        "allow": ["_settingsV", "_curV"]
+        "allow": ["_settingsV", "_curV", "_loanV"]
       }
     ],
     "no-restricted-imports": [
