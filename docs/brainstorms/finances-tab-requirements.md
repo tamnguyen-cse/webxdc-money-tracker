@@ -1,6 +1,6 @@
 # Finances tab: loans and investments — requirements
 
-Date: 2026-12-21 · Status: awaiting approval
+Date: 2026-12-21 · Status: approved 2026-12-21
 
 ## Intent
 
