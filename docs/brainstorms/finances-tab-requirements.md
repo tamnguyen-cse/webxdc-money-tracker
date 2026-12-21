@@ -75,9 +75,10 @@ not yet paid joins the base and earns interest from then on. For an investment t
 
 ## Rules
 
-- **Day count (actual/actual):** interest for a stretch = base × rate × days / days in that
-  calendar year (365, or 366 in a leap year). A stretch that crosses 31 Dec is split at the year
-  end and each part uses its own year's length (user, 2026-12-21).
+- **Day count:** only "At the due date" and "Whenever" deals count days; every periodic amount
+  (interest each period, equal payments, compounding steps) is rate ÷ periods per year.
+  Interest for a stretch = base × rate × days / 365, leap years included (user, 2026-12-21:
+  simple logic).
 - **Lend more** joins the base from its own date and accrues from that day. On an equal-payments
   deal the app offers to rebuild the schedule over the remaining periods.
 - **A payment covers interest first, then base.** Already-due interest first, oldest first.
@@ -178,7 +179,7 @@ loans: [{ id, kind: lent|borrowed|invested, person, name?, currency, account, st
 - Penalties and market value are out; reminders only as a drafted message; a due-soon card on
   Summary.
 - One Finances tab with Loans and Investments sub-tabs; Settings moves to the title bar.
-- Interest by days uses the real length of each calendar year (actual/actual).
+- Interest by days uses a 365-day year, and applies to due-date and whenever deals only.
 
 ## Calls left to the builder
 
