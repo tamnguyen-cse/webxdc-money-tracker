@@ -15,8 +15,8 @@ loans across accounts and currencies, in Liquid Glass UI.
   reminder to send.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,
   daily calendar, loan payments due soon, and open splits.
-- **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange rates, categories, accounts,
-  JSON backup/restore, and erase.
+- **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange
+  rates, categories, accounts, JSON backup/restore, and erase.
 
 ## Data
 
@@ -27,7 +27,8 @@ All data stays on your device in `localStorage` (`money-tracker-v1`), seeded onc
 transactions: [{ id, name, kind: "expense"|"income"|"transfer", amount (positive, in cur),
                  cur, date "YYYY-MM-DD", category, account, notes, updated,
                  orig?: { cur, amount, rate }, split?: { group, expense|payment },
-                 loan?: { loan, entry, part: "base"|"interest"|"fees" }, archived?, expr?: { amount } }]
+                 loan?: { loan, entry, part: "base"|"interest"|"fees" }, archived?,
+                 expr?: { amount } }]
 groups: [{ id, name, notes, currency, updated, archived?,
            people: [{ id, name }]            — id "me" is you
            expenses: [{ id, title, amount, date, payer, category,

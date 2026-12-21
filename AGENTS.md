@@ -1,10 +1,11 @@
 # Money Tracker
 
 A webxdc mini app for personal income, expenses, transfers, shared bills (Halvsies-style
-splits) and loans and investments made outside banks, across accounts and ten currencies. Built with
-React 19, Vite 8 and Tailwind CSS v4, wearing
-[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) components. It runs offline inside the messenger and keeps its data on the device. It is not a bank client: no
-account numbers, no syncing with a bank.
+splits) and loans and investments made outside banks, across accounts and ten currencies.
+Built with React 19, Vite 8 and Tailwind CSS v4, wearing
+[Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) components. It runs offline
+inside the messenger and keeps its data on the device. It is not a bank client: no account
+numbers, no syncing with a bank.
 
 ## Style
 
@@ -110,8 +111,10 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   `syncPaymentTxn`). Its view offers no Edit; editing it by hand would be overwritten on the
   split's next save.
 - **A transaction with `loan` is written only by its loan** (`syncLoanTxns`), as one with
-  `split` is by its split. Editing or deleting it by hand is undone on the loan's next save,
-  which re-derives every one of them from the loan's entries and terms.
+  `split` is by its split: its view offers Open Loan, no Edit, Archive or Delete. Editing it by
+  hand is undone on the loan's next save, which re-derives every one of them from the loan's
+  entries and terms; archiving it would survive that and drop its money from the totals. For
+  the same reason a deal's kind and currency are fixed once it has entries.
 - **Interest is derived from a loan's terms and entries, never stored** (`loanState`). Balances,
   schedules, overdue amounts and repayment splits are worked out on each read; a stored figure
   goes stale the moment an earlier entry is edited.
@@ -126,8 +129,8 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
   twice.
 - **A record's page stays open under the editor it opened** (`txnPageId`, `groupPageId`,
-  `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its place would drop the user on the
-  tab behind.
+  `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its place would drop
+  the user on the tab behind.
 - **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
   (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
   are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
@@ -143,8 +146,8 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   fresh copy and `toSorted()` needs ES2023, newer than some messenger web views; `_settingsV`,
   `_curV` and `_loanV` are allowed dangling underscores because they are stored field names.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
-  Split; on a loan, Record repayment / payment / return), every other action in its ⋯ menu, each confirmed by an alert. List rows only open the
-  page.
+  Split, or Open Loan; on a loan, Record repayment / payment / return), every other action in
+  its ⋯ menu, each confirmed by an alert. List rows only open the page.
 - Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the
   draft has a problem: the pane stays open and shows why.

@@ -10,7 +10,8 @@
                     cur: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, date "YYYY-MM-DD",
                     category, account, notes, updated,
                     orig?: { cur, amount, rate }   — as entered in another currency
-                    split?: { group, expense } | { group, payment }, archived?, expr? }]
+                    split?: { group, expense } | { group, payment },
+                    loan?: { loan, entry, part: "base"|"interest"|"fees" }, archived?, expr? }]
    groups: [{ id, name, notes, currency, updated, archived?,   — amounts in `currency`
               people: [{ id, name }]            — id "me" is you
               expenses: [{ id, title, amount, date, payer, category,
@@ -27,11 +28,78 @@
    settings: { currency (main), categories: [{ name, color }],
                accounts: [{ name, color, currency }] }
 
-   A loan's transactions (`loan: { loan, entry, part }`) are left out here: the app writes them
-   when the loan is next changed, by an entry or its terms, not on load.
+   A loan's transactions (`loan: { loan, entry, part }`) are written by the loan alone, so the
+   sample's are listed exactly as the app writes them; the app rewrites them whenever the loan
+   changes, by an entry or its terms, never on load.
 */
 window.MT_SEED = {
-  transactions: [],
+  transactions: [
+    {
+      id: "sample-lent-1-base",
+      name: "Lent to Robin",
+      kind: "transfer",
+      amount: 2000,
+      cur: "EUR",
+      date: "2026-10-01",
+      category: "",
+      account: "Main account",
+      notes: "Loan “Bike repair loan”",
+      updated: "2026-10-01",
+      loan: { loan: "sample-lent", entry: "sample-lent-1", part: "base" },
+    },
+    {
+      id: "sample-lent-2-base",
+      name: "Robin paid you back",
+      kind: "transfer",
+      amount: 500,
+      cur: "EUR",
+      date: "2026-11-01",
+      category: "",
+      account: "Main account",
+      notes: "Loan “Bike repair loan”",
+      updated: "2026-11-01",
+      loan: { loan: "sample-lent", entry: "sample-lent-2", part: "base" },
+    },
+    {
+      id: "sample-lent-2-interest",
+      name: "Interest from Robin",
+      kind: "income",
+      amount: 20,
+      cur: "EUR",
+      date: "2026-11-01",
+      category: "Interest",
+      account: "Main account",
+      notes: "Loan “Bike repair loan”",
+      updated: "2026-11-01",
+      loan: { loan: "sample-lent", entry: "sample-lent-2", part: "interest" },
+    },
+    {
+      id: "sample-invested-1-base",
+      name: "Invested with Sunny Bakery",
+      kind: "transfer",
+      amount: 3000,
+      cur: "EUR",
+      date: "2026-10-10",
+      category: "",
+      account: "Savings",
+      notes: "Loan “Sunny Bakery”",
+      updated: "2026-10-10",
+      loan: { loan: "sample-invested", entry: "sample-invested-1", part: "base" },
+    },
+    {
+      id: "sample-invested-2-interest",
+      name: "Interest from Sunny Bakery",
+      kind: "income",
+      amount: 45,
+      cur: "EUR",
+      date: "2026-11-10",
+      category: "Interest",
+      account: "Savings",
+      notes: "Loan “Sunny Bakery”",
+      updated: "2026-11-10",
+      loan: { loan: "sample-invested", entry: "sample-invested-2", part: "interest" },
+    },
+  ],
   groups: [],
   loans: [
     {
