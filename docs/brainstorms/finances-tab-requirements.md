@@ -75,8 +75,9 @@ not yet paid joins the base and earns interest from then on. For an investment t
 
 ## Rules
 
-- **Day count:** interest for a stretch = base × rate × days / 365, also in leap years. (Builder's
-  call, see below.)
+- **Day count (actual/actual):** interest for a stretch = base × rate × days / days in that
+  calendar year (365, or 366 in a leap year). A stretch that crosses 31 Dec is split at the year
+  end and each part uses its own year's length (user, 2026-12-21).
 - **Lend more** joins the base from its own date and accrues from that day. On an equal-payments
   deal the app offers to rebuild the schedule over the remaining periods.
 - **A payment covers interest first, then base.** Already-due interest first, oldest first.
@@ -103,6 +104,10 @@ Worked examples (test anchors):
 
 - **A Finances tab in the dock**, between Splits and Summary, with a switch at the top:
   **Loans | Investments**. Loans lists Lent and Borrowed; Investments lists Invested.
+- **Settings leaves the dock for the title bar** (user, 2026-12-21), as in `wise-cart`: a gear
+  button in the bar opens Settings over the current tab, the messenger's Back (and Escape)
+  returns to the tab you came from, and `,` opens it on a computer. The dock stays at four
+  icons: Transactions, Splits, Finances, Summary.
 - **Band** (the house `TabHero`): on Loans, owed to you, you owe, number overdue; on
   Investments, put in, returns received, next payout.
 - **Tools row:** search, filter (Loans: Lent / Borrowed; both: Active / Archive), +.
@@ -172,15 +177,13 @@ loans: [{ id, kind: lent|borrowed|invested, person, name?, currency, account, st
 - Compounding is a choice with its period, yearly by default, for loans and investments alike.
 - Penalties and market value are out; reminders only as a drafted message; a due-soon card on
   Summary.
-- One Finances tab with Loans and Investments sub-tabs.
+- One Finances tab with Loans and Investments sub-tabs; Settings moves to the title bar.
+- Interest by days uses the real length of each calendar year (actual/actual).
 
 ## Calls left to the builder
 
 - Rounding: work in minor units, round half up once per accrual stretch.
-- 365-day year even in leap years.
 - The new category "Interest" is added to the default list by the migration if missing.
-- Five icons in the dock must still fit a 320 px wide phone; the comment in `src/app.tsx` says
-  four were chosen to fit. Check before building the rest.
 - The interest maths lives in one pure, tested module (`src/lib/loans.ts`), as `splits.ts` does
   for splits.
 
