@@ -9,7 +9,8 @@ import {
   termsProblem,
   yearInterest,
 } from "@/lib/loans";
-import type { Loan, LoanEntry, LoanEntryKind, Terms } from "@/lib/model";
+import { loanTotals } from "@/lib/ledger";
+import type { AppState, Loan, LoanEntry, LoanEntryKind, Terms } from "@/lib/model";
 
 const M = 1_000_000;
 
@@ -621,5 +622,56 @@ describe("next on a schedule", () => {
     const next = loanState(l, "2026-01-10").next;
     expect(next?.date).toBe("2026-02-01");
     expect(next && unpaid(next)).toBe(866_667);
+  });
+});
+
+const state = (loans: Loan[]) => ({ loans }) as unknown as AppState;
+
+describe("loanTotals", () => {
+  const none: Terms = { earn: "none", payback: "whenever" };
+  const lent = loan(none, [entry("a", "2026-01-01", "lend", M)], { id: "1" });
+  const borrowed = loan(none, [entry("a", "2026-01-01", "lend", 500_000)], {
+    id: "2",
+    kind: "borrowed",
+  });
+  const invested = loan(
+    rate(12),
+    [entry("a", "2026-01-01", "lend", 50 * M), entry("r", "2026-07-01", "repay", 5 * M)],
+    { id: "3", kind: "invested" },
+  );
+
+  it("sums owed to you, you owe, and what an investment put in and returned", () => {
+    const t = loanTotals(state([lent, borrowed, invested]), null, "VND", "2026-07-01");
+    expect(t.owedToYou).toBe(M);
+    expect(t.youOwe).toBe(500_000);
+    expect(t.putIn).toBe(50 * M);
+    expect(t.returns).toBe(yearInterest(50 * M, 12, 181));
+    expect(t.overdue).toBe(0);
+    expect(t.missing).toBe(0);
+  });
+
+  it("leaves archived loans out", () => {
+    const t = loanTotals(
+      state([{ ...lent, archived: "2026-02-01" }, borrowed]),
+      null,
+      "VND",
+      "2026-07-01",
+    );
+    expect(t.owedToYou).toBe(0);
+    expect(t.youOwe).toBe(500_000);
+  });
+
+  it("counts loans overdue on their due date", () => {
+    const due = loan({ earn: "none", payback: "due", due: "2026-03-01" }, [
+      entry("a", "2026-01-01", "lend", M),
+    ]);
+    expect(loanTotals(state([due]), null, "VND", "2026-03-02").overdue).toBe(1);
+    expect(loanTotals(state([due]), null, "VND", "2026-02-01").overdue).toBe(0);
+  });
+
+  it("counts a loan with no rate to the main currency as missing", () => {
+    const t = loanTotals(state([lent]), null, "EUR", "2026-07-01");
+    expect(t.missing).toBe(1);
+    expect(t.owedToYou).toBe(0);
   });
 });

@@ -8,6 +8,7 @@
 import { type AppState, type Kind, type Txn, live, plural } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, minor, money, moneyMinor } from "@/lib/money";
 import { ME } from "@/lib/model";
+import { loanState, owedNow } from "@/lib/loans";
 import { balances } from "@/lib/splits";
 
 /** −€12.50 spent, +€2,000.00 in, €50.00 moved. */
@@ -138,4 +139,44 @@ export function splitsOwing(state: AppState, rates: Rates | null): { owed: numbe
 export function splitsNet(state: AppState, rates: Rates | null): number {
   const { owed, owe } = splitsOwing(state, rates);
   return owed - owe;
+}
+
+export type LoanTotals = {
+  owedToYou: number;
+  youOwe: number;
+  overdue: number;
+  putIn: number;
+  returns: number;
+  missing: number;
+};
+
+/**
+ * The Finances band over the live loans, in minor units of `to`: what you are owed and owe, how
+ * many loans are overdue on `asOf`, and what investments put in and returned (interest
+ * received). A loan with no rate to `to` is left out and counted in `missing`.
+ */
+export function loanTotals(
+  state: AppState,
+  rates: Rates | null,
+  to: Cur,
+  asOf: string,
+): LoanTotals {
+  const out: LoanTotals = { owedToYou: 0, youOwe: 0, overdue: 0, putIn: 0, returns: 0, missing: 0 };
+  for (const l of live(state.loans)) {
+    const st = loanState(l, asOf);
+    const conv = (v: number) => convertMinor(rates, v, l.currency, to);
+    const owed = conv(owedNow(st));
+    if (Number.isNaN(owed)) {
+      out.missing++;
+      continue;
+    }
+    if (st.overdueCount > 0) out.overdue++;
+    if (l.kind === "lent") out.owedToYou += owed;
+    else if (l.kind === "borrowed") out.youOwe += owed;
+    else {
+      out.putIn += conv(st.lent);
+      out.returns += conv(st.paidInterest);
+    }
+  }
+  return out;
 }

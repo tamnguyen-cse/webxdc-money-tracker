@@ -18,6 +18,14 @@ export const PeopleIcon = () => (
   </Line>
 );
 
+export const HandCoinsIcon = () => (
+  <Line>
+    <circle cx="15.5" cy="7.5" r="3.5" />
+    <path d="M15.5 6v3M3 15h3.5l3 1.5h3.5a1.5 1.5 0 0 1 0 3H10.5" />
+    <path d="M13 17.5l5.8-2.3a1.6 1.6 0 0 1 1.6 2.7L14 21.5l-6-1.5H3" />
+  </Line>
+);
+
 export const ChartIcon = () => (
   <Line>
     <path d="M4 19.5h16" />

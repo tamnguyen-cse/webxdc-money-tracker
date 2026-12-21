@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { AppState } from "@/lib/model";
+import type { AppState, LoanEntryKind, LoanKind } from "@/lib/model";
 import type { Rates } from "@/lib/money";
 
 /**
@@ -13,6 +13,9 @@ export type Nav =
   | { kind: "group"; id: string }
   | { kind: "group-edit"; id: string | null; fromView: boolean }
   | { kind: "expense-edit"; group: string; id: string | null }
+  | { kind: "loan"; id: string }
+  | { kind: "loan-edit"; id: string | null; fromView: boolean; kind0?: LoanKind }
+  | { kind: "loan-entry"; loan: string; entry: LoanEntryKind; id: string | null }
   | { kind: "about" }
   | { kind: "help" }
   | null;

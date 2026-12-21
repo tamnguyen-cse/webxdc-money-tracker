@@ -2,8 +2,9 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 
 import { AskHost } from "@/components/ask";
 import { ExpenseEditor } from "@/components/expense-sheet";
+import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
-import { ChartIcon, PeopleIcon, WalletIcon } from "@/components/icons";
+import { ChartIcon, HandCoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
 import { SettingsView } from "@/components/settings-view";
 import { SplitsView } from "@/components/splits-view";
@@ -28,7 +29,7 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "txns" | "splits" | "summary" | "settings";
+type Tab = "txns" | "splits" | "finances" | "summary" | "settings";
 type MainTab = Exclude<Tab, "settings">;
 
 /* Icons alone, as Instagram's dock: a few tabs fit the smallest phone, and each says its
@@ -36,6 +37,7 @@ type MainTab = Exclude<Tab, "settings">;
 const TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
   { value: "txns", label: "Transactions", icon: <WalletIcon /> },
   { value: "splits", label: "Splits", icon: <PeopleIcon /> },
+  { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
 ];
 
@@ -193,6 +195,9 @@ export function App() {
         </section>
         <section hidden={tab !== "splits"}>
           <SplitsView ctx={ctx} />
+        </section>
+        <section hidden={tab !== "finances"}>
+          <FinancesView ctx={ctx} />
         </section>
         <section hidden={tab !== "summary"}>
           <SummaryView ctx={ctx} />
