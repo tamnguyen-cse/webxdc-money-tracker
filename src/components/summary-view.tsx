@@ -4,6 +4,7 @@ import { useState } from "react";
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
 import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
 import { categorySpend, last12, monthTotals, signed, txnMonths } from "@/lib/ledger";
+import { dueSoon, shortDate } from "@/lib/loans";
 import { MONTHS, colourIn, live, monthName, plural, today } from "@/lib/model";
 import { CUR_CODES, type Cur, isCur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
@@ -77,6 +78,43 @@ function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; 
         );
       })}
     </div>
+  );
+}
+
+function DueSoon({ ctx }: { ctx: Ctx }) {
+  const asOf = today();
+  const rows = dueSoon(ctx.data, asOf);
+  if (!rows.length) return null;
+  return (
+    <Panel>
+      <SectionTitle>Due soon</SectionTitle>
+      <ul className="flex flex-col">
+        {rows.map(({ loan, date, amount, overdue }) => (
+          <li key={`${loan.id}-${date}-${overdue}`}>
+            <button
+              type="button"
+              onClick={() => ctx.go({ kind: "loan", id: loan.id })}
+              className="flex w-full justify-between gap-3 border-b border-black/5 py-2 text-left last:border-b-0 dark:border-white/10"
+            >
+              <span className="min-w-0">
+                <span className="block truncate font-medium text-[#3291FF]">{loan.person}</span>
+                <span className="text-sm text-neutral-500">
+                  {loan.kind === "borrowed" ? "you pay" : "you collect"}
+                </span>
+              </span>
+              <span className="shrink-0 text-right">
+                <span className="block tabular-nums">{moneyMinor(amount, loan.currency)}</span>
+                <span
+                  className={`text-sm ${overdue ? "text-red-600 dark:text-red-400" : "text-neutral-500"}`}
+                >
+                  {overdue ? "overdue" : shortDate(date, asOf)}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 
@@ -217,6 +255,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
             </ul>
           </Panel>
         )}
+        <DueSoon ctx={ctx} />
       </div>
     </>
   );

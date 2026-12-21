@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   addPeriods,
+  dueSoon,
   historyProblem,
   loanState,
   maxPayment,
@@ -732,5 +733,41 @@ describe("reminderText", () => {
     expect(reminderText(l, loanState(l, "2026-02-02"), "2026-02-02")).toBe(
       `Hi Minh, ${vnd(200_000)} was due on 01 Feb for the investment of ${vnd(20 * M)}.`,
     );
+  });
+});
+
+describe("dueSoon", () => {
+  const asOf = "2026-03-20";
+  const lend = [entry("a", "2026-01-01", "lend", M)];
+  const dueOn = (id: string, due: string, over: Partial<Loan> = {}): Loan =>
+    loan({ earn: "none", payback: "due", due }, lend, { id, ...over });
+  const monthlyLoan = loan(
+    { earn: "rate", rate: 12, payback: "period", period: "month" },
+    [entry("a", "2026-01-01", "lend", 20 * M)],
+    { id: "monthly" },
+  );
+  const rows = (...loans: Loan[]) =>
+    dueSoon({ loans } as AppState, asOf).map((r) => [r.loan.id, r.date, r.amount, r.overdue]);
+
+  it("lists overdue money oldest first, then what falls due next by date", () => {
+    const soon = dueOn("soon", "2026-03-30", { kind: "borrowed" });
+    const late = dueOn("late", "2026-03-01");
+    expect(rows(soon, monthlyLoan, late)).toEqual([
+      ["monthly", "2026-02-01", 400_000, true],
+      ["late", "2026-03-01", M, true],
+      ["soon", "2026-03-30", M, false],
+      ["monthly", "2026-04-01", 200_000, false],
+    ]);
+  });
+
+  it("looks 14 days ahead, today and the last day included", () => {
+    const loans = [dueOn("today", asOf), dueOn("last", "2026-04-03"), dueOn("after", "2026-04-04")];
+    expect(rows(...loans).map((r) => r[0])).toEqual(["today", "last"]);
+  });
+
+  it("leaves out archived loans and deals paid back whenever", () => {
+    const archived = dueOn("archived", "2026-03-01", { archived: "2026-03-02" });
+    const whenever = loan(rate(12), lend, { id: "whenever" });
+    expect(rows(archived, whenever)).toEqual([]);
   });
 });

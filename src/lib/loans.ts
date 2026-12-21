@@ -13,17 +13,19 @@
  * whenever, and each instalment's interest follows the base actually owed during its period.
  */
 
-import { minor, moneyMinor } from "@/lib/money";
 import {
+  type AppState,
   type Earn,
   type Loan,
   type LoanEntry,
   type LoanEntryKind,
+  live,
   type Payback,
   type Period,
   PERIODS,
   type Terms,
 } from "@/lib/model";
+import { minor, moneyMinor } from "@/lib/money";
 
 export type Split = { interest: number; fees: number; base: number };
 export type Instalment = { date: string; interest: number; base: number; paid: number };
@@ -536,6 +538,34 @@ export function reminderText(loan: Loan, st: LoanState, asOf: string): string {
   const lent = moneyMinor(st.lent, loan.currency);
   const date = shortDate(oldestDue(loan, st), asOf);
   return `Hi ${loan.person}, ${overdue} was due on ${date} for the ${what} of ${lent}.`;
+}
+
+export type Due = { loan: Loan; date: string; amount: number; overdue: boolean };
+
+/** A loan's overdue money, and its next payment when that falls within `days` of `asOf`. */
+function loanDue(loan: Loan, asOf: string, days: number): Due[] {
+  const st = loanState(loan, asOf);
+  const rows: Due[] = [];
+  if (st.overdueCount > 0) {
+    rows.push({ loan, date: oldestDue(loan, st), amount: st.overdue, overdue: true });
+  }
+  const next = st.next;
+  if (next && dayNumber(next.date) - dayNumber(asOf) <= days) {
+    const amount = next.interest + next.base - next.paid;
+    rows.push({ loan, date: next.date, amount, overdue: false });
+  }
+  return rows;
+}
+
+/**
+ * What live loans have overdue (oldest first), then what falls due from `asOf` to `days` days
+ * after it, by date. Amounts are minor units of each loan's currency. A deal paid back
+ * whenever has no due date, so it never shows.
+ */
+export function dueSoon(state: AppState, asOf: string, days = 14): Due[] {
+  return live(state.loans)
+    .flatMap((l) => loanDue(l, asOf, days))
+    .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.date.localeCompare(b.date));
 }
 
 const EARNS = new Set<Earn>(["none", "rate", "fixed", "total"]);
