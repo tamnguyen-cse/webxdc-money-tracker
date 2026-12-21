@@ -125,7 +125,7 @@ export function Segmented<T extends string>({
 /** The scrolling part of a dialog's pane: the pane itself never scrolls. */
 export function SheetBody({ children }: { children: ReactNode }) {
   return (
-    <div className="-mx-[22px] flex min-h-0 flex-col gap-4 overflow-y-auto px-[22px] pb-1">
+    <div className="-mx-[22px] flex min-h-0 flex-col gap-4 overflow-y-auto px-[22px] py-1 *:shrink-0">
       {children}
     </div>
   );
