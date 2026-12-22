@@ -2,7 +2,7 @@ import { WalletIcon } from "@/components/icons";
 import { useState } from "react";
 
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
-import { AMOUNT_TONE } from "@/components/txn-sheets";
+import { AMOUNT_TONE, runDeleteTxn } from "@/components/txn-sheets";
 import { Hint, Pill } from "@/components/ui";
 import {
   type TxnFilter,
@@ -27,6 +27,7 @@ import {
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import {
+  CloseIcon,
   GlassMenuGroup,
   GlassMenuItem,
   GlassMenuLabel,
@@ -42,12 +43,13 @@ import {
 const NO_FILTER: TxnFilter = { q: "", kind: "", cat: "", month: "", shelf: false };
 
 function TxnRow({ t, ctx }: { t: Txn; ctx: Ctx }) {
+  const canDelete = !t.split && !t.loan;
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={() => ctx.go({ kind: "txn", id: t.id })}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 text-left shadow-sm dark:bg-neutral-900"
+        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900"
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-medium">{t.name}</span>
@@ -66,6 +68,17 @@ function TxnRow({ t, ctx }: { t: Txn; ctx: Ctx }) {
           </span>
         )}
       </button>
+      {canDelete && (
+        <button
+          type="button"
+          aria-label={`Delete ${t.name}`}
+          title="Delete"
+          onClick={() => void runDeleteTxn(ctx, t)}
+          className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+        >
+          <CloseIcon />
+        </button>
+      )}
     </li>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { HandCoinsIcon } from "@/components/icons";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
+import { runDeleteLoan } from "@/components/loan-view";
 import { Hint, Pill } from "@/components/ui";
 import { type LoanTotals, loanTotals } from "@/lib/ledger";
 import { type LoanState, loanState, owedNow, shortDate } from "@/lib/loans";
@@ -9,6 +10,7 @@ import { type Loan, type LoanKind, live, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import {
+  CloseIcon,
   GlassMenuGroup,
   GlassMenuLabel,
   GlassMenuRadioGroup,
@@ -37,12 +39,13 @@ function rowLine(loan: Loan, st: LoanState, asOf: string): string {
 function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
   const st = loanState(loan, asOf);
   const owed = owedNow(st);
+  const label = loan.name || loan.person;
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={() => ctx.go({ kind: "loan", id: loan.id })}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 text-left shadow-sm dark:bg-neutral-900"
+        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate font-medium">{loan.name || loan.person}</span>
@@ -56,6 +59,15 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
           {st.paidOff && <Pill text="Paid off" colour="blue" />}
         </span>
         <span className="text-sm text-neutral-500">{rowLine(loan, st, asOf)}</span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Delete ${label}`}
+        title="Delete"
+        onClick={() => void runDeleteLoan(ctx, loan)}
+        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+      >
+        <CloseIcon />
       </button>
     </li>
   );

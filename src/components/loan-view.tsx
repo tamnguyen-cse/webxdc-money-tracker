@@ -203,6 +203,16 @@ function loanPageId(n: Nav): string | null {
   return n?.kind === "loan-entry" ? n.loan : null;
 }
 
+/** Confirm deleting a loan or investment (and its linked transactions) and remove it from state. */
+export async function runDeleteLoan(ctx: Ctx, loan: Loan, onDone?: () => void): Promise<void> {
+  const n = loanTxns(ctx.data, loan).length;
+  const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
+  if (!(await confirmDelete(loanLabel(loan), detail))) return;
+  ctx.change((s) => removeLoan(s, loan.id));
+  onDone?.();
+  ctx.notify("Deleted");
+}
+
 function loanActions(ctx: Ctx, loan: Loan, st: LoanState) {
   const close = () => ctx.go(null);
   const setArchived = (on: boolean) =>
@@ -222,14 +232,7 @@ function loanActions(ctx: Ctx, loan: Loan, st: LoanState) {
     setArchived(false);
     ctx.notify("Restored");
   };
-  const remove = async () => {
-    const n = loanTxns(ctx.data, loan).length;
-    const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
-    if (!(await confirmDelete(loanLabel(loan), detail))) return;
-    ctx.change((s) => removeLoan(s, loan.id));
-    close();
-    ctx.notify("Deleted");
-  };
+  const remove = () => runDeleteLoan(ctx, loan, close);
   const remind = async () => {
     try {
       await shareText(reminderText(loan, st, today()));

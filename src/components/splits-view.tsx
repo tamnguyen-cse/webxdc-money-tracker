@@ -1,6 +1,7 @@
 import { PeopleIcon } from "@/components/icons";
 import { useState } from "react";
 
+import { runDeleteGroup } from "@/components/group-sheets";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { Hint, Pill } from "@/components/ui";
 import { splitsOwing } from "@/lib/ledger";
@@ -9,6 +10,7 @@ import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import { groupMeta, myBalance, peopleCount } from "@/lib/splits";
 import {
+  CloseIcon,
   GlassMenuGroup,
   GlassMenuLabel,
   GlassMenuRadioGroup,
@@ -19,11 +21,11 @@ import {
 function GroupRow({ g, ctx }: { g: Group; ctx: Ctx }) {
   const c = myBalance(g);
   return (
-    <li>
+    <li className="group relative">
       <button
         type="button"
         onClick={() => ctx.go({ kind: "group", id: g.id })}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 text-left shadow-sm dark:bg-neutral-900"
+        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900"
       >
         <span className="truncate font-medium">{g.name}</span>
         <span className="flex flex-wrap gap-1.5">
@@ -40,6 +42,15 @@ function GroupRow({ g, ctx }: { g: Group; ctx: Ctx }) {
             {g.notes}
           </span>
         )}
+      </button>
+      <button
+        type="button"
+        aria-label={`Delete ${g.name}`}
+        title="Delete"
+        onClick={() => void runDeleteGroup(ctx, g)}
+        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
+      >
+        <CloseIcon />
       </button>
     </li>
   );

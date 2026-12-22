@@ -11,7 +11,7 @@ numbers, no syncing with a bank.
 
 - style: liquid-glass
 - library: bilalgursen/liquid-glass@eb79ea7
-- stamp: 2026-12-20.2
+- stamp: 2026-12-22
 
 The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
 `src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's

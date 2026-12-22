@@ -22,6 +22,7 @@ export {
 export {
   BackIcon,
   ChevronIcon,
+  CloseIcon,
   DotsIcon,
   FilterIcon,
   GearIcon,

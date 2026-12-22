@@ -174,6 +174,16 @@ const groupPageId = (n: Nav): string | null =>
         ? n.group
         : null;
 
+/** Confirm deleting a split (and its linked transactions) and remove it from state. */
+export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): Promise<void> {
+  const n = groupTxns(ctx.data, g).length;
+  const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
+  if (!(await confirmDelete(g.name, detail))) return;
+  ctx.change((s) => removeGroup(s, g.id));
+  onDone?.();
+  ctx.notify("Split deleted");
+}
+
 export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const g = groupById(ctx.data, groupPageId(nav));
   const close = () => ctx.go(null);
@@ -189,12 +199,7 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   };
   const remove = async () => {
     if (!g) return;
-    const n = groupTxns(ctx.data, g).length;
-    const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
-    if (!(await confirmDelete(g.name, detail))) return;
-    ctx.change((s) => removeGroup(s, g.id));
-    close();
-    ctx.notify("Split deleted");
+    await runDeleteGroup(ctx, g, close);
   };
   const restore = () => {
     if (!g) return;

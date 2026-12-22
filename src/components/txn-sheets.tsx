@@ -93,6 +93,17 @@ function moreActions(
   ];
 }
 
+/** Confirm deleting a standalone transaction and remove it from state. */
+export async function runDeleteTxn(ctx: Ctx, t: Txn, onDone?: () => void): Promise<void> {
+  if (t.split || t.loan) return;
+  if (!(await confirmDelete(t.name))) return;
+  ctx.change((s) => {
+    s.transactions = s.transactions.filter((x) => x.id !== t.id);
+  });
+  onDone?.();
+  ctx.notify("Transaction deleted");
+}
+
 export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const id = txnPageId(nav);
   const t = txnById(ctx.data, id);
@@ -115,12 +126,8 @@ export function TxnView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     ctx.notify("Transaction archived");
   };
   const remove = async () => {
-    if (!t || !(await confirmDelete(t.name))) return;
-    ctx.change((s) => {
-      s.transactions = s.transactions.filter((x) => x.id !== t.id);
-    });
-    close();
-    ctx.notify("Transaction deleted");
+    if (!t) return;
+    await runDeleteTxn(ctx, t, close);
   };
   const restore = () => {
     setArchived(false);
