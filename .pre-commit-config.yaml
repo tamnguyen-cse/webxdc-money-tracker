@@ -1,0 +1,34 @@
+minimum_pre_commit_version: "3.0.0"
+
+# The kit is copied verbatim and the build is generated; hooks must never rewrite either.
+exclude: "^(src/components/liquid-glass/|src/ui/|index\\.html$|script\\.js$|style\\.css$)"
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+      - id: check-json
+        # JSONC: tsconfig carries comments
+        exclude: "^tsconfig\\.json$"
+      - id: check-merge-conflict
+      - id: check-added-large-files
+      - id: detect-private-key
+
+  - repo: local
+    hooks:
+      - id: check
+        name: pnpm check (typecheck, lint, format, test)
+        entry: pnpm check
+        language: system
+        pass_filenames: false
+        always_run: true
+
+      - id: build-fresh
+        name: committed build matches the source
+        entry: scripts/check-build-fresh.sh
+        language: system
+        pass_filenames: false
+        always_run: true
