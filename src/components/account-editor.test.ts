@@ -27,9 +27,9 @@ describe("draftProblem", () => {
     expect(draftProblem(draft({ balance: "8+" }), false)).toBe("");
   });
 
-  it("refuses a fund target that is not above zero, and ignores it on a current", () => {
+  it("refuses a fund target that is not above zero, and ignores it on a wallet", () => {
     expect(draftProblem(draft({ type: "fund", target: "0" }), true)).not.toBe("");
-    expect(draftProblem(draft({ type: "current", target: "0" }), true)).toBe("");
+    expect(draftProblem(draft({ type: "wallet", target: "0" }), true)).toBe("");
   });
 });
 
@@ -68,12 +68,12 @@ describe("saveAccount", () => {
     expect(balanceOf(s, "a", today())).toBe(-4000);
   });
 
-  it("drops the target when a fund becomes a current, and records no balance", () => {
+  it("drops the target when a fund becomes a wallet, and records no balance", () => {
     const s = state({
       accounts: [account({ id: "a", type: "fund", target: 100, targetDate: "2027-01-01" })],
       moves: [move({ id: "m", kind: "income", to: "a", amount: 5 })],
     });
-    saveAccount(s, { id: "a", isNew: false }, draft({ type: "current", balance: "9" }));
+    saveAccount(s, { id: "a", isNew: false }, draft({ type: "wallet", balance: "9" }));
     expect(s.accounts[0]).not.toHaveProperty("target");
     expect(s.accounts[0]).not.toHaveProperty("targetDate");
     expect(s.moves).toHaveLength(1);

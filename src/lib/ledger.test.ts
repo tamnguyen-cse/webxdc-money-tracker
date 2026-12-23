@@ -64,7 +64,7 @@ const byId = (s: AppState, id: string): Move => s.moves.find((m) => m.id === id)
 const ids = (list: Move[]) => list.map((m) => m.id);
 
 describe("daily list", () => {
-  it("holds the moves of currents and funds, newest first", () => {
+  it("holds the moves of wallets and funds, newest first", () => {
     expect(ids(dailyMoves(full(), NO_FILTER))).toEqual(["f", "o", "g", "e2", "e1"]);
     expect(dailyMoves(noAccount(), NO_FILTER)).toEqual([]);
   });

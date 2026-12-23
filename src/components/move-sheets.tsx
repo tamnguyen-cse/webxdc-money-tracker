@@ -74,7 +74,7 @@ const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
 
-/** Which balances a delete changes, or "" when it touches no current or fund. */
+/** Which balances a delete changes, or "" when it touches no wallet or fund. */
 function balanceNote(s: AppState, m: Move): string {
   const names = [m.from, m.to].flatMap((id) => {
     const a = accountById(s, id);

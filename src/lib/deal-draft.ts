@@ -131,7 +131,7 @@ function namesUnarrived(s: AppState, after: AppState): boolean {
 }
 
 /**
- * "the balance of Bank changes": the currents and funds that `edit` would move, today or
+ * "the balance of Bank changes": the wallets and funds that `edit` would move, today or
  * later; "" when none would.
  */
 export function balanceChange(s: AppState, edit: (draft: AppState) => void): string {

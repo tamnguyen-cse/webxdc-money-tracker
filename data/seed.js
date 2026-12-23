@@ -5,7 +5,7 @@
 
    Shape
    -----
-   accounts: [{ id, type: "current"|"fund"|"loan"|"debt"|"investment", name, color,
+   accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color,
                 currency: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, purpose, updated,
                 archived?,
                 target?, targetDate?          — a fund's
@@ -55,8 +55,8 @@
 
   window.MT_SEED = {
     accounts: [
-      account("sample-main", "current", "Main account", "blue", "Daily spending", "2026-10-01"),
-      account("sample-cash", "current", "Cash", "yellow", "", "2026-10-01"),
+      account("sample-main", "wallet", "Main account", "blue", "Daily spending", "2026-10-01"),
+      account("sample-cash", "wallet", "Cash", "yellow", "", "2026-10-01"),
       account("sample-savings", "fund", "Savings", "green", "Rainy days", "2026-10-01", {
         target: 8000,
         targetDate: "2027-06-30",

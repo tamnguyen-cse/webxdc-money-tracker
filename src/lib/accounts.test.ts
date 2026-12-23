@@ -93,7 +93,7 @@ describe("setBalance", () => {
 });
 
 describe("default account", () => {
-  it("makes the first current or fund the default, and clears it on archive", () => {
+  it("makes the first wallet or fund the default, and clears it on archive", () => {
     const x = state();
     addAccount(x, account({ id: "l", type: "loan" }));
     expect(defaultAccountId(x)).toBe("");

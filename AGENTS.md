@@ -126,7 +126,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **An account's currency is fixed once it has a movement** (`currencyLocked`). A move's amounts
   carry no currency of their own, so changing it would re-read every past amount.
 - **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
-  Reading them as the current's or fund's side shows the amount as entered at a wrong rate in a
+  Reading them as the wallet's or fund's side shows the amount as entered at a wrong rate in a
   wrong currency, and an edit writes that back.
 - **A deal's move is written only on the deal.** Its transaction page offers Open Loan, Open Debt
   or Open Investment, no Edit or Delete: the transaction editor does not know the deal's sides and

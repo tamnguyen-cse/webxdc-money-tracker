@@ -3,7 +3,7 @@
 import type { Account, AppState, Move } from "@/lib/model";
 
 export const account = (over: Partial<Account> & { id: string }): Account => ({
-  type: "current",
+  type: "wallet",
   name: over.id,
   color: "gray",
   currency: "EUR",

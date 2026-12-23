@@ -1,6 +1,6 @@
 /**
  * Deals (loan, debt, investment) over accounts and moves. A deal is one account; each of its
- * entries is one move, with the current or fund it used on the other side. `dealOf` puts them
+ * entries is one move, with the wallet or fund it used on the other side. `dealOf` puts them
  * back into the `Loan` the interest engine takes.
  *
  * The write functions change the AppState they are given: call them on a copy.
@@ -100,7 +100,7 @@ export function dealById(s: AppState, id?: string | null): Loan | undefined {
   return a && isDeal(a) ? dealOf(s, a) : undefined;
 }
 
-/** The current or fund an entry used: "" for none; `amount` is in its currency. */
+/** The wallet or fund an entry used: "" for none; `amount` is in its currency. */
 export type EntrySide = { account: string; amount: number };
 
 export function entrySide(s: AppState, entryId: string): EntrySide {

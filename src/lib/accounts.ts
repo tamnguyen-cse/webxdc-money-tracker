@@ -12,7 +12,7 @@ import { isCur, minor, moneyMinor, unitOf } from "@/lib/money";
 /* Later than any date a move can carry, to count the future ones too. */
 const ALL_DATES = "9999-12-31";
 
-export const isEveryday = (a: Account): boolean => a.type === "current" || a.type === "fund";
+export const isEveryday = (a: Account): boolean => a.type === "wallet" || a.type === "fund";
 
 export const accountById = (s: AppState, id?: string): Account | undefined =>
   s.accounts.find((a) => a.id === id);
@@ -27,7 +27,7 @@ export function sideMinor(s: AppState, m: Move, side: "from" | "to"): number {
   return minor(side === "to" ? (m.toAmount ?? m.amount) : m.amount, cur);
 }
 
-/** Every current and fund's balance, archived ones included, from moves dated up to `asOf`. */
+/** Every wallet and fund's balance, archived ones included, from moves dated up to `asOf`. */
 export function balances(s: AppState, asOf: string): Map<string, number> {
   const out = new Map(s.accounts.filter(isEveryday).map((a) => [a.id, 0]));
   const add = (id: string | undefined, c: () => number) => {
@@ -45,11 +45,11 @@ export function balances(s: AppState, asOf: string): Map<string, number> {
 export const balanceOf = (s: AppState, id: string, asOf: string): number =>
   balances(s, asOf).get(id) ?? 0;
 
-/** The currents and funds in use, or with `shelf` the archived ones. */
+/** The wallets and funds in use, or with `shelf` the archived ones. */
 export const everydayAccounts = (s: AppState, shelf = false): Account[] =>
   s.accounts.filter((a) => isEveryday(a) && !!a.archived === shelf);
 
-/** What a record may choose: the currents and funds in use, plus the one it already has. */
+/** What a record may choose: the wallets and funds in use, plus the one it already has. */
 export const selectable = (s: AppState, current?: string): Account[] =>
   s.accounts.filter((a) => isEveryday(a) && (!a.archived || a.id === current));
 
@@ -58,7 +58,7 @@ export function defaultAccountId(s: AppState): string {
   return a && isEveryday(a) && !a.archived ? a.id : "";
 }
 
-/** The first current or fund becomes the default. */
+/** The first wallet or fund becomes the default. */
 export function addAccount(s: AppState, a: Account): void {
   const first = isEveryday(a) && !a.archived && !s.accounts.some(isEveryday);
   s.accounts.push(a);

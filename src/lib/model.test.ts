@@ -127,7 +127,7 @@ describe("accounts and moves", () => {
 
   it("drops records without an id", () => {
     const s = parseState({
-      accounts: [{ type: "current", name: "x" }, null, account({ id: "a" })],
+      accounts: [{ type: "wallet", name: "x" }, null, account({ id: "a" })],
       moves: [{ kind: "spend", amount: 1 }, move({ id: "m" })],
     });
     expect(s.accounts.map((a) => a.id)).toEqual(["a"]);

@@ -5,7 +5,7 @@ loans across currencies, in Liquid Glass UI.
 
 ## Features
 
-- **Accounts:** Currents (a bank, cash, a wallet) and funds, each with its own currency, balance
+- **Accounts:** Wallets (a bank, a card, cash) and funds, each with its own currency, balance
   and page. An account can carry a purpose in your words, and a fund a target and target date.
 - **Daily:** Spending, income and moves between accounts (with inline math like `12.5+8`), with
   categories and 10 currencies. Search, and filter by account, type, category and month. A move is
@@ -31,7 +31,7 @@ A movement is stored once, with the account it left (`from`) and the one it reac
 Balances, interest and totals are worked out from the movements.
 
 ```
-accounts: [{ id, type: "current"|"fund"|"loan"|"debt"|"investment", name, color, currency,
+accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color, currency,
              purpose, updated, archived?,
              target?, targetDate?               — a fund's
              person?, start?, terms? }]         — a loan's, debt's or investment's

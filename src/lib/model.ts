@@ -1,7 +1,7 @@
 /**
  * The data model, kept in localStorage under STORAGE_KEY.
  *
- * accounts: Account[], where money is: currents and funds, and the deals (loan, debt,
+ * accounts: Account[], where money is: wallets and funds, and the deals (loan, debt,
  *   investment) with their person and terms. A balance is never stored.
  * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
  *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
@@ -112,7 +112,7 @@ export type Loan = {
   entries: LoanEntry[];
 };
 
-export type EverydayType = "current" | "fund";
+export type EverydayType = "wallet" | "fund";
 export type DealType = "loan" | "debt" | "investment";
 export type AccountType = EverydayType | DealType;
 export type Account = {
@@ -213,7 +213,7 @@ const cleanTerms = (t: unknown): Terms =>
 const records = (v: unknown): Loose[] => arr(v).filter((r) => typeof r?.id === "string" && r.id);
 
 const DEAL_TYPES = new Set<unknown>(["loan", "debt", "investment"]);
-const ACCOUNT_TYPES = new Set<unknown>(["current", "fund", ...DEAL_TYPES]);
+const ACCOUNT_TYPES = new Set<unknown>(["wallet", "fund", ...DEAL_TYPES]);
 
 /* A type this copy does not know is left untouched, so it never damages one added later. */
 function cleanAccount(a: Loose, main: Cur): Loose {

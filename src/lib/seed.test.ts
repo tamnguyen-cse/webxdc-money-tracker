@@ -31,7 +31,7 @@ describe("the sample seed", () => {
 
   it("has one of each account, a default, and nothing overspent", () => {
     const types = new Set(s.accounts.map((a) => a.type));
-    expect([...types].sort()).toEqual(["current", "debt", "fund", "investment", "loan"]);
+    expect([...types].sort()).toEqual(["debt", "fund", "investment", "loan", "wallet"]);
     expect(ids.has(s.settings.defaultAccount ?? "")).toBe(true);
     const held = [...balances(s, "9999-12-31").values()];
     expect(held.every((v) => v > 0)).toBe(true);

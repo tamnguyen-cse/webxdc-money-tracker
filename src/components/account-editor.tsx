@@ -53,7 +53,7 @@ const freeColour = (s: AppState): Colour =>
 
 export function accountDraft(s: AppState, a: Account | undefined): AccountDraft {
   const blank: AccountDraft = {
-    type: "current",
+    type: "wallet",
     name: "",
     purpose: "",
     currency: s.settings.currency,
@@ -65,7 +65,7 @@ export function accountDraft(s: AppState, a: Account | undefined): AccountDraft 
   if (!a) return blank;
   return {
     ...blank,
-    type: a.type === "fund" ? "fund" : "current",
+    type: a.type === "fund" ? "fund" : "wallet",
     name: a.name,
     purpose: a.purpose,
     currency: a.currency,
@@ -222,13 +222,18 @@ function AccountFields(props: FieldsProps) {
         disabled={locked}
         onChange={(type) => set({ type })}
         options={[
-          { value: "current", label: "Current" },
+          { value: "wallet", label: "Wallet" },
           { value: "fund", label: "Fund" },
         ]}
       />
+      <Hint>
+        {draft.type === "fund"
+          ? "Money set aside for one purpose."
+          : "Money you spend from: a bank, a card, cash."}
+      </Hint>
       <input
         aria-label="Name of the account"
-        placeholder="Name (Bank, Cash, Wallet…)"
+        placeholder="Name (Bank, Card, Cash…)"
         maxLength={40}
         value={draft.name}
         onChange={(event) => set({ name: event.target.value })}
@@ -268,7 +273,7 @@ function SaveFooter({ save }: { save: () => void }) {
   );
 }
 
-/** The new and edit pane of a current or fund. */
+/** The new and edit pane of a wallet or fund. */
 export function AccountEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "account-edit" ? n : null));
   const id = value?.id ?? null;

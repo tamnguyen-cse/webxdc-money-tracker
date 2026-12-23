@@ -172,7 +172,7 @@ const onEveryday = (s: AppState, id?: string): boolean => {
   return !!a && isEveryday(a);
 };
 
-/** Seen from `account`; else from the one current or fund it touches; else unsigned. */
+/** Seen from `account`; else from the one wallet or fund it touches; else unsigned. */
 export function moveSigned(s: AppState, m: Move, account?: string): string {
   if (account && m.from === account) return "−" + sideText(s, m, "from");
   if (account && m.to === account) return "+" + sideText(s, m, "to");
@@ -224,7 +224,7 @@ function matches(s: AppState, m: Move, lines: Booking[], f: MoveFilter): boolean
   return !q || matchesText(s, m, lines, q);
 }
 
-/* The moves of currents and funds that pass the filter, with the lines that pass it too. */
+/* The moves of wallets and funds that pass the filter, with the lines that pass it too. */
 function daily(s: AppState, f: MoveFilter): { moves: Move[]; lines: Booking[] } {
   const cache: SplitCache = new Map();
   const moves: Move[] = [];

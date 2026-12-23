@@ -51,7 +51,7 @@ function Summary({ a, balance, isDefault }: { a: Account; balance: number; isDef
       </Row>
       <Row label="Type">
         {isDefault && <Pill text="Default" colour="blue" />}
-        <Pill text={a.type === "fund" ? "Fund" : "Current"} colour={a.color} />
+        <Pill text={a.type === "fund" ? "Fund" : "Wallet"} colour={a.color} />
       </Row>
       {a.purpose && (
         <Row label="Purpose">
@@ -241,7 +241,7 @@ function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
   );
 }
 
-/** A current's or fund's page: its balance, this month's spending and its transactions. */
+/** A wallet's or fund's page: its balance, this month's spending and its transactions. */
 export function AccountView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const a = accountById(ctx.data, accountPageId(nav) ?? undefined);
   return a && isEveryday(a) ? <AccountPage key={a.id} ctx={ctx} nav={nav} a={a} /> : null;

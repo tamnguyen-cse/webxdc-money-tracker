@@ -10,7 +10,7 @@ export function categoryOptions(s: AppState, value: string) {
 }
 
 /**
- * The currents and funds in use, plus the record's own `value` when it is archived or has not
+ * The wallets and funds in use, plus the record's own `value` when it is archived or has not
  * arrived by sync. `none` labels a "" option; without it, a "" value gets "Choose an account", so
  * the select never shows an account the record does not hold.
  */

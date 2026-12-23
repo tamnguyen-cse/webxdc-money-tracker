@@ -12,7 +12,7 @@ import { GlassDialogClose } from "@/ui";
 const ABOUT = {
   summary: "Track your accounts, spending, shared bills and loans in ten currencies.",
   features: [
-    "Accounts: your currents (a bank, cash, a wallet) and funds, each with its own balance and " +
+    "Accounts: your wallets (a bank, a card, cash) and funds, each with its own balance and " +
       "page, a purpose in your words and, on a fund, a target.",
     "Daily: spending, income and moves between accounts — type 12.5+8 and it adds up — with " +
       "categories, a default account for daily spending, and ways out when one is overspent.",
@@ -107,7 +107,7 @@ const HELP: [string, string][] = [
   ],
   [
     "Add your accounts",
-    "Daily → New account: a Current for everyday money or a Fund for one purpose, with its " +
+    "Daily → New account: a Wallet for everyday money or a Fund for one purpose, with its " +
       "currency and balance now (never an account number). Its page’s ⋯ menu sets the balance " +
       "again and picks the default for daily spending.",
   ],

@@ -18,9 +18,9 @@ logic, and every tab is a view over them.
 
 ## Goals
 
-- R1. Create, edit, archive and delete accounts outside Settings. Six types: Current, Fund,
+- R1. Create, edit, archive and delete accounts outside Settings. Six types: Wallet, Fund,
   Loan, Debt, Investment, Asset.
-- R2. **Daily** (today's Transactions tab) manages currents and funds: balances, spending, income
+- R2. **Daily** (today's Transactions tab) manages wallets and funds: balances, spending, income
   and moves, and what each category costs (cooking, eating out, party and so on).
 - R3. Spending can be read across all accounts, or for one account.
 - R4. **Finances** manages loans, debts, investments and assets, and warns about two risks:
@@ -49,7 +49,7 @@ logic, and every tab is a view over them.
 
 | Type | Tab | What it is |
 |---|---|---|
-| Current | Daily | Everyday money, typed by hand: a bank, cash, a wallet |
+| Wallet | Daily | Everyday money, typed by hand: a bank, a card, cash |
 | Fund | Daily | Money for a specific purpose, which may serve other people too |
 | Loan | Finances | Someone owes you |
 | Debt | Finances | You owe someone |
@@ -63,7 +63,7 @@ each as they like.
 words, for their own understanding: the app shows it on the account and never requires, groups,
 filters or totals by it. Counting what things cost is the job of categories.
 
-### Current and Fund
+### Wallet and Fund
 
 - The balance is worked out from the account's movements dated up to today; it is never stored.
 - **Set balance** records a correction for the difference. It counts as neither spending nor
@@ -80,7 +80,7 @@ filters or totals by it. Counting what things cost is the job of categories.
 ### Loan, Debt and Investment
 
 - One account is one deal with one person, with today's terms, schedule and page.
-- Each lend, borrow, repayment or return names the current or fund the money left or entered.
+- Each lend, borrow, repayment or return names the wallet or fund the money left or entered.
   "Not from an account" is allowed for deals that began before the app was used.
 - The base part of a repayment is a move. Its interest and fees are income on a loan or
   investment, and spending on a debt, under the categories "Interest" and "Fees".
@@ -138,14 +138,14 @@ Groceries at market        −€40.00   Cooking · Bank
 Move to Household          €200.00   Bank to Household
 ```
 
-- The accounts come first, then the transactions of all currents and funds, newest first.
+- The accounts come first, then the transactions of all wallets and funds, newest first.
 - An account opens its own page: balance, any overspent alert, any estimate from splits, this
   month's spending by category, and its transactions.
 - Filters: account, type, category, month. Totals follow the filters, so one account's spending
   is one filter away.
-- **Default account.** One current or fund is the default for daily spending. New spending and
+- **Default account.** One wallet or fund is the default for daily spending. New spending and
   income start with it chosen, and it can be changed on each one. It is set from the account's
-  page in Daily and marked in the account row. The first current or fund created becomes the
+  page in Daily and marked in the account row. The first wallet or fund created becomes the
   default; archiving or deleting the default clears it, and the app then asks for an account on
   each transaction. It never chooses the account that covers a split.
 - Categories work as today: a list edited in Settings, optional on a transaction. Spending without
@@ -157,8 +157,8 @@ Move to Household          €200.00   Bank to Household
 - The switch at the top has **Loans** (loans and debts), **Investments** and **Assets**.
 - The warnings sit above the switch, in this order:
   1. **Upcoming debts.** Everything overdue on debts plus everything due in the next 30 days,
-     against the total in current accounts: "€500 due in the next 30 days, €300 in your current
-     accounts." It is a plain line while there is enough, and a warning when there is not. Funds
+     against the total in wallets: "€500 due in the next 30 days, €300 in your
+     wallets." It is a plain line while there is enough, and a warning when there is not. Funds
      are left out, as they are set aside. Money others owe you is left out, as it may not come.
      Debts with no due date are named on a second line.
   2. **Depending on one person.** What each person owes you over loans and investments, matched
@@ -173,7 +173,7 @@ Move to Household          €200.00   Bank to Household
 | In progress | Real balance, plus "about X after splits" | None |
 | Completed | Real balance, with your share spent | One |
 
-- The covering account, a current or a fund, can be chosen, changed or cleared at any time while
+- The covering account, a wallet or a fund, can be chosen, changed or cleared at any time while
   the split is in progress. A split may have none.
 - The estimate is the balance minus **your share** of the split so far, not what you paid up
   front. If it would go below zero, a softer notice shows, not the overspent alert.
@@ -196,7 +196,7 @@ a message. Data that cannot be read is still never overwritten. Three synced
 collections, each an array of records keyed by `id`:
 
 ```
-accounts: [{ id, type: "current"|"fund"|"loan"|"debt"|"investment"|"asset",
+accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment"|"asset",
              name, color, currency, purpose, updated, archived?,
              target?, targetDate?                    fund
              person?, start?, terms?                 loan, debt, investment (terms as today)
@@ -221,15 +221,15 @@ settings: { currency, categories: [{ name, color }], defaultAccount? }
 
 | Kind | From | To | Counts as |
 |---|---|---|---|
-| `spend` | current, fund | – | Spending; by `parts` for a completed split |
-| `income` | – | current, fund | Income |
-| `move` | current, fund | current, fund | Nothing |
+| `spend` | wallet, fund | – | Spending; by `parts` for a completed split |
+| `income` | – | wallet, fund | Income |
+| `move` | wallet, fund | wallet, fund | Nothing |
 | `adjust` | the account, to lower it | the account, to raise it | Nothing |
-| `lend` | current, fund or none; the debt | the loan or investment; current, fund or none | Nothing |
-| `repay` | the loan or investment; current, fund or none | current, fund or none; the debt | Interest and fees only |
+| `lend` | wallet, fund or none; the debt | the loan or investment; wallet, fund or none | Nothing |
+| `repay` | the loan or investment; wallet, fund or none | wallet, fund or none; the debt | Interest and fees only |
 | `charge` | the debt | the loan or investment | Nothing until repaid |
-| `buy` | current, fund or none | the asset | Nothing |
-| `sell` | the asset | current, fund | Gain or loss |
+| `buy` | wallet, fund or none | the asset | Nothing |
+| `sell` | the asset | wallet, fund | Gain or loss |
 | `lose` | the asset | – | Loss |
 
 On `lend`, `repay` and `charge`, the first entry in a cell is for a loan or investment, and the
@@ -278,9 +278,9 @@ The Summary tab is redesigned afterwards, as its own project.
 ## Decided by the user
 
 - Accounts are managed by users, with types that have their own logic.
-- Currents hold any daily money, typed by hand, banks and cards included. There is no credit card
+- Wallets hold any daily money, typed by hand, banks and cards included. There is no credit card
   type.
-- Currents and funds may go below zero, with an alert pointing to ways out.
+- Wallets and funds may go below zero, with an alert pointing to ways out.
 - A fund has no members, and its spending counts in the category totals.
 - A purpose is a free description, not a field to choose or count by.
 - A default account for daily spending, set in Daily.
@@ -299,7 +299,7 @@ The Summary tab is redesigned afterwards, as its own project.
   Asset gain and Asset loss itself, so those four cannot be removed.
 - Transactions can no longer be archived, only deleted. An archived one would still count in the
   balance while being hidden.
-- A current or fund with movements can only be archived, not deleted, and only at a zero balance
+- A wallet or fund with movements can only be archived, not deleted, and only at a zero balance
   and while it covers no split in progress.
 - Deleting a deal or an asset deletes its movements too, after an alert naming the balances that
   will change. An asset cannot be deleted while pawned; its upkeep stays as ordinary spending.

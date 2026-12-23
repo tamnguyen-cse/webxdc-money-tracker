@@ -4,6 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`)
 > syntax for tracking.
 
+> The type called Current here was renamed Wallet (`type: "wallet"`) after this plan was built.
+
 **Goal:** Make accounts real records with balances, replace the Transactions tab with Daily, and
 move deals onto the new model.
 
