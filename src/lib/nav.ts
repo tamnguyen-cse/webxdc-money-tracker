@@ -26,6 +26,7 @@ export type Nav =
   | { kind: "group"; id: string }
   | { kind: "group-edit"; id: string | null; fromView: boolean }
   | { kind: "expense-edit"; group: string; id: string | null }
+  | { kind: "group-complete"; id: string }
   | { kind: "loan"; id: string; account?: string }
   | {
       kind: "loan-edit";

@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { AccountEditor, SetBalancePane } from "@/components/account-editor";
 import { AccountView } from "@/components/account-view";
 import { AskHost } from "@/components/ask";
+import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
 import { FinancesView } from "@/components/finances-view";
@@ -223,6 +224,7 @@ export function App() {
       <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />
       <ExpenseEditor ctx={ctx} nav={nav} />
+      <CompletePane ctx={ctx} nav={nav} />
       <LoanEditor ctx={ctx} nav={nav} />
       <LoanEntryEditor ctx={ctx} nav={nav} />
       <InfoSheets ctx={ctx} nav={nav} />
