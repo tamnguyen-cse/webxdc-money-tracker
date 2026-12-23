@@ -47,6 +47,15 @@ export function autoRate(d: MoneyDraft, cur: Cur, rates: Rates | null): MoneyDra
   return { ...d, rate: d.inCur === cur ? "" : String(niceRate(fxRate(rates, d.inCur, cur))) };
 }
 
+/**
+ * `amount` of `from` in `to`, rounded to its minor unit; NaN while the rate or the amount is not
+ * known, so a missing one never reads as zero.
+ */
+export function crossAmount(amount: number, from: Cur, to: Cur, rates: Rates | null): number {
+  const value = amount * fxRate(rates, from, to);
+  return Number.isNaN(value) ? NaN : roundCur(value, to);
+}
+
 export const typedAmount = (d: MoneyDraft) => Math.max(0, readCalc(d.text).n || 0);
 
 /** The amount in `cur`, rounded to its minor unit; NaN while a needed rate is missing. */

@@ -2,6 +2,9 @@
 
 Date: 2026-12-21 · Status: approved 2026-12-21
 
+`accounts-redesign-requirements.md` replaces the parts here on how deals are stored, their link to
+Transactions, and the "no market value" non-goal; the interest rules still apply.
+
 ## Intent
 
 People lend money to friends and family, borrow from them, and put money into someone's

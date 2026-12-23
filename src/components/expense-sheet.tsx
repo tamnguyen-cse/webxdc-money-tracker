@@ -2,8 +2,8 @@ import { useState } from "react";
 
 import { ask } from "@/components/ask";
 import { MoneyFields } from "@/components/money-fields";
+import { categoryOptions } from "@/components/pickers";
 import { Sheet } from "@/components/sheet";
-import { listOptions } from "@/components/txn-sheets";
 import {
   BlockTitle,
   DangerButton,
@@ -37,7 +37,7 @@ import {
   unitOf,
 } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
-import { linkedTxn, removeExpense, shareCents, syncExpenseTxn } from "@/lib/splits";
+import { removeExpense, shareCents } from "@/lib/splits";
 import { GlassDialogClose } from "@/ui";
 
 const MODE_LABELS = [
@@ -60,7 +60,7 @@ type ExpDraft = {
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDraft {
+export function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDraft {
   const parts = Object.fromEntries(
     g.people.map((p) => [p.id, e ? String(e.parts[p.id] ?? 0) : "1"]),
   );
@@ -68,7 +68,7 @@ function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDra
     title: e?.title ?? "",
     date: e?.date ?? today(),
     payer: e?.payer ?? ME,
-    category: e ? e.category || "" : "Shared",
+    category: e?.category ?? "",
     mode: e?.mode ?? "even",
     parts,
     notes: e?.notes ?? "",
@@ -235,17 +235,15 @@ export function ExpenseEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       keepOrig(rec, m.orig);
       keepExpr(rec, m.expr);
       grp.updated = today();
-      syncExpenseTxn(s, ctx.rates, grp, rec);
     });
     ctx.notify(original ? "Expense saved" : "Expense added");
   };
 
   const remove = async () => {
     if (!g || !original) return;
-    const linked = linkedTxn(ctx.data, { group: g.id, expense: original.id });
     const yes = await ask(
       `Delete “${original.title}” (${money(original.amount, g.currency)})?`,
-      `${linked ? "Your share in Transactions goes with it. " : ""}You can’t undo this.`,
+      "You can’t undo this.",
       "Delete",
     );
     if (!yes) return;
@@ -309,14 +307,11 @@ export function ExpenseEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
                 label="Category"
                 value={draft.category}
                 onChange={(category) => set({ category })}
-                options={listOptions(ctx.data, "categories", draft.category)}
+                options={categoryOptions(ctx.data, draft.category)}
               />
             </Row>
           </Rows>
-          <Hint>
-            The split keeps its money in {g.currency}. Your share goes to Transactions under this
-            category.
-          </Hint>
+          <Hint>Splits stay separate from your accounts.</Hint>
           <BlockTitle>Split</BlockTitle>
           <Segmented
             label="How to split it"

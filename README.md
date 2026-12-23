@@ -1,45 +1,50 @@
 # Money Tracker
 
-A local-first webxdc mini app for tracking personal income, expenses, transfers, shared bills and
-loans across accounts and currencies, in Liquid Glass UI.
+A local-first webxdc mini app for tracking accounts, daily spending and income, shared bills and
+loans across currencies, in Liquid Glass UI.
 
 ## Features
 
-- **Transactions:** Log expenses, income, and transfers (supports inline math like `12.5+8`) with
-  categories, accounts, and 10 currencies. Search, filter by type, category and month. Each
-  record opens on its own page with Edit and a ⋯ menu to archive or delete it.
+- **Accounts:** Wallets (a bank, a card, cash) and funds, each with its own currency, balance
+  and page. An account can carry a purpose in your words, and a fund a target and target date.
+- **Daily:** Spending, income and moves between accounts (with inline math like `12.5+8`), with
+  categories and 10 currencies. Search, and filter by account, type, category and month. A move is
+  neither spending nor income. New spending and income start on your default account. An account
+  below zero is shown as overspent, never blocked.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
-  settle up with the fewest payments. Your share lands in Transactions.
-- **Finances:** Keep money you lent, borrowed or invested outside banks. The app works out interest,
-  payment schedules and what is due or overdue, records the money in Transactions, and can draft a
-  reminder to send.
+  settle up with the fewest payments. Splits do not change your accounts.
+- **Finances:** Keep money you lent, borrowed or invested outside banks. Each amount names the
+  account it left or entered, or none. The app works out interest, payment schedules and what is
+  due or overdue, and can draft a reminder to send.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,
   daily calendar, loan payments due soon, and open splits.
 - **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange
-  rates, categories, accounts, JSON backup/restore, and erase.
+  rates, categories, JSON backup/restore, and erase.
 
 ## Data
 
-All data stays on your device in `localStorage` (`money-tracker-v1`), seeded once from
+All data stays on your device in `localStorage` (`money-tracker-v2`), seeded once from
 `data/seed.js` on a fresh install. Use **Settings → Data** to export or restore a JSON backup.
+Data and backups from before version 3.0.0 are not read.
+
+A movement is stored once, with the account it left (`from`) and the one it reached (`to`).
+Balances, interest and totals are worked out from the movements.
 
 ```
-transactions: [{ id, name, kind: "expense"|"income"|"transfer", amount (positive, in cur),
-                 cur, date "YYYY-MM-DD", category, account, notes, updated,
-                 orig?: { cur, amount, rate }, split?: { group, expense|payment },
-                 loan?: { loan, entry, part: "base"|"interest"|"fees" }, archived?,
-                 expr?: { amount } }]
+accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color, currency,
+             purpose, updated, archived?,
+             target?, targetDate?               — a fund's
+             person?, start?, terms? }]         — a loan's, debt's or investment's
+  terms: { earn, payback, rate?, fixed?, total?, period?, term?, style?, due?, compound? }
+moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge", date "YYYY-MM-DD",
+          from?, to?, amount, toAmount? (across currencies), category?, name, notes, updated,
+          spread?, orig?: { cur, amount, rate }, expr?: { amount } }]
 groups: [{ id, name, notes, currency, updated, archived?,
            people: [{ id, name }]            — id "me" is you
            expenses: [{ id, title, amount, date, payer, category,
                         mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
            payments: [{ id, date, from, to, amount }] }]
-loans: [{ id, kind: "lent"|"borrowed"|"invested", person, name?, currency, account, start, notes,
-          updated, archived?,
-          terms: { earn, payback, rate?, fixed?, total?, period?, term?, style?, due?, compound? },
-          entries: [{ id, date, kind: "lend"|"repay"|"charge", amount, notes, spread?,
-                      orig?, expr? }] }]
-settings: { currency, categories: [{ name, color }], accounts: [{ name, color, currency }] }
+settings: { currency, categories: [{ name, color }], defaultAccount? }
 ```
 
 ## Development

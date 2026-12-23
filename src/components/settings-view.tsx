@@ -8,12 +8,12 @@ import { Hint, Panel, Pill, SectionTitle, Select, SheetBody, fieldClass } from "
 import { fxLine, refreshFx, useFx } from "@/lib/fx";
 import {
   COLOURS,
-  type ListKey,
   type ListValue,
+  SYSTEM_CATEGORIES,
+  countsLine,
   plural,
+  readBackup,
   today,
-  upgrade,
-  looksLikeData,
 } from "@/lib/model";
 import { CUR_CODES, type Cur } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
@@ -38,55 +38,66 @@ import {
   PANE_PLACE,
 } from "@/ui";
 
-const LISTS: Record<ListKey, { title: string; one: string; hint: string }> = {
-  categories: {
-    title: "Categories",
-    one: "category",
-    hint: "The Category pill on transactions and split expenses, and the Summary breakdown.",
-  },
-  accounts: {
-    title: "Accounts",
-    one: "account",
-    hint:
-      "Where money sits: names only — never an account number here. Each keeps its money in one " +
-      "currency; a transaction in another is converted into it. Changing it applies to new " +
-      "transactions only. The first account is the default for new transactions and for what a " +
-      "split writes.",
-  },
-};
-
-function usedBy(ctx: Ctx, key: ListKey, name: string): number {
+function usedBy(ctx: Ctx, name: string): number {
   const s = ctx.data;
-  if (key === "accounts") return s.transactions.filter((t) => t.account === name).length;
   return (
-    s.transactions.filter((t) => t.category === name).length +
+    s.moves.filter((m) => m.category === name).length +
     s.groups.reduce((n, g) => n + g.expenses.filter((e) => e.category === name).length, 0)
   );
 }
 
-/** One value's pane: its colour, an account's currency, and Remove. Changes apply at once. */
-function ValueSheet({
+const isSystem = (name: string) => (SYSTEM_CATEGORIES as readonly string[]).includes(name);
+
+/* Each choice is the category's own pill in that colour, the current one ringed. */
+function ColourChoice({
+  value,
+  onPick,
+}: {
+  value: ListValue;
+  onPick: (color: ListValue["color"]) => void;
+}) {
+  return (
+    <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
+      {COLOURS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={value.color === c}
+          aria-label={c}
+          onClick={() => onPick(c)}
+          className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
+        >
+          <Pill text={value.name} colour={c} />
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One category's pane: its colour and Remove. Changes apply at once. */
+function CategorySheet({
   ctx,
   target,
   onClose,
 }: {
   ctx: Ctx;
-  target: { key: ListKey; name: string } | null;
+  target: string | null;
   onClose: () => void;
 }) {
   const [last, setLast] = useState(target);
   if (target && target !== last) setLast(target);
   const shown = target ?? last;
-  const v = shown && ctx.data.settings[shown.key].find((x) => x.name === shown.name);
+  const v = ctx.data.settings.categories.find((x) => x.name === shown);
   useBackScreen(!!target && !!v, onClose);
-  const edit = (patch: Partial<ListValue>) =>
+  const paint = (color: ListValue["color"]) =>
     ctx.change((s) => {
-      const x = shown && s.settings[shown.key].find((y) => y.name === shown.name);
-      if (x) Object.assign(x, patch);
+      const x = s.settings.categories.find((y) => y.name === shown);
+      if (x) x.color = color;
     });
   const remove = async () => {
-    if (!shown || !v) return;
-    const used = usedBy(ctx, shown.key, v.name);
+    if (!v) return;
+    const used = usedBy(ctx, v.name);
     if (
       used &&
       !(await ask(`Remove “${v.name}”?`, `${plural(used, "record")} use it and keep it.`, "Remove"))
@@ -94,7 +105,7 @@ function ValueSheet({
       return;
     }
     ctx.change((s) => {
-      s.settings[shown.key] = s.settings[shown.key].filter((y) => y.name !== shown.name);
+      s.settings.categories = s.settings.categories.filter((y) => y.name !== v.name);
     });
     onClose();
   };
@@ -102,44 +113,23 @@ function ValueSheet({
     <GlassDialog open={!!target && !!v} onOpenChange={(open) => !open && onClose()}>
       <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
         <GlassDialogTitle>{v?.name ?? ""}</GlassDialogTitle>
-        {shown && v && (
+        {v && (
           <SheetBody>
-            {/* Each choice is the value's own pill in that colour, the current one ringed. */}
-            <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
-              {COLOURS.map((c) => (
+            <ColourChoice value={v} onPick={paint} />
+            {isSystem(v.name) ? (
+              <Hint>Repayments are recorded under it, so it stays in the list.</Hint>
+            ) : (
+              <>
                 <button
-                  key={c}
                   type="button"
-                  role="radio"
-                  aria-checked={v.color === c}
-                  aria-label={c}
-                  onClick={() => edit({ color: c })}
-                  className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
+                  onClick={() => void remove()}
+                  className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
                 >
-                  <Pill text={v.name} colour={c} />
+                  Remove category
                 </button>
-              ))}
-            </div>
-            {shown.key === "accounts" && (
-              <label className="flex items-center justify-between gap-3">
-                <span className="text-sm opacity-70">Currency</span>
-                <Select
-                  label={`Currency of ${v.name}`}
-                  value={v.currency ?? ctx.data.settings.currency}
-                  onChange={(c) => edit({ currency: c as Cur })}
-                  options={curOptions}
-                  className="w-48"
-                />
-              </label>
+                <Hint>Removing it keeps it on records that already use it.</Hint>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() => void remove()}
-              className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
-            >
-              Remove {LISTS[shown.key].one}
-            </button>
-            <Hint>Removing it keeps it on records that already use it.</Hint>
           </SheetBody>
         )}
         <GlassDialogFooter>
@@ -150,17 +140,8 @@ function ValueSheet({
   );
 }
 
-function ListPanel({
-  ctx,
-  listKey,
-  onPick,
-}: {
-  ctx: Ctx;
-  listKey: ListKey;
-  onPick: (name: string) => void;
-}) {
-  const meta = LISTS[listKey];
-  const list = ctx.data.settings[listKey];
+function CategoriesPanel({ ctx, onPick }: { ctx: Ctx; onPick: (name: string) => void }) {
+  const list = ctx.data.settings.categories;
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const add = () => {
@@ -171,24 +152,18 @@ function ListPanel({
       return;
     }
     ctx.change((s) => {
-      const l = s.settings[listKey];
-      // the first colour no value uses yet, so a new one stands apart
+      const l = s.settings.categories;
+      // the first colour no category uses yet, so a new one stands apart
       const color = COLOURS.find((c) => c !== "gray" && !l.some((t) => t.color === c)) ?? "gray";
-      l.push(
-        listKey === "accounts"
-          ? { name: n, color, currency: s.settings.currency }
-          : { name: n, color },
-      );
+      l.push({ name: n, color });
     });
     setName("");
     setNote("");
   };
   return (
     <Panel>
-      <SectionTitle>
-        {meta.title} · {list.length}
-      </SectionTitle>
-      <Hint>{meta.hint}</Hint>
+      <SectionTitle>Categories · {list.length}</SectionTitle>
+      <Hint>The Category pill on transactions and split expenses, and the Summary breakdown.</Hint>
       <ul className="my-3 flex flex-col">
         {list.map((t) => (
           <li key={t.name}>
@@ -199,7 +174,6 @@ function ListPanel({
             >
               <Pill text={t.name} colour={t.color} />
               <span className="flex items-center gap-2 text-sm text-neutral-500 [&>svg]:size-4">
-                {listKey === "accounts" && (t.currency ?? ctx.data.settings.currency)}
                 <ChevronIcon />
               </span>
             </button>
@@ -214,8 +188,8 @@ function ListPanel({
         }}
       >
         <input
-          aria-label={`New ${meta.one}`}
-          placeholder={`New ${meta.one}`}
+          aria-label="New category"
+          placeholder="New category"
           maxLength={40}
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -271,7 +245,7 @@ function SetRow({
 export function SettingsView({ ctx }: { ctx: Ctx }) {
   const { fx, note } = useFx();
   const [theme, setTheme] = useState<Theme>(currentTheme);
-  const [editing, setEditing] = useState<{ key: ListKey; name: string } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const storage = storageLine(ctx.data);
 
   const backup = async () => {
@@ -297,19 +271,14 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       await tell("The file is not a backup.", `It could not be read as JSON (${why}).`);
       return;
     }
-    if (!looksLikeData(p)) {
-      await tell("The file is not a Money Tracker backup.", "It has no list of transactions.");
+    const next = readBackup(p);
+    if (Array.isArray(next)) {
+      await tell(...next);
       return;
     }
-    const next = upgrade(p);
-    const counts = [
-      plural(next.transactions.length, "transaction"),
-      plural(next.groups.length, "split"),
-      plural(next.loans.length, "loan"),
-    ].join(" · ");
     const yes = await ask(
       "Replace everything on this device with this backup?",
-      `${counts} in the file. You can’t undo this.`,
+      `${countsLine(next)} in the file. You can’t undo this.`,
       "Replace",
     );
     if (!yes) return;
@@ -383,17 +352,8 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
         </div>
       </Panel>
 
-      <ListPanel
-        ctx={ctx}
-        listKey="categories"
-        onPick={(name) => setEditing({ key: "categories", name })}
-      />
-      <ListPanel
-        ctx={ctx}
-        listKey="accounts"
-        onPick={(name) => setEditing({ key: "accounts", name })}
-      />
-      <ValueSheet ctx={ctx} target={editing} onClose={() => setEditing(null)} />
+      <CategoriesPanel ctx={ctx} onPick={setEditing} />
+      <CategorySheet ctx={ctx} target={editing} onClose={() => setEditing(null)} />
 
       <Panel>
         <SectionTitle>Data</SectionTitle>
@@ -414,13 +374,13 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
         <SetRow
           icon={<BackupIcon />}
           title="Make a backup"
-          sub="All your transactions, splits and settings in one file."
+          sub="All your accounts, transactions, splits and settings in one file."
           onClick={() => void backup()}
         />
         <SetRow
           icon={<RestoreIcon />}
           title="Restore a backup"
-          sub="Bring back transactions and splits from a backup file."
+          sub="Bring back accounts, transactions and splits from a backup file."
           onClick={() => void restore()}
         />
         <div className="mt-4 flex flex-col gap-2">
@@ -434,7 +394,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
               // springs the thumb back.
               const yes = await ask(
                 "Erase everything?",
-                "Every transaction, split, loan and setting on this device goes. " +
+                "Every account, transaction, split and setting on this device goes. " +
                   "You can’t undo this.",
                 "Erase",
               );
@@ -446,7 +406,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             Slide to erase everything
           </GlassSlideToConfirm>
           <Hint>
-            Deletes every transaction, split, loan and setting on this device, then starts fresh.
+            Deletes every account, transaction, split and setting on this device, then starts fresh.
             Make a backup first if you may want them back.
           </Hint>
         </div>

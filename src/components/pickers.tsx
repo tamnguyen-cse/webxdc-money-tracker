@@ -1,0 +1,24 @@
+/* The options of the category and account pickers, for `Select`. */
+
+import { accountName, selectable } from "@/lib/accounts";
+import type { AppState } from "@/lib/model";
+
+/** "None", then the categories; one removed in Settings stays on the records that carry it. */
+export function categoryOptions(s: AppState, value: string) {
+  const names = [...new Set([...s.settings.categories.map((c) => c.name), value].filter(Boolean))];
+  return [{ value: "", label: "None" }, ...names.map((v) => ({ value: v, label: v }))];
+}
+
+/**
+ * The wallets and funds in use, plus the record's own `value` when it is archived or has not
+ * arrived by sync. `none` labels a "" option; without it, a "" value gets "Choose an account", so
+ * the select never shows an account the record does not hold.
+ */
+export function accountOptions(s: AppState, value: string, none?: string) {
+  const options = selectable(s, value).map((a) => ({ value: a.id, label: a.name }));
+  if (value && !options.some((o) => o.value === value)) {
+    options.push({ value, label: accountName(s, value) });
+  }
+  const empty = none ?? (value ? undefined : "Choose an account");
+  return empty === undefined ? options : [{ value: "", label: empty }, ...options];
+}

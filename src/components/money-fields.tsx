@@ -8,6 +8,7 @@ import {
   calc,
   calcClean,
   calcInvalid,
+  commaRead,
   hasOp,
 } from "@/lib/money";
 
@@ -29,6 +30,7 @@ export function MoneyFields({
   onChange: (next: MoneyDraft) => void;
 }) {
   const bad = calcInvalid(draft.text);
+  const read = commaRead(draft.text, draft.inCur);
   const result = !bad && hasOp(draft.text) ? `= ${calc(draft.text)}` : "";
   return (
     <>
@@ -41,7 +43,7 @@ export function MoneyFields({
           enterKeyHint="done"
           aria-label="Amount"
           aria-invalid={bad || undefined}
-          title={result}
+          title={read || result}
           placeholder="0.00"
           value={draft.text}
           onChange={(event) => onChange({ ...draft, text: calcClean(event.target.value) })}
@@ -56,10 +58,16 @@ export function MoneyFields({
           }
         />
       </Row>
-      {result && (
-        <Row label="Adds up to">
-          <span className="tabular-nums">{result.slice(2)}</span>
+      {read ? (
+        <Row label="Read as">
+          <span className="tabular-nums">{read}</span>
         </Row>
+      ) : (
+        result && (
+          <Row label="Adds up to">
+            <span className="tabular-nums">{result.slice(2)}</span>
+          </Row>
+        )
       )}
       {draft.inCur !== cur && (
         <>

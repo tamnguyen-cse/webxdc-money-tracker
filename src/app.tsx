@@ -1,6 +1,9 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { AccountEditor, SetBalancePane } from "@/components/account-editor";
+import { AccountView } from "@/components/account-view";
 import { AskHost } from "@/components/ask";
+import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
 import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
@@ -9,11 +12,10 @@ import { InfoSheets } from "@/components/info-sheets";
 import { LoanEditor } from "@/components/loan-editor";
 import { LoanEntryEditor } from "@/components/loan-entry-sheet";
 import { LoanView } from "@/components/loan-view";
+import { MoveEditor, MoveView } from "@/components/move-sheets";
 import { SettingsView } from "@/components/settings-view";
 import { SplitsView } from "@/components/splits-view";
 import { SummaryView } from "@/components/summary-view";
-import { TransactionsView } from "@/components/transactions-view";
-import { TxnEditor, TxnView } from "@/components/txn-sheets";
 import { getRates, refreshFx, useFx } from "@/lib/fx";
 import type { Ctx, Nav } from "@/lib/nav";
 import { useAppData } from "@/lib/use-app-data";
@@ -32,13 +34,13 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "txns" | "splits" | "finances" | "summary" | "settings";
+type Tab = "daily" | "splits" | "finances" | "summary" | "settings";
 type MainTab = Exclude<Tab, "settings">;
 
 /* Icons alone, as Instagram's dock: a few tabs fit the smallest phone, and each says its
    name to a screen reader. Settings is the gear in the title bar, not a tab. */
 const TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
-  { value: "txns", label: "Transactions", icon: <WalletIcon /> },
+  { value: "daily", label: "Daily", icon: <WalletIcon /> },
   { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
@@ -140,8 +142,8 @@ function Header({ onSettings }: { onSettings: () => void }) {
 
 export function App() {
   const { data, error, change } = useAppData();
-  const [tab, setTab] = useState<Tab>("txns");
-  const [prevTab, setPrevTab] = useState<MainTab>("txns");
+  const [tab, setTab] = useState<Tab>("daily");
+  const [prevTab, setPrevTab] = useState<MainTab>("daily");
   const [nav, setNav] = useState<Nav>(null);
   const leaveTab = useTabScroll(tab);
   const switchTab = useCallback(
@@ -193,8 +195,8 @@ export function App() {
       {/* Every view stays mounted and the others are hidden: mounting a view on each switch
           builds its glass again while the tab lens is still travelling. */}
       <main>
-        <section hidden={tab !== "txns"}>
-          <TransactionsView ctx={ctx} />
+        <section hidden={tab !== "daily"}>
+          <DailyView ctx={ctx} />
         </section>
         <section hidden={tab !== "splits"}>
           <SplitsView ctx={ctx} />
@@ -210,12 +212,17 @@ export function App() {
         </section>
       </main>
 
-      <TxnView ctx={ctx} nav={nav} />
-      <TxnEditor ctx={ctx} nav={nav} />
+      {/* Pages before panes, so a pane opens over its page; the account page first, as a
+          transaction's page opens over it. */}
+      <AccountView ctx={ctx} nav={nav} />
+      <MoveView ctx={ctx} nav={nav} />
       <GroupView ctx={ctx} nav={nav} />
+      <LoanView ctx={ctx} nav={nav} />
+      <AccountEditor ctx={ctx} nav={nav} />
+      <SetBalancePane ctx={ctx} nav={nav} />
+      <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />
       <ExpenseEditor ctx={ctx} nav={nav} />
-      <LoanView ctx={ctx} nav={nav} />
       <LoanEditor ctx={ctx} nav={nav} />
       <LoanEntryEditor ctx={ctx} nav={nav} />
       <InfoSheets ctx={ctx} nav={nav} />

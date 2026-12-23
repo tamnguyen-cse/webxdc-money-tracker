@@ -24,12 +24,7 @@
     "react/react-in-jsx-scope": "off",
     "unicorn/no-array-sort": "off",
     "unicorn/no-array-reverse": "off",
-    "no-underscore-dangle": [
-      "warn",
-      {
-        "allow": ["_settingsV", "_curV", "_loanV"]
-      }
-    ],
+    "no-underscore-dangle": "warn",
     "no-restricted-imports": [
       "error",
       {
@@ -55,6 +50,12 @@
       "files": ["src/ui/**"],
       "rules": {
         "no-restricted-imports": "off"
+      }
+    },
+    {
+      "files": ["**/data/seed.js"],
+      "rules": {
+        "unicorn/consistent-function-scoping": "off"
       }
     }
   ]
