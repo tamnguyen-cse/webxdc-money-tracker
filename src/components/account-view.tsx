@@ -15,8 +15,9 @@ import {
   isEveryday,
   removeAccount,
 } from "@/lib/accounts";
+import { type Estimate, splitEstimate } from "@/lib/covering";
 import { NO_FILTER, bookingSpend, dailyBookings, dailyMoves } from "@/lib/ledger";
-import { type Account, colourIn, today } from "@/lib/model";
+import { type Account, colourIn, plural, today } from "@/lib/model";
 import { type Cur, minor, moneyMinor, unitOf } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
 import { GlassButton, TINTED } from "@/ui";
@@ -39,7 +40,24 @@ export function progressLine(balance: number, target: number, cur: Cur): string 
   return `${moneyMinor(balance, cur)} of ${moneyMinor(goal, cur)} · ${percent}%`;
 }
 
-function Summary({ a, balance, isDefault }: { a: Account; balance: number; isDefault: boolean }) {
+/**
+ * What the page says of the splits an account covers. `low` only when splits are what take the
+ * account below zero; `balance` in minor units.
+ */
+export function estimateLines(e: Estimate | null, balance: number, cur: Cur) {
+  const after = e?.after ?? null;
+  return {
+    value: after === null ? "" : `about ${moneyMinor(after, cur)}`,
+    note: e?.missing
+      ? `The estimate leaves out ${plural(e.missing, "split")} (no exchange rate yet).`
+      : "",
+    low: after !== null && after < 0 && balance >= 0,
+  };
+}
+
+type SummaryProps = { a: Account; balance: number; isDefault: boolean; after: string };
+
+function Summary({ a, balance, isDefault, after }: SummaryProps) {
   return (
     <Rows>
       <Row label="Balance">
@@ -49,6 +67,11 @@ function Summary({ a, balance, isDefault }: { a: Account; balance: number; isDef
           {moneyMinor(balance, a.currency)}
         </b>
       </Row>
+      {after && (
+        <Row label="After splits">
+          <span className="min-w-0 break-words text-neutral-500 tabular-nums">{after}</span>
+        </Row>
+      )}
       <Row label="Type">
         {isDefault && <Pill text="Default" colour="blue" />}
         <Pill text={a.type === "fund" ? "Fund" : "Wallet"} colour={a.color} />
@@ -210,6 +233,8 @@ export function moreActions(ctx: Ctx, a: Account, act: Actions): MoreAction[] {
 function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
   const act = accountActions(ctx, a);
   const balance = balanceOf(ctx.data, a.id, today());
+  const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
+  const after = estimateLines(estimate, balance, a.currency);
   const edit = () => ctx.go({ kind: "account-edit", id: a.id, fromView: true });
   return (
     <RecordPage
@@ -234,7 +259,14 @@ function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
         </Banner>
       )}
       {balance < 0 && !a.archived && <Overspent ctx={ctx} a={a} balance={balance} />}
-      <Summary a={a} balance={balance} isDefault={defaultAccountId(ctx.data) === a.id} />
+      <Summary
+        a={a}
+        balance={balance}
+        isDefault={defaultAccountId(ctx.data) === a.id}
+        after={after.value}
+      />
+      {after.note && <Hint>{after.note}</Hint>}
+      {after.low && <Hint warn>Your share of splits would take this account below zero.</Hint>}
       <MonthSpending ctx={ctx} a={a} />
       <Transactions ctx={ctx} a={a} />
     </RecordPage>

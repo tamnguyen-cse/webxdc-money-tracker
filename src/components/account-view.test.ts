@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { accountPageId, moreActions, overspentWays, progressLine } from "@/components/account-view";
+import {
+  accountPageId,
+  estimateLines,
+  moreActions,
+  overspentWays,
+  progressLine,
+} from "@/components/account-view";
 import { account, move, state } from "@/lib/fixtures";
 import type { Ctx } from "@/lib/nav";
 
@@ -87,5 +93,23 @@ describe("moreActions of an archived account", () => {
   it("offers Delete Forever only when it can be deleted", () => {
     expect(labels([])).toEqual(["Delete Forever"]);
     expect(labels([move({ id: "m", from: "a" })])).toEqual([]);
+  });
+});
+
+describe("estimateLines", () => {
+  it("words the estimate, and warns only when splits take it below zero", () => {
+    expect(estimateLines(null, 100, "EUR")).toEqual({ value: "", note: "", low: false });
+    expect(estimateLines({ after: 30000, missing: 0 }, 50000, "EUR")).toEqual({
+      value: "about €300.00",
+      note: "",
+      low: false,
+    });
+    expect(estimateLines({ after: -5000, missing: 0 }, 15000, "EUR").low).toBe(true);
+    expect(estimateLines({ after: -5000, missing: 0 }, -1000, "EUR").low).toBe(false);
+    expect(estimateLines({ after: null, missing: 1 }, 100, "EUR")).toEqual({
+      value: "",
+      note: "The estimate leaves out 1 split (no exchange rate yet).",
+      low: false,
+    });
   });
 });
