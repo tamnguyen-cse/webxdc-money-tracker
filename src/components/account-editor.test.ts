@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountDraft, draftProblem, saveAccount } from "@/components/account-editor";
+import { accountDraft, draftProblem, readAs, saveAccount } from "@/components/account-editor";
 import { balanceOf } from "@/lib/accounts";
 import { account, move, state } from "@/lib/fixtures";
 import { today } from "@/lib/model";
@@ -29,6 +29,33 @@ describe("draftProblem", () => {
   it("refuses a fund target that is not above zero, and ignores it on a current", () => {
     expect(draftProblem(draft({ type: "fund", target: "0" }), true)).not.toBe("");
     expect(draftProblem(draft({ type: "current", target: "0" }), true)).toBe("");
+  });
+});
+
+describe("a target near zero", () => {
+  it("is refused when it rounds to zero in the account's currency", () => {
+    expect(draftProblem(draft({ type: "fund", target: "0.004" }), true)).not.toBe("");
+    expect(draftProblem(draft({ type: "fund", target: "0.4", currency: "VND" }), true)).not.toBe(
+      "",
+    );
+  });
+
+  it("is stored rounded", () => {
+    const s = state();
+    saveAccount(s, { id: "a", isNew: true }, draft({ type: "fund", target: "10.006" }));
+    expect(s.accounts[0]?.target).toBe(10.01);
+  });
+});
+
+describe("readAs", () => {
+  it("shows the value as calc reads it", () => {
+    expect(readAs("1,000", "EUR")).toBe("= €1.00");
+    expect(readAs("-40", "EUR")).toBe("= −€40.00");
+  });
+
+  it("shows nothing for an empty or unfinished text", () => {
+    expect(readAs("  ", "EUR")).toBe("");
+    expect(readAs("8+", "EUR")).toBe("");
   });
 });
 

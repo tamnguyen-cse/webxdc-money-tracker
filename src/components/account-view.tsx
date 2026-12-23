@@ -50,7 +50,11 @@ function Summary({ a, balance, isDefault }: { a: Account; balance: number; isDef
         {isDefault && <Pill text="Default" colour="blue" />}
         <Pill text={a.type === "fund" ? "Fund" : "Current"} colour={a.color} />
       </Row>
-      {a.purpose && <Row label="Purpose">{a.purpose}</Row>}
+      {a.purpose && (
+        <Row label="Purpose">
+          <span className="min-w-0 break-words">{a.purpose}</span>
+        </Row>
+      )}
       {a.type === "fund" && !!a.target && (
         <Row label="Target">
           <span className="tabular-nums">{progressLine(balance, a.target, a.currency)}</span>
@@ -61,39 +65,41 @@ function Summary({ a, balance, isDefault }: { a: Account; balance: number; isDef
   );
 }
 
-function Overspent({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: number }) {
-  const addMove = (kind: "income" | "move") => () =>
-    ctx.go({
-      kind: "move-edit",
-      id: null,
-      fromView: false,
-      preset: { kind, to: a.id },
-      account: a.id,
-    });
-  const borrow = () =>
-    ctx.go({
-      kind: "loan-edit",
-      id: null,
-      fromView: false,
-      kind0: "borrowed",
-      preset: { account: a.id, amount: -balance / unitOf(a.currency) },
-    });
-  const ways = [
-    { label: "Add income", run: addMove("income") },
-    { label: "Move money", run: addMove("move") },
-    { label: "Borrow", run: borrow },
+/** The ways out of an overspent account; `balance` in minor units, below zero. */
+export function overspentWays(id: string, balance: number, cur: Cur): { label: string; to: Nav }[] {
+  const add = (kind: "income" | "move"): Nav => ({
+    kind: "move-edit",
+    id: null,
+    fromView: false,
+    preset: { kind, to: id },
+    account: id,
+  });
+  const borrow: Nav = {
+    kind: "loan-edit",
+    id: null,
+    fromView: false,
+    kind0: "borrowed",
+    preset: { account: id, amount: -balance / unitOf(cur) },
+  };
+  return [
+    { label: "Add income", to: add("income") },
+    { label: "Move money", to: add("move") },
+    { label: "Borrow", to: borrow },
   ];
+}
+
+function Overspent({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: number }) {
   return (
     <Banner>
       <p className="font-semibold text-red-600 dark:text-red-400">
         Overspent by {moneyMinor(-balance, a.currency)}
       </p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {ways.map((w) => (
+        {overspentWays(a.id, balance, a.currency).map((w) => (
           <button
             key={w.label}
             type="button"
-            onClick={w.run}
+            onClick={() => ctx.go(w.to)}
             className="h-10 grow rounded-xl bg-current/8 px-3 font-medium whitespace-nowrap"
           >
             {w.label}
@@ -183,9 +189,11 @@ function accountActions(ctx: Ctx, a: Account) {
 
 type Actions = ReturnType<typeof accountActions>;
 
-function moreActions(ctx: Ctx, a: Account, act: Actions): MoreAction[] {
+export function moreActions(ctx: Ctx, a: Account, act: Actions): MoreAction[] {
   const del = { label: "Delete", run: () => void act.remove(), destructive: true };
-  if (a.archived) return [{ ...del, label: "Delete Forever" }];
+  if (a.archived) {
+    return deleteProblem(ctx.data, a.id) ? [] : [{ ...del, label: "Delete Forever" }];
+  }
   const more: MoreAction[] = [
     { label: "Set balance", run: () => ctx.go({ kind: "set-balance", id: a.id }) },
   ];

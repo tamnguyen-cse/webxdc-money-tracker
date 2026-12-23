@@ -20,7 +20,16 @@ import {
   today,
   uid,
 } from "@/lib/model";
-import { type Cur, calcClean, calcInvalid, readCalc, unitOf } from "@/lib/money";
+import {
+  type Cur,
+  calcClean,
+  calcInvalid,
+  minor,
+  money,
+  readCalc,
+  roundCur,
+  unitOf,
+} from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { GlassDialogClose } from "@/ui";
 
@@ -69,7 +78,8 @@ export function accountDraft(s: AppState, a: Account | undefined): AccountDraft 
 function targetProblem(d: AccountDraft): string {
   if (d.type !== "fund" || !d.target.trim()) return "";
   if (calcInvalid(d.target)) return BAD_FORMULA;
-  return readCalc(d.target).n > 0 ? "" : "A target is above zero. Leave it empty for none.";
+  if (minor(readCalc(d.target).n, d.currency) > 0) return "";
+  return "A target is above zero. Leave it empty for none.";
 }
 
 export function draftProblem(d: AccountDraft, isNew: boolean): string {
@@ -93,7 +103,7 @@ function keepTarget(a: Account, d: AccountDraft): void {
   delete a.target;
   delete a.targetDate;
   if (d.type !== "fund") return;
-  if (d.target.trim()) a.target = readCalc(d.target).n;
+  if (d.target.trim()) a.target = roundCur(readCalc(d.target).n, d.currency);
   if (d.targetDate) a.targetDate = d.targetDate;
 }
 
@@ -111,17 +121,26 @@ export function saveAccount(
   if (isNew && d.balance.trim()) setBalance(s, id, readCalc(d.balance).n, today(), uid());
 }
 
+/** "= €1.00": the text as `calc` reads it, where "1,000" is one; "" until it can be read. */
+export function readAs(text: string, cur: Cur): string {
+  const { n } = readCalc(text);
+  return Number.isNaN(n) ? "" : `= ${money(n, cur)}`;
+}
+
 /* A full keyboard, not the decimal pad: iOS's pad has no minus. */
 function AmountField({
   label,
   value,
+  cur,
   onChange,
 }: {
   label: string;
   value: string;
+  cur: Cur;
   onChange: (value: string) => void;
 }) {
-  return (
+  const read = readAs(value, cur);
+  const input = (
     <input
       type="text"
       autoComplete="off"
@@ -134,6 +153,12 @@ function AmountField({
       onChange={(event) => onChange(calcClean(event.target.value))}
       className={`${fieldClass} w-36 text-right tabular-nums`}
     />
+  );
+  return (
+    <div className="flex flex-col items-end gap-1">
+      {input}
+      {read && <span className="text-sm text-neutral-500 tabular-nums">{read}</span>}
+    </div>
   );
 }
 
@@ -186,6 +211,7 @@ function MoneyRows({ draft, set, isNew, locked }: FieldsProps) {
         <Row label="Balance now">
           <AmountField
             label="Balance now"
+            cur={draft.currency}
             value={draft.balance}
             onChange={(balance) => set({ balance })}
           />
@@ -196,6 +222,7 @@ function MoneyRows({ draft, set, isNew, locked }: FieldsProps) {
           <Row label="Target">
             <AmountField
               label="Target"
+              cur={draft.currency}
               value={draft.target}
               onChange={(target) => set({ target })}
             />
@@ -337,17 +364,20 @@ export function SetBalancePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "set-balance" ? n : null));
   const found = accountById(ctx.data, value?.id);
   const a = found && isEveryday(found) ? found : undefined;
-  const start = balanceText(ctx.data, a);
   const [forNav, setForNav] = useState(value);
-  const [text, setText] = useState(start);
+  /* The text the pane opened with: a move synced meanwhile must not make it look edited. */
+  const [opened, setOpened] = useState(() => balanceText(ctx.data, a));
+  const [text, setText] = useState(opened);
   const [tried, setTried] = useState(false);
   if (value !== forNav) {
     setForNav(value);
-    setText(start);
+    const now = balanceText(ctx.data, a);
+    setOpened(now);
+    setText(now);
     setTried(false);
   }
   const problem = balanceProblem(text);
-  const dirty = text !== start;
+  const dirty = text !== opened;
 
   const save = () => {
     setTried(true);
@@ -367,7 +397,12 @@ export function SetBalancePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     >
       <Rows>
         <Row label={a ? `${a.name} (${a.currency})` : "Balance"}>
-          <AmountField label="Balance" value={text} onChange={setText} />
+          <AmountField
+            label="Balance"
+            cur={a?.currency ?? ctx.data.settings.currency}
+            value={text}
+            onChange={setText}
+          />
         </Row>
       </Rows>
       <Hint>Records the difference. It counts as neither spending nor income.</Hint>
