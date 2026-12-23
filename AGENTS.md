@@ -165,6 +165,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 
 - Lint: `unicorn/no-array-sort` and `no-array-reverse` are off because every sorted array is a
   fresh copy and `toSorted()` needs ES2023, newer than some messenger web views.
+- Lint: `unicorn/consistent-function-scoping` is off for `data/seed.js` alone: it is a classic
+  script, so a helper moved out of its function would become a global of the page.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
   Loan / Debt / Investment; on a loan, Record repayment / payment / return), every other action in
   its ⋯ menu, each confirmed by an alert. List rows only open the page.
