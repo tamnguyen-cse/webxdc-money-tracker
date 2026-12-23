@@ -266,6 +266,22 @@ export function bookingTotals(list: Booking[], to: Cur, rates: Rates | null): To
   return out;
 }
 
+/**
+ * How many transactions of the `span` months, `month` apart, have no rate to `to`. `month` is
+ * left to its own count.
+ */
+export function leftOutElsewhere(
+  list: Booking[],
+  span: string[],
+  month: string,
+  to: Cur,
+  rates: Rates | null,
+): number {
+  const others = new Set(span.filter((x) => x !== month));
+  const lines = list.filter((b) => others.has(b.date.slice(0, 7)));
+  return bookingTotals(lines, to, rates).missing;
+}
+
 /** What the Summary says of the lines that used no account, "" when there are none. */
 export function noAccountNote(list: Booking[], to: Cur, rates: Rates | null): string {
   const t = bookingTotals(

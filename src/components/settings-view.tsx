@@ -7,6 +7,7 @@ import { APP_VERSION } from "@/components/info-sheets";
 import { Hint, Panel, Pill, SectionTitle, Select, SheetBody, fieldClass } from "@/components/ui";
 import { fxLine, refreshFx, useFx } from "@/lib/fx";
 import {
+  type AppState,
   COLOURS,
   type ListValue,
   SYSTEM_CATEGORIES,
@@ -38,10 +39,10 @@ import {
   PANE_PLACE,
 } from "@/ui";
 
-function usedBy(ctx: Ctx, name: string): number {
-  const s = ctx.data;
+/** How many records use a category: each move once, and each split expense. */
+export function usedBy(s: AppState, name: string): number {
   return (
-    s.moves.filter((m) => m.category === name).length +
+    s.moves.filter((m) => m.category === name || m.parts?.some((p) => p.category === name)).length +
     s.groups.reduce((n, g) => n + g.expenses.filter((e) => e.category === name).length, 0)
   );
 }
@@ -97,7 +98,7 @@ function CategorySheet({
     });
   const remove = async () => {
     if (!v) return;
-    const used = usedBy(ctx, v.name);
+    const used = usedBy(ctx.data, v.name);
     if (
       used &&
       !(await ask(`Remove “${v.name}”?`, `${plural(used, "record")} use it and keep it.`, "Remove"))

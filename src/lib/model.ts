@@ -64,7 +64,6 @@ export type Group = {
   expenses: Expense[];
   payments: Payment[];
   updated: string;
-  archived?: string;
   /** The wallet or fund that covers it. */
   account?: string;
   /** The date it was completed; it is read-only from then on. */

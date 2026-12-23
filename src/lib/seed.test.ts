@@ -3,7 +3,8 @@ import { runInNewContext } from "node:vm";
 
 import { describe, expect, it } from "vitest";
 
-import { balances } from "@/lib/accounts";
+import { balanceOf, balances, isEveryday } from "@/lib/accounts";
+import { splitEstimate } from "@/lib/covering";
 import { looksLikeData, parseState } from "@/lib/model";
 
 /* data/seed.js is a classic script that sets a global, so it is run rather than imported. */
@@ -35,5 +36,17 @@ describe("the sample seed", () => {
     expect(ids.has(s.settings.defaultAccount ?? "")).toBe(true);
     const held = [...balances(s, "9999-12-31").values()];
     expect(held.every((v) => v > 0)).toBe(true);
+  });
+
+  it("has a split in progress that an account covers, with room to spare", () => {
+    expect(s.groups.filter((g) => !g.completed)).toHaveLength(1);
+    const covers = new Set(s.accounts.filter(isEveryday).map((a) => a.id));
+    expect(s.groups.filter((g) => !covers.has(g.account ?? ""))).toEqual([]);
+    const main = s.accounts.find((a) => a.id === "sample-main")!;
+    const balance = balanceOf(s, main.id, "9999-12-31");
+    const estimate = splitEstimate(s, main, balance, null);
+    expect(estimate?.missing).toBe(0);
+    expect(estimate?.after).toBeGreaterThan(balance / 2);
+    expect(estimate?.after).toBeLessThan(balance);
   });
 });

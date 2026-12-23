@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bookings } from "@/lib/bookings";
+import { type Booking, bookings } from "@/lib/bookings";
 import { writeEntry } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import {
@@ -10,6 +10,7 @@ import {
   bookingTotals,
   dailyBookings,
   dailyMoves,
+  leftOutElsewhere,
   moveMeta,
   moveMonths,
   moveSigned,
@@ -277,5 +278,38 @@ describe("a completed split's transaction", () => {
     expect(ids(dailyMoves(s, { ...NO_FILTER, q: "uncategorised" }))).toEqual(["m"]);
     const food = dailyBookings(s, { ...NO_FILTER, cat: "Food" });
     expect(bookingTotals(food, "EUR", null).expense).toBe(12000);
+  });
+});
+
+const elsewhereLine = (id: string, date: string, cur: "EUR" | "USD" = "USD"): Booking => ({
+  move: id,
+  date,
+  kind: "expense",
+  category: "",
+  account: "a",
+  minor: 100,
+  cur,
+});
+
+describe("leftOutElsewhere", () => {
+  const span = ["2026-10", "2026-11", "2026-12"];
+  const count = (list: Booking[]) => leftOutElsewhere(list, span, "2026-12", "EUR", null);
+
+  it("counts each transaction of the other months once", () => {
+    const two = [
+      elsewhereLine("a", "2026-10-01"),
+      elsewhereLine("a", "2026-10-01"),
+      elsewhereLine("b", "2026-11-05"),
+    ];
+    expect(count(two)).toBe(2);
+  });
+
+  it("leaves out the month shown, months outside the span and lines that convert", () => {
+    const list = [
+      elsewhereLine("a", "2026-12-01"),
+      elsewhereLine("b", "2025-12-01"),
+      elsewhereLine("c", "2026-11-01", "EUR"),
+    ];
+    expect(count(list)).toBe(0);
   });
 });
