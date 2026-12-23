@@ -1,0 +1,120 @@
+/**
+ * Accounts: balances worked out from the moves (never stored), the default account for daily
+ * spending, and what may be archived or deleted. Balances are minor units of each account's own
+ * currency.
+ *
+ * The write functions change the AppState they are given: call them on a copy.
+ */
+
+import { type Account, type AppState, type Move, today } from "@/lib/model";
+import { isCur, minor, moneyMinor, unitOf } from "@/lib/money";
+
+/* Later than any date a move can carry, to count the future ones too. */
+const ALL_DATES = "9999-12-31";
+
+export const isEveryday = (a: Account): boolean => a.type === "current" || a.type === "fund";
+
+export const accountById = (s: AppState, id?: string): Account | undefined =>
+  s.accounts.find((a) => a.id === id);
+
+export const accountName = (s: AppState, id?: string): string =>
+  accountById(s, id)?.name ?? "Removed account";
+
+/** A move's amount on one side, in that account's minor units; 0 if the account is unknown. */
+export function sideMinor(s: AppState, m: Move, side: "from" | "to"): number {
+  const cur = accountById(s, m[side])?.currency;
+  if (!isCur(cur)) return 0;
+  return minor(side === "to" ? (m.toAmount ?? m.amount) : m.amount, cur);
+}
+
+/** Every current and fund's balance, archived ones included, from moves dated up to `asOf`. */
+export function balances(s: AppState, asOf: string): Map<string, number> {
+  const out = new Map(s.accounts.filter(isEveryday).map((a) => [a.id, 0]));
+  const add = (id: string | undefined, c: () => number) => {
+    const sum = id === undefined ? undefined : out.get(id);
+    if (id !== undefined && sum !== undefined) out.set(id, sum + c());
+  };
+  for (const m of s.moves) {
+    if (m.date > asOf) continue;
+    add(m.from, () => -sideMinor(s, m, "from"));
+    add(m.to, () => sideMinor(s, m, "to"));
+  }
+  return out;
+}
+
+export const balanceOf = (s: AppState, id: string, asOf: string): number =>
+  balances(s, asOf).get(id) ?? 0;
+
+/** The currents and funds in use, or with `shelf` the archived ones. */
+export const everydayAccounts = (s: AppState, shelf = false): Account[] =>
+  s.accounts.filter((a) => isEveryday(a) && !!a.archived === shelf);
+
+/** What a record may choose: the currents and funds in use, plus the one it already has. */
+export const selectable = (s: AppState, current?: string): Account[] =>
+  s.accounts.filter((a) => isEveryday(a) && (!a.archived || a.id === current));
+
+export function defaultAccountId(s: AppState): string {
+  const a = accountById(s, s.settings.defaultAccount);
+  return a && isEveryday(a) && !a.archived ? a.id : "";
+}
+
+/** The first current or fund becomes the default. */
+export function addAccount(s: AppState, a: Account): void {
+  const first = isEveryday(a) && !a.archived && !s.accounts.some(isEveryday);
+  s.accounts.push(a);
+  if (first) s.settings.defaultAccount = a.id;
+}
+
+/** Records the difference between the balance on `date` and `target` (whole units). */
+export function setBalance(
+  s: AppState,
+  id: string,
+  target: number,
+  date: string,
+  moveId: string,
+): void {
+  const a = accountById(s, id);
+  if (!a) return;
+  const diff = minor(target, a.currency) - balanceOf(s, id, date);
+  if (!diff) return;
+  s.moves.push({
+    id: moveId,
+    kind: "adjust",
+    date,
+    ...(diff > 0 ? { to: id } : { from: id }),
+    amount: Math.abs(diff) / unitOf(a.currency),
+    name: "Balance set",
+    notes: "",
+    updated: today(),
+  });
+}
+
+export const currencyLocked = (s: AppState, id: string): boolean =>
+  s.moves.some((m) => m.from === id || m.to === id);
+
+/** "" or why the account cannot be archived: money, now or to come, is still on it. */
+export function archiveProblem(s: AppState, id: string): string {
+  const a = accountById(s, id);
+  const left = balanceOf(s, id, ALL_DATES);
+  if (!a || !left) return "";
+  return `Its balance is ${moneyMinor(left, a.currency)}. Move it or set it to zero first.`;
+}
+
+export const deleteProblem = (s: AppState, id: string): string =>
+  currencyLocked(s, id) ? "It has transactions, so it can only be archived." : "";
+
+function dropDefault(s: AppState, id: string): void {
+  if (s.settings.defaultAccount === id) delete s.settings.defaultAccount;
+}
+
+export function archiveAccount(s: AppState, id: string, on: string): void {
+  const a = accountById(s, id);
+  if (!a) return;
+  a.archived = on;
+  dropDefault(s, id);
+}
+
+export function removeAccount(s: AppState, id: string): void {
+  s.accounts = s.accounts.filter((a) => a.id !== id);
+  dropDefault(s, id);
+}
