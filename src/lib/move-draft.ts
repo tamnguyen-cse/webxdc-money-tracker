@@ -1,7 +1,8 @@
 /**
  * The transaction editor's draft: spending, income, or a move between accounts. The amount is
  * in the currency of the account the money leaves, or for income the one it enters; a move
- * between two currencies also holds what arrives.
+ * between two currencies also holds what arrives. A completed split's transaction has fixed
+ * amounts: only its name, date, account and notes change.
  */
 
 import { accountById, defaultAccountId } from "@/lib/accounts";
@@ -34,6 +35,8 @@ export type MoveDraft = {
   amountEdited: boolean;
   /** What the record being edited holds, to return to it. */
   saved?: Saved;
+  /** A move's amount and accounts as they were when it became income. */
+  left?: Pick<MoveDraft, "from" | "to" | "money" | "arrives" | "arrivesSet">;
 };
 
 export type Saved = {
@@ -44,6 +47,8 @@ export type Saved = {
   money: MoneyDraft;
   /** A move between currencies keeps the rate it was saved at. */
   rate?: { from: Cur; to: Cur; amount: number; toAmount: number };
+  /** A completed split's transaction: its amounts cannot change. */
+  fixed?: true;
 };
 
 const curOf = (s: AppState, id: string): Cur | undefined => accountById(s, id)?.currency;
@@ -121,6 +126,14 @@ function sided(d: MoveDraft): MoveDraft {
   return d;
 }
 
+/* What a move turned into income takes up again, until the amount or an account is edited. */
+function heldMove(d: MoveDraft, patch: Partial<MoveDraft>): MoveDraft["left"] {
+  if ("money" in patch || "from" in patch || "to" in patch) return undefined;
+  if (d.kind !== "move" || patch.kind !== "income") return d.left;
+  const { from, to, money, arrives, arrivesSet } = d;
+  return { from, to, money, arrives, arrivesSet };
+}
+
 /** The draft after an edit, with the rate and the arriving amount kept in step. */
 export function patchDraft(
   s: AppState,
@@ -128,7 +141,10 @@ export function patchDraft(
   patch: Partial<MoveDraft>,
   rates: Rates | null,
 ): MoveDraft {
-  let next = { ...d, ...patch };
+  let next: MoveDraft = { ...d, ...patch, left: heldMove(d, patch) };
+  if (next.kind === "move" && d.kind !== "move" && next.left) {
+    return { ...next, ...next.left, left: undefined };
+  }
   if (patch.money) next.amountEdited = true;
   if (next.kind !== d.kind) next = sided(next);
   next.money = receivedMoney(s, d, next.kind) ?? keptMoney(s, d, next, rates);
@@ -171,6 +187,7 @@ function savedOf(s: AppState, m: Move, d: MoveDraft): Saved {
   if (to && m.toAmount !== undefined && m.amount > 0) {
     saved.rate = { from: saved.cur, to, amount: m.amount, toAmount: m.toAmount };
   }
+  if (m.split) saved.fixed = true;
   return saved;
 }
 
@@ -200,9 +217,15 @@ function accountProblem(d: MoveDraft): string {
   return d.from === d.to ? "Choose two different accounts." : "";
 }
 
+/* "" or what is wrong with the amount; fixed amounts need an account in their own currency. */
+function amountProblem(s: AppState, d: MoveDraft): string {
+  if (!d.saved?.fixed) return moneyResult(d.money, amountCur(s, d)).problem;
+  return amountCur(s, d) === d.saved.cur ? "" : `Choose an account in ${d.saved.cur}.`;
+}
+
 export function moveDraftProblem(s: AppState, d: MoveDraft): string {
   if (d.kind !== "move" && !d.name.trim()) return "Say what it was first (the title).";
-  const problem = accountProblem(d) || moneyResult(d.money, amountCur(s, d)).problem;
+  const problem = accountProblem(d) || amountProblem(s, d);
   if (problem) return problem;
   if (!d.date) return "Pick a date.";
   const to = arrivingCur(s, d);
@@ -226,9 +249,14 @@ function keptFields(old: Move | undefined): Partial<Move> {
 
 /** The move a draft saves. Call only when `moveDraftProblem` finds nothing. */
 export function draftMove(s: AppState, d: MoveDraft, id: string): Move {
+  const old = s.moves.find((m) => m.id === id);
+  if (old && d.saved?.fixed) {
+    const { date, from, notes } = d;
+    return { ...old, name: d.name.trim(), date, from, notes, updated: today() };
+  }
   const money = moneyResult(d.money, amountCur(s, d));
   const move: Move = {
-    ...keptFields(s.moves.find((m) => m.id === id)),
+    ...keptFields(old),
     id,
     kind: d.kind,
     date: d.date,

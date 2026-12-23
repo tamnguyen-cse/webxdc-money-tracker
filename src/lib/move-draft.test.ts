@@ -11,6 +11,7 @@ import {
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
+import { today } from "@/lib/model";
 import type { Rates } from "@/lib/money";
 
 const s = state({
@@ -250,5 +251,57 @@ describe("an empty amount", () => {
       inCur: "EUR",
       rate: "1.25",
     });
+  });
+});
+
+describe("a completed split's transaction", () => {
+  const shared = move({
+    id: "split-g",
+    from: "bank",
+    amount: 1.23,
+    name: "Trip",
+    split: "g",
+    orig: { cur: "JPY", amount: 200, rate: 0.00615 },
+    parts: [
+      { category: "Food", amount: 0.74 },
+      { category: "", amount: 0.49 },
+    ],
+  });
+
+  it("changes only the name, date, account and notes of a completed split's transaction", () => {
+    const x = { ...s, moves: [shared] };
+    const d = patchDraft(x, moveDraftOf(x, shared, null), { name: "Weekend", from: "cash" }, null);
+    expect(moveDraftProblem(x, d)).toBe("");
+    expect(draftMove(x, d, "split-g")).toEqual({
+      ...shared,
+      name: "Weekend",
+      from: "cash",
+      updated: today(),
+    });
+    expect(moveDraftProblem(x, { ...d, from: "usd" })).toBe("Choose an account in EUR.");
+  });
+});
+
+describe("a look at Income", () => {
+  it("brings a move's amount back after a look at Income", () => {
+    const start = patchDraft(
+      s,
+      newMoveDraft(s, { kind: "move", to: "usd" }, null),
+      { money: { text: "80", inCur: "EUR", rate: "", rateSet: false } },
+      null,
+    );
+    const d = patchDraft(s, start, { arrives: "100", arrivesSet: true }, null);
+    const income = patchDraft(s, d, { kind: "income" }, null);
+    expect(income.money).toMatchObject({ text: "100", inCur: "USD" });
+    expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
+    const typedIn = patchDraft(s, income, { money: { ...income.money, text: "120" } }, null);
+    expect(patchDraft(s, typedIn, { kind: "move" }, null).money.text).toBe("120");
+  });
+
+  it("leaves a side that was not chosen yet empty", () => {
+    const d = newMoveDraft(s, { kind: "move" }, null);
+    const income = patchDraft(s, d, { kind: "income" }, null);
+    expect(income.to).toBe("bank");
+    expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
   });
 });
