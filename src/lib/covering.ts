@@ -59,15 +59,15 @@ export function newCompleteDraft(s: AppState, g: Group, rates: Rates | null): Co
   return n > 0 ? { ...draft, amount: String(n) } : draft;
 }
 
-/* Your share in the account's minor units: as it is in the same currency, else as typed. */
-function totalOf(g: Group, a: Account, d: CompleteDraft): number {
+/** Your share in the account's minor units: as it is in the same currency, else as typed. */
+export function coveredTotal(g: Group, a: Account, d: CompleteDraft): number {
   return a.currency === g.currency ? myShare(g) : minor(readCalc(d.amount).n, a.currency);
 }
 
 export function completeDraftProblem(s: AppState, g: Group, d: CompleteDraft): string {
   if (!d.date) return "Pick a date.";
   const a = coverOf(s, g);
-  if (!a || !myShare(g) || totalOf(g, a, d) > 0) return "";
+  if (!a || !myShare(g) || coveredTotal(g, a, d) > 0) return "";
   return `Type the amount in ${a.currency}.`;
 }
 
@@ -76,7 +76,7 @@ function spending(s: AppState, g: Group, d: CompleteDraft): Move | null {
   const share = myShare(g);
   const a = coverOf(s, g);
   if (!share || !a) return null;
-  const total = totalOf(g, a, d);
+  const total = coveredTotal(g, a, d);
   const mine = myParts(g);
   const amounts = allocate(
     total,
