@@ -134,6 +134,10 @@ function heldMove(d: MoveDraft, patch: Partial<MoveDraft>): MoveDraft["left"] {
   return { from, to, money, arrives, arrivesSet };
 }
 
+/** What the draft holds: having typed an amount, or what is kept to go back to, is no change. */
+export const contentOf = (d: MoveDraft) =>
+  JSON.stringify({ ...d, amountEdited: false, left: undefined });
+
 /** The draft after an edit, with the rate and the arriving amount kept in step. */
 export function patchDraft(
   s: AppState,
@@ -247,8 +251,16 @@ function keptFields(old: Move | undefined): Partial<Move> {
   return rest.expr ? { ...rest, expr: { ...rest.expr } } : rest;
 }
 
+/** "" or why a fixed draft cannot be saved: without its record there is nothing to keep. */
+export function goneProblem(s: AppState, d: MoveDraft, id: string | null): string {
+  const gone = d.saved?.fixed && !s.moves.some((m) => m.id === id);
+  return gone ? "This transaction was deleted." : "";
+}
+
 /** The move a draft saves. Call only when `moveDraftProblem` finds nothing. */
 export function draftMove(s: AppState, d: MoveDraft, id: string): Move {
+  const gone = goneProblem(s, d, id);
+  if (gone) throw new Error(gone);
   const old = s.moves.find((m) => m.id === id);
   if (old && d.saved?.fixed) {
     const { date, from, notes } = d;

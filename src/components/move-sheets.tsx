@@ -34,9 +34,11 @@ import {
   type MoveDraft,
   amountCur,
   arrivingCur,
+  contentOf,
   draftMove,
   hasUnarrived,
   isEditable,
+  goneProblem,
   moveDraftOf,
   moveDraftProblem,
   newMoveDraft,
@@ -114,24 +116,23 @@ export function pageActions(ctx: Ctx, m: Move, account: string | undefined, remo
   };
 }
 
-function PartRow({ s, part, cur }: { s: AppState; part: SharePart; cur: Cur }) {
+/* Without the account its currency is not known, so the amount is left out. */
+function PartRow({ s, part, cur }: { s: AppState; part: SharePart; cur: Cur | undefined }) {
   const name = part.category || UNCATEGORISED;
   return (
     <Row label="Category">
       <Pill text={name} colour={colourIn(s, name)} />
-      <span className="tabular-nums">{money(part.amount, cur)}</span>
+      {cur && <span className="tabular-nums">{money(part.amount, cur)}</span>}
     </Row>
   );
 }
 
 /* A completed split's transaction has one row per part. */
-function CategoryRow({ s, m }: { s: AppState; m: Move }) {
+export function CategoryRow({ s, m }: { s: AppState; m: Move }) {
   if (m.kind !== "spend" && m.kind !== "income") return null;
-  const account = accountById(s, m.from ?? m.to);
-  if (m.parts?.length && account) {
-    return m.parts.map((part) => (
-      <PartRow key={part.category} s={s} part={part} cur={account.currency} />
-    ));
+  if (m.parts?.length) {
+    const cur = accountById(s, m.from ?? m.to)?.currency;
+    return m.parts.map((part) => <PartRow key={part.category} s={s} part={part} cur={cur} />);
   }
   const name = m.category || UNCATEGORISED;
   return (
@@ -405,9 +406,6 @@ function startDraft(ctx: Ctx, nav: EditNav | null): MoveDraft {
   return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav?.preset, ctx.rates);
 }
 
-/* Having typed an amount is not a change; what the draft holds is. */
-const contentOf = (d: MoveDraft) => JSON.stringify({ ...d, amountEdited: false });
-
 /* The draft starts again each time the editor is opened. */
 function useMoveDraft(ctx: Ctx, value: EditNav | null) {
   const [forNav, setForNav] = useState(value);
@@ -427,14 +425,12 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "move-edit" ? n : null));
   const { draft, set, dirty, tried, setTried } = useMoveDraft(ctx, value);
   const id = value?.id ?? null;
-  const problem = moveDraftProblem(ctx.data, draft);
+  const problem = goneProblem(ctx.data, draft, id) || moveDraftProblem(ctx.data, draft);
 
   const save = () => {
     setTried(true);
     if (problem) throw new Error(problem);
     if (id && !dirty) return;
-    /* Deleted on another device: without the record there are no fixed amounts to keep. */
-    if (draft.saved?.fixed && !moveById(ctx.data, id)) return;
     const next = draftMove(ctx.data, draft, id ?? uid());
     ctx.change((s) => {
       const at = s.moves.findIndex((m) => m.id === next.id);

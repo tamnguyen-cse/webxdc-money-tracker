@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { account, move, state } from "@/lib/fixtures";
 import {
   type MoveDraft,
+  contentOf,
   draftMove,
+  goneProblem,
   hasUnarrived,
   isEditable,
   moveDraftOf,
@@ -280,6 +282,14 @@ describe("a completed split's transaction", () => {
     });
     expect(moveDraftProblem(x, { ...d, from: "usd" })).toBe("Choose an account in EUR.");
   });
+
+  it("is never rebuilt once its record is gone", () => {
+    const x = { ...s, moves: [shared] };
+    const d = moveDraftOf(x, shared, null);
+    expect(goneProblem(x, d, "split-g")).toBe("");
+    expect(goneProblem(s, d, "split-g")).toBe("This transaction was deleted.");
+    expect(() => draftMove(s, d, "split-g")).toThrow("This transaction was deleted.");
+  });
 });
 
 describe("a look at Income", () => {
@@ -303,5 +313,34 @@ describe("a look at Income", () => {
     const income = patchDraft(s, d, { kind: "income" }, null);
     expect(income.to).toBe("bank");
     expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
+  });
+});
+
+/* The editor asks before discarding only when this differs. */
+describe("switching type and back", () => {
+  const through = (d: MoveDraft, ...kinds: MoveDraft["kind"][]) =>
+    kinds.reduce((next, kind) => patchDraft(s, next, { kind }, null), d);
+  const saved = (kind: "spend" | "income", id: string) => {
+    const side = kind === "spend" ? { from: id } : { to: id };
+    return moveDraftOf(s, move({ id: "m", kind, amount: 5, name: "x", ...side }), null);
+  };
+
+  it("leaves a saved income unchanged after a look at Move", () => {
+    for (const id of ["bank", "usd"]) {
+      const d = saved("income", id);
+      expect(contentOf(through(d, "move", "income"))).toBe(contentOf(d));
+    }
+  });
+
+  it("leaves a saved spending unchanged after Move, Income and back", () => {
+    for (const id of ["bank", "usd"]) {
+      const d = saved("spend", id);
+      expect(contentOf(through(d, "move", "income", "spend"))).toBe(contentOf(d));
+    }
+  });
+
+  it("leaves a new transaction unchanged after Move, Income and back", () => {
+    const d = newMoveDraft(s, undefined, null);
+    expect(contentOf(through(d, "move", "income", "spend"))).toBe(contentOf(d));
   });
 });
