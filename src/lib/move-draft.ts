@@ -14,6 +14,7 @@ import {
   draftAmount,
   moneyDraft,
   moneyResult,
+  typedAmount,
 } from "@/lib/money-draft";
 import type { MovePreset } from "@/lib/nav";
 
@@ -26,9 +27,23 @@ export type MoveDraft = {
   category: string;
   notes: string;
   money: MoneyDraft;
-  /** What arrives, when a move changes currency; `arrivesSet` once typed. */
+  /** What arrives, when a move changes currency; `arrivesSet` once typed here. */
   arrives: string;
   arrivesSet: boolean;
+  /** Set once the amount, its currency or its rate was typed here. */
+  amountEdited: boolean;
+  /** What the record being edited holds, to return to it. */
+  saved?: Saved;
+};
+
+export type Saved = {
+  from: string;
+  to: string;
+  /** The currency of its amount, and the amount block as it was opened. */
+  cur: Cur;
+  money: MoneyDraft;
+  /** A move between currencies keeps the rate it was saved at. */
+  rate?: { from: Cur; to: Cur; amount: number; toAmount: number };
 };
 
 const curOf = (s: AppState, id: string): Cur | undefined => accountById(s, id)?.currency;
@@ -51,13 +66,50 @@ function arriving(text: string, cur: Cur): number {
   return Math.max(0, roundCur(readCalc(text).n || 0, cur));
 }
 
+/* The record's own rate, while both accounts keep the currencies it was saved in. */
+function savedRate(s: AppState, d: MoveDraft) {
+  const rate = d.saved?.rate;
+  const same = rate && rate.from === amountCur(s, d) && rate.to === arrivingCur(s, d);
+  return same ? rate : undefined;
+}
+
+/* What arrives in a move between currencies; 0 while it is not known. An amount typed in the
+   arriving currency is exactly what arrives. */
+function arrivingAmount(s: AppState, d: MoveDraft): number {
+  const to = arrivingCur(s, d);
+  if (!to) return 0;
+  if (d.money.inCur === to) return roundCur(typedAmount(d.money), to);
+  return arriving(d.arrives, to);
+}
+
 function followArrives(s: AppState, d: MoveDraft, rates: Rates | null): MoveDraft {
   if (d.arrivesSet) return d;
   const to = arrivingCur(s, d);
   if (!to) return { ...d, arrives: "" };
   const from = amountCur(s, d);
-  const value = crossAmount(draftAmount(d.money, from), from, to, rates);
+  const amount = draftAmount(d.money, from);
+  const rate = savedRate(s, d);
+  const value = rate
+    ? roundCur((amount * rate.toAmount) / rate.amount, to)
+    : crossAmount(amount, from, to, rates);
   return { ...d, arrives: value > 0 ? String(value) : "" };
+}
+
+/* The amount block after the account side changed: in a new currency the rate follows again,
+   and back in the record's own, an untouched amount is the record's again. */
+function keptMoney(s: AppState, d: MoveDraft, next: MoveDraft, rates: Rates | null): MoneyDraft {
+  const cur = amountCur(s, next);
+  if (cur === amountCur(s, d)) return next.money;
+  if (next.saved?.cur === cur && !next.amountEdited) return next.saved.money;
+  return autoRate({ ...next.money, rateSet: false }, cur, rates);
+}
+
+/* A move turned into income starts from what arrived, when that was saved or typed. */
+function receivedMoney(s: AppState, d: MoveDraft, kind: MoveDraft["kind"]) {
+  const to = arrivingCur(s, d);
+  if (kind !== "income" || !to || !(d.arrivesSet || savedRate(s, d))) return undefined;
+  const value = arrivingAmount(s, d);
+  return value ? { text: String(value), inCur: to, rate: "", rateSet: false } : undefined;
 }
 
 /* The account goes to the side the new type uses. */
@@ -75,11 +127,9 @@ export function patchDraft(
   rates: Rates | null,
 ): MoveDraft {
   let next = { ...d, ...patch };
+  if (patch.money) next.amountEdited = true;
   if (next.kind !== d.kind) next = sided(next);
-  const cur = amountCur(s, next);
-  if (cur !== amountCur(s, d)) {
-    next.money = autoRate({ ...next.money, rateSet: false }, cur, rates);
-  }
+  next.money = receivedMoney(s, d, next.kind) ?? keptMoney(s, d, next, rates);
   if (curOf(s, next.to) !== curOf(s, d.to)) next.arrivesSet = false;
   return followArrives(s, next, rates);
 }
@@ -109,7 +159,17 @@ export function newMoveDraft(
     money: moneyDraft(null, amountCur(s, sides), rates),
     arrives: "",
     arrivesSet: false,
+    amountEdited: false,
   };
+}
+
+function savedOf(s: AppState, m: Move, d: MoveDraft): Saved {
+  const saved: Saved = { from: d.from, to: d.to, cur: amountCur(s, d), money: d.money };
+  const to = arrivingCur(s, d);
+  if (to && m.toAmount !== undefined && m.amount > 0) {
+    saved.rate = { from: saved.cur, to, amount: m.amount, toAmount: m.toAmount };
+  }
+  return saved;
 }
 
 export function moveDraftOf(s: AppState, m: Move, rates: Rates | null): MoveDraft {
@@ -126,9 +186,10 @@ export function moveDraftOf(s: AppState, m: Move, rates: Rates | null): MoveDraf
     notes: m.notes,
     money: moneyDraft(m, amountCur(s, sides), rates),
     arrives: m.toAmount === undefined ? "" : String(m.toAmount),
-    arrivesSet: m.toAmount !== undefined,
+    arrivesSet: false,
+    amountEdited: false,
   };
-  return followArrives(s, d, rates);
+  return followArrives(s, { ...d, saved: savedOf(s, m, d) }, rates);
 }
 
 function accountProblem(d: MoveDraft): string {
@@ -143,32 +204,36 @@ export function moveDraftProblem(s: AppState, d: MoveDraft): string {
   if (problem) return problem;
   if (!d.date) return "Pick a date.";
   const to = arrivingCur(s, d);
-  return to && !arriving(d.arrives, to) ? `Type how much arrives in ${to}.` : "";
+  return to && !arrivingAmount(s, d) ? `Type how much arrives in ${to}.` : "";
 }
 
-/* What arrives in another currency. With an account that has not arrived by sync there is no
-   currency to compare, so an amount already on the record is kept. */
-function toAmountOf(s: AppState, d: MoveDraft, amount: number): number | undefined {
-  if (d.kind !== "move") return undefined;
-  const to = arrivingCur(s, d);
-  if (to) return arriving(d.arrives, to);
-  if ((curOf(s, d.from) && curOf(s, d.to)) || !d.arrivesSet) return undefined;
-  const kept = readCalc(d.arrives).n;
-  return kept > 0 && kept !== amount ? kept : undefined;
+/** A record naming an account that has not arrived by sync: its currency is not known. */
+export const hasUnarrived = (s: AppState, m: Move): boolean =>
+  [m.from, m.to].some((id) => id !== undefined && !accountById(s, id));
+
+/** Whether the transaction editor can take this record. */
+export const isEditable = (s: AppState, m: Move): boolean =>
+  (m.kind === "spend" || m.kind === "income" || m.kind === "move") && !hasUnarrived(s, m);
+
+/* The record being saved again, without what the draft decides; the rest is kept. */
+function keptFields(old: Move | undefined): Partial<Move> {
+  if (!old) return {};
+  const { from: _from, to: _to, toAmount: _toAmount, category: _category, ...rest } = old;
+  return rest.expr ? { ...rest, expr: { ...rest.expr } } : rest;
 }
 
 /** The move a draft saves. Call only when `moveDraftProblem` finds nothing. */
 export function draftMove(s: AppState, d: MoveDraft, id: string): Move {
   const money = moneyResult(d.money, amountCur(s, d));
-  const toAmount = toAmountOf(s, d, money.amount);
   const move: Move = {
+    ...keptFields(s.moves.find((m) => m.id === id)),
     id,
     kind: d.kind,
     date: d.date,
     ...(d.kind === "income" ? {} : { from: d.from }),
     ...(d.kind === "spend" ? {} : { to: d.to }),
     amount: money.amount,
-    ...(toAmount === undefined ? {} : { toAmount }),
+    ...(arrivingCur(s, d) ? { toAmount: arrivingAmount(s, d) } : {}),
     ...(d.kind !== "move" && d.category ? { category: d.category } : {}),
     name: d.name.trim(),
     notes: d.notes,

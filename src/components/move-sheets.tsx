@@ -22,17 +22,20 @@ import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts"
 import { dealIdOf } from "@/lib/deals";
 import { UNCATEGORISED, moveSigned, moveTitle, moveType, origLine } from "@/lib/ledger";
 import { type AppState, type Move, colourIn, uid } from "@/lib/model";
-import { moneyMinor } from "@/lib/money";
+import { type Cur, money, moneyMinor } from "@/lib/money";
 import {
   type MoveDraft,
   amountCur,
   arrivingCur,
   draftMove,
+  hasUnarrived,
+  isEditable,
   moveDraftOf,
   moveDraftProblem,
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
+import { typedAmount } from "@/lib/money-draft";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
@@ -54,8 +57,6 @@ const TYPES = [
 
 const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m) => m.id === id);
 
-const isEditable = (m: Move) => m.kind === "spend" || m.kind === "income" || m.kind === "move";
-
 /* The page stays under its editor, so Save or Cancel lands back on it. */
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
@@ -76,10 +77,12 @@ function balanceNote(s: AppState, m: Move): string {
 }
 
 /* The page's one action in sight and its menu. A deal owns its moves, and an entry whose deal
-   has not arrived is left alone; a balance correction can only be deleted. */
+   has not arrived is left alone; a balance correction, or a record naming an account that has
+   not arrived, can only be deleted. */
 function pageActions(ctx: Ctx, m: Move, account: string | undefined, remove: () => void) {
   const deal = dealIdOf(ctx.data, m);
-  if (!deal && !isEditable(m) && m.kind !== "adjust") return { main: null, more: [] };
+  const entry = m.kind === "lend" || m.kind === "repay" || m.kind === "charge";
+  if (!deal && entry) return { main: null, more: [] };
   const button = (label: string, to: Nav) => (
     <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(to)}>
       {label}
@@ -88,7 +91,7 @@ function pageActions(ctx: Ctx, m: Move, account: string | undefined, remove: () 
   if (deal) return { main: button("Open Loan", { kind: "loan", id: deal }), more: [] };
   const edit: Nav = { kind: "move-edit", id: m.id, fromView: true, account };
   return {
-    main: isEditable(m) ? button("Edit", edit) : null,
+    main: isEditable(ctx.data, m) ? button("Edit", edit) : null,
     more: [{ label: "Delete", run: remove, destructive: true }],
   };
 }
@@ -117,6 +120,9 @@ function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string
   return (
     <>
       {dealIdOf(s, m) && <Banner>From a loan. Change it there and this follows.</Banner>}
+      {!dealIdOf(s, m) && m.kind !== "adjust" && hasUnarrived(s, m) && (
+        <Banner>Its account hasn't arrived on this device yet, so it can't be edited here.</Banner>
+      )}
       <Rows>
         <Row label="Amount">
           <b className={`text-lg tabular-nums ${MOVE_TONE[moveType(s, m)]}`}>
@@ -184,42 +190,63 @@ type AccountSelectProps = {
   s: AppState;
   label: string;
   value: string;
+  /** The accounts of the record being edited, offered even when archived. */
+  own: (string | undefined)[];
   onChange: (id: string) => void;
 };
 
-function AccountSelect({ s, label, value, onChange }: AccountSelectProps) {
+function AccountSelect({ s, label, value, own, onChange }: AccountSelectProps) {
+  const options = accountOptions(s, value);
+  for (const id of own) {
+    if (id && !options.some((o) => o.value === id)) {
+      options.push({ value: id, label: accountName(s, id) });
+    }
+  }
   return (
     <Row label={label}>
-      <Select label={label} value={value} onChange={onChange} options={accountOptions(s, value)} />
+      <Select label={label} value={value} onChange={onChange} options={options} />
     </Row>
   );
 }
-function AccountRows({ ctx, draft, set }: FieldsProps) {
-  const s = ctx.data;
-  const arrives = arrivingCur(s, draft);
-  if (draft.kind !== "move") {
-    const side = draft.kind === "spend" ? "from" : "to";
+
+/* What arrives: typed, unless the amount was typed in the arriving currency already. */
+function ArrivesField({ draft, cur, set }: { draft: MoveDraft; cur: Cur; set: Patch }) {
+  if (draft.money.inCur === cur) {
     return (
-      <AccountSelect
-        s={s}
-        label="Account"
-        value={draft[side]}
-        onChange={(v) => set({ [side]: v })}
-      />
+      <Row label="Arrives">
+        <span className="tabular-nums">{money(typedAmount(draft.money), cur)}</span>
+      </Row>
     );
   }
   return (
+    <CrossField
+      label="Arrives"
+      cur={cur}
+      value={draft.arrives}
+      onChange={(text) => set({ arrives: text, arrivesSet: true })}
+    />
+  );
+}
+
+function AccountRows({ ctx, draft, set }: FieldsProps) {
+  const s = ctx.data;
+  const arrives = arrivingCur(s, draft);
+  const own = [draft.saved?.from, draft.saved?.to];
+  const row = (label: string, side: "from" | "to") => (
+    <AccountSelect
+      s={s}
+      label={label}
+      value={draft[side]}
+      own={own}
+      onChange={(id) => set({ [side]: id })}
+    />
+  );
+  if (draft.kind !== "move") return row("Account", draft.kind === "spend" ? "from" : "to");
+  return (
     <>
-      <AccountSelect s={s} label="From" value={draft.from} onChange={(from) => set({ from })} />
-      <AccountSelect s={s} label="To" value={draft.to} onChange={(to) => set({ to })} />
-      {arrives && (
-        <CrossField
-          label="Arrives"
-          cur={arrives}
-          value={draft.arrives}
-          onChange={(text) => set({ arrives: text, arrivesSet: true })}
-        />
-      )}
+      {row("From", "from")}
+      {row("To", "to")}
+      {arrives && <ArrivesField draft={draft} cur={arrives} set={set} />}
     </>
   );
 }
@@ -248,7 +275,7 @@ function MoveFields({ ctx, draft, set }: FieldsProps) {
           draft={draft.money}
           cur={amountCur(s, draft)}
           rates={ctx.rates}
-          onChange={(money) => set({ money })}
+          onChange={(next) => set({ money: next })}
         />
         <AccountRows ctx={ctx} draft={draft} set={set} />
         <Row label="Date">
@@ -295,6 +322,9 @@ function startDraft(ctx: Ctx, nav: EditNav | null): MoveDraft {
   return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav?.preset, ctx.rates);
 }
 
+/* Having typed an amount is not a change; what the draft holds is. */
+const contentOf = (d: MoveDraft) => JSON.stringify({ ...d, amountEdited: false });
+
 /* The draft starts again each time the editor is opened. */
 function useMoveDraft(ctx: Ctx, value: EditNav | null) {
   const [forNav, setForNav] = useState(value);
@@ -306,7 +336,7 @@ function useMoveDraft(ctx: Ctx, value: EditNav | null) {
     setTried(false);
   }
   const set: Patch = (patch) => setDraft((d) => patchDraft(ctx.data, d, patch, ctx.rates));
-  const dirty = JSON.stringify(draft) !== JSON.stringify(startDraft(ctx, value));
+  const dirty = contentOf(draft) !== contentOf(startDraft(ctx, value));
   return { draft, set, dirty, tried, setTried };
 }
 
