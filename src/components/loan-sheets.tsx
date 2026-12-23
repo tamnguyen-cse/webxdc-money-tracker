@@ -1,10 +1,18 @@
+import { CrossField } from "@/components/cross-field";
+import { Row, Select } from "@/components/ui";
+import { accountName } from "@/lib/accounts";
+import {
+  type SideDraft,
+  type SideInput,
+  pickAccount,
+  sideOptions,
+  sideResult,
+} from "@/lib/deal-draft";
 import type { Instalment } from "@/lib/loans";
-import type { AppState, Loan, LoanEntryKind, LoanKind } from "@/lib/model";
+import type { Loan, LoanEntryKind, LoanKind } from "@/lib/model";
+import type { Ctx } from "@/lib/nav";
 
 /* What the loan page and its panes share. */
-
-export const loanById = (s: AppState, id: string | null | undefined) =>
-  s.loans.find((l) => l.id === id);
 
 export const loanLabel = (l: Loan) => l.name || l.person;
 
@@ -29,3 +37,38 @@ export const ENTRY_WORDS: Record<LoanEntryKind, Record<LoanKind, { name: string;
     invested: { name: "Charge", add: "Add Charge" },
   },
 };
+
+/** The Account row of an entry and, across currencies, what left or reached that account. */
+export function AccountRows({
+  ctx,
+  draft,
+  input,
+  onChange,
+}: {
+  ctx: Ctx;
+  draft: SideDraft;
+  input: SideInput;
+  onChange: (next: SideDraft) => void;
+}) {
+  const r = sideResult(ctx.data, draft, input);
+  return (
+    <>
+      <Row label="Account">
+        <Select
+          label="Account"
+          value={draft.account}
+          options={sideOptions(ctx.data, draft.account, input.saved)}
+          onChange={(account) => onChange(pickAccount(ctx.data, draft, account, input))}
+        />
+      </Row>
+      {r.cur && (
+        <CrossField
+          label={`In ${accountName(ctx.data, draft.account)}`}
+          cur={r.cur}
+          value={r.text}
+          onChange={(typed) => onChange({ ...draft, typed })}
+        />
+      )}
+    </>
+  );
+}
