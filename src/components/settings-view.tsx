@@ -326,7 +326,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
                 if (CUR_CODES.includes(c as Cur)) s.settings.currency = c as Cur;
               })
             }
-            options={curOptions}
+            options={curOptions(ctx.data.settings.currency)}
             className="w-full"
           />
         </div>

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { account, move, state } from "@/lib/fixtures";
-import type { Group } from "@/lib/model";
+import { account, group, move, state } from "@/lib/fixtures";
 import {
   balances,
   recordSettle,
@@ -11,22 +10,6 @@ import {
   settleUp,
   shareCents,
 } from "@/lib/splits";
-
-const group = (over: Partial<Group> = {}): Group => ({
-  id: "g",
-  name: "Trip",
-  notes: "",
-  currency: "EUR",
-  people: [
-    { id: "me", name: "You" },
-    { id: "a", name: "Ann" },
-    { id: "b", name: "Bo" },
-  ],
-  expenses: [],
-  payments: [],
-  updated: "2026-12-01",
-  ...over,
-});
 
 describe("shareCents", () => {
   it("splits evenly and gives the leftover cents to the largest fractions", () => {

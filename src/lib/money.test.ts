@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import { moneyDraft, moneyResult } from "@/lib/money-draft";
-import { calc, calcClean, convertMinor, fxRate, minor, money, readCalc, unitOf } from "@/lib/money";
+import {
+  type Cur,
+  calc,
+  calcClean,
+  convertMinor,
+  curLabel,
+  fxRate,
+  minor,
+  money,
+  readCalc,
+  unitOf,
+} from "@/lib/money";
 
 describe("calc", () => {
   it("works out sums, products and parentheses", () => {
@@ -81,5 +92,14 @@ describe("moneyResult", () => {
       null,
     );
     expect(d).toEqual({ text: "20+30", inCur: "USD", rate: "0.8", rateSet: true });
+  });
+});
+
+describe("a currency code it does not know", () => {
+  it("shows and leaves unconverted a currency it does not know", () => {
+    const sek = "SEK" as Cur;
+    expect(money(12.5, sek)).toContain("12.50");
+    expect(convertMinor({ USD: 2 }, 100, sek, "EUR")).toBeNaN();
+    expect([curLabel("EUR"), curLabel(sek)]).toEqual(["EUR · Euro", "SEK"]);
   });
 });

@@ -102,11 +102,44 @@ describe("accounts and moves", () => {
     expect(s.moves).toEqual([]);
   });
 
+  it("keeps a currency code it does not know", () => {
+    const s = parseState({
+      accounts: [{ id: "a", type: "wallet", name: "Kr", currency: "SEK" }],
+      moves: [],
+      groups: [{ id: "g", currency: "SEK" }],
+      settings: { currency: "SEK" },
+    });
+    expect([s.accounts[0]?.currency, s.groups[0]?.currency, s.settings.currency]).toEqual([
+      "SEK",
+      "SEK",
+      "SEK",
+    ]);
+  });
+
+  it("keeps a split's account and completion, and a move's split and parts", () => {
+    const parts = [{ category: "Fun", amount: 5 }];
+    const s = parseState({
+      accounts: [],
+      moves: [{ id: "m", kind: "spend", amount: 5, split: "g", parts }],
+      groups: [{ id: "g", account: "bank", completed: "2026-12-20" }],
+    });
+    expect(s.moves[0]).toMatchObject({ split: "g", parts });
+    expect(s.groups[0]).toMatchObject({ account: "bank", completed: "2026-12-20" });
+  });
+
+  it("drops parts that are not a list", () => {
+    const s = parseState({
+      accounts: [],
+      moves: [{ id: "m", kind: "spend", amount: 5, parts: 3 }],
+    });
+    expect(s.moves[0]).not.toHaveProperty("parts");
+  });
+
   it("repairs an unknown currency and colour, and a deal without terms", () => {
     const s = parseState({
       moves: [],
       settings: { currency: "USD" },
-      accounts: [{ id: "l", type: "loan", name: "Ann", currency: "ZZZ", color: "teal" }],
+      accounts: [{ id: "l", type: "loan", name: "Ann", currency: "zz", color: "teal" }],
     });
     expect(s.accounts[0]).toMatchObject({
       currency: "USD",

@@ -7,7 +7,7 @@
  */
 
 import { type Account, type AppState, type Move, today } from "@/lib/model";
-import { isCur, minor, moneyMinor, unitOf } from "@/lib/money";
+import { isCode, minor, moneyMinor, unitOf } from "@/lib/money";
 
 /* Later than any date a move can carry, to count the future ones too. */
 const ALL_DATES = "9999-12-31";
@@ -23,7 +23,7 @@ export const accountName = (s: AppState, id?: string): string =>
 /** A move's amount on one side, in that account's minor units; 0 if the account is unknown. */
 export function sideMinor(s: AppState, m: Move, side: "from" | "to"): number {
   const cur = accountById(s, m[side])?.currency;
-  if (!isCur(cur)) return 0;
+  if (!isCode(cur)) return 0;
   return minor(side === "to" ? (m.toAmount ?? m.amount) : m.amount, cur);
 }
 

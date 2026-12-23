@@ -7,7 +7,7 @@ import { Sheet } from "@/components/sheet";
 import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
 import { origLine } from "@/lib/ledger";
 import { type AppState, type Group, ME, type Person, plural, today, uid } from "@/lib/model";
-import { CURRENCIES, type Cur, money, moneyMinor } from "@/lib/money";
+import { type Cur, curLabel, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import {
   balances,
@@ -256,9 +256,7 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
             <Row label="Spent">
               {moneyMinor(groupSpend(g), g.currency)} · {plural(g.expenses.length, "expense")}
             </Row>
-            <Row label="Currency">
-              {g.currency} · {CURRENCIES[g.currency]}
-            </Row>
+            <Row label="Currency">{curLabel(g.currency)}</Row>
             <Row label="Updated">{g.updated}</Row>
           </Rows>
           <BlockTitle>Balances</BlockTitle>
@@ -397,7 +395,7 @@ export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
             value={draft.currency}
             disabled={locked}
             onChange={(v) => set({ currency: v as Cur })}
-            options={curOptions}
+            options={curOptions(draft.currency)}
             className="w-44"
           />
         </Row>

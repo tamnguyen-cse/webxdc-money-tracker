@@ -17,6 +17,7 @@ import {
   sideMinor,
 } from "@/lib/accounts";
 import { account, move, state } from "@/lib/fixtures";
+import type { Cur } from "@/lib/money";
 
 const s = () =>
   state({
@@ -165,5 +166,15 @@ describe("account rules", () => {
     expect(selectable(x, "old").map((a) => a.id)).toContain("old");
     expect(everydayAccounts(x, true).map((a) => a.id)).toEqual(["old"]);
     expect(everydayAccounts(x).map((a) => a.id)).toEqual(["bank", "fund", "usd"]);
+  });
+});
+
+describe("an unknown currency", () => {
+  it("counts moves in a currency it does not know", () => {
+    const x = state({
+      accounts: [account({ id: "kr", currency: "SEK" as Cur })],
+      moves: [move({ id: "m", kind: "income", to: "kr", amount: 5 })],
+    });
+    expect(balanceOf(x, "kr", DAY)).toBe(500);
   });
 });
