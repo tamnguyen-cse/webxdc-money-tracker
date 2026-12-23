@@ -11,7 +11,9 @@
  * loans: Loan[], money lent, borrowed or invested outside banks, in the loan's `currency`. A
  *   loan keeps its terms and entries; balances and schedules are derived, never stored. The
  *   transactions it writes carry `loan` and are edited only there.
- * settings: the main currency and the Category and Account lists.
+ * accounts: Account[] and moves: Move[], the model replacing transactions, loans and the Account
+ *   list. A move is stored once, with a `from` and a `to`; balances are derived from moves.
+ * settings: the main currency, the Category and Account lists, and the default account's id.
  * `expr` keeps the formula behind an amount ("12+8"); `archived` (ISO date) hides a record.
  */
 
@@ -143,14 +145,62 @@ export type Loan = {
   entries: LoanEntry[];
 };
 
+export type EverydayType = "current" | "fund";
+export type DealType = "loan" | "debt" | "investment";
+export type AccountType = EverydayType | DealType;
+export type Account = {
+  id: string;
+  type: AccountType;
+  name: string;
+  color: Colour;
+  currency: Cur;
+  purpose: string;
+  updated: string;
+  archived?: string;
+  /** A fund's. */
+  target?: number;
+  targetDate?: string;
+  /** A deal's. */
+  person?: string;
+  start?: string;
+  terms?: Terms;
+};
+
+export type MoveKind = "spend" | "income" | "move" | "adjust" | "lend" | "repay" | "charge";
+export type Move = {
+  id: string;
+  kind: MoveKind;
+  date: string;
+  from?: string;
+  to?: string;
+  /** In the currency of `from`, or of `to` when there is no `from`. */
+  amount: number;
+  /** In the currency of `to`, set only when the two differ. */
+  toAmount?: number;
+  category?: string;
+  name: string;
+  notes: string;
+  updated: string;
+  spread?: boolean;
+  orig?: Orig;
+  expr?: Expr;
+};
+
 export type ListValue = { name: string; color: Colour; currency?: Cur };
-export type Settings = { currency: Cur; categories: ListValue[]; accounts: ListValue[] };
+export type Settings = {
+  currency: Cur;
+  categories: ListValue[];
+  accounts: ListValue[];
+  defaultAccount?: string;
+};
 export type ListKey = "categories" | "accounts";
 
 export type AppState = {
   transactions: Txn[];
   groups: Group[];
   loans: Loan[];
+  accounts: Account[];
+  moves: Move[];
   settings: Settings;
   _settingsV?: number;
   _curV?: number;
@@ -236,6 +286,37 @@ function migrateLoans(s: Loose): Loose {
   return { ...s, settings, _loanV: 1 };
 }
 
+const NO_TERMS: Terms = { earn: "none", payback: "whenever" };
+const cleanTerms = (t: unknown): Terms =>
+  t && typeof t === "object" ? (t as Terms) : { ...NO_TERMS };
+
+const records = (v: unknown): Loose[] => arr(v).filter((r) => typeof r?.id === "string" && r.id);
+
+const DEAL_TYPES = new Set<unknown>(["loan", "debt", "investment"]);
+const ACCOUNT_TYPES = new Set<unknown>(["current", "fund", ...DEAL_TYPES]);
+
+/* A type this copy does not know is left untouched, so it never damages one added later. */
+function cleanAccount(a: Loose, main: Cur): Loose {
+  if (!ACCOUNT_TYPES.has(a.type)) return a;
+  const name = String(a.name ?? "");
+  const out = {
+    ...a,
+    name,
+    color: colourOf(a.color),
+    currency: isCur(a.currency) ? a.currency : main,
+    purpose: String(a.purpose ?? ""),
+  };
+  if (!DEAL_TYPES.has(a.type)) return out;
+  return { ...out, person: String(a.person ?? name), terms: cleanTerms(a.terms) };
+}
+
+const cleanMove = (m: Loose): Loose => ({
+  ...m,
+  date: String(m.date ?? ""),
+  name: String(m.name ?? ""),
+  notes: String(m.notes ?? ""),
+});
+
 function normalize(s: Loose): AppState {
   const raw = obj(s.settings);
   const currency: Cur = isCur(raw.currency) ? raw.currency : "EUR";
@@ -243,6 +324,7 @@ function normalize(s: Loose): AppState {
     currency,
     categories: cleanList(raw.categories),
     accounts: cleanList(raw.accounts),
+    ...(typeof raw.defaultAccount === "string" ? { defaultAccount: raw.defaultAccount } : {}),
   };
   const transactions = arr(s.transactions).map((t) => ({
     ...t,
@@ -262,10 +344,14 @@ function normalize(s: Loose): AppState {
   const loans = arr(s.loans).map((l) => ({
     ...l,
     currency: isCur(l.currency) ? l.currency : currency,
-    terms: l.terms && typeof l.terms === "object" ? l.terms : { earn: "none", payback: "whenever" },
+    terms: cleanTerms(l.terms),
     entries: arr(l.entries),
   })) as unknown as Loan[];
-  const out: AppState = { transactions, groups, loans, settings };
+  const accounts = records(s.accounts).map((a) =>
+    cleanAccount(a, currency),
+  ) as unknown as Account[];
+  const moves = records(s.moves).map(cleanMove) as unknown as Move[];
+  const out: AppState = { transactions, groups, loans, accounts, moves, settings };
   if (s._settingsV) out._settingsV = Number(s._settingsV);
   if (s._curV) out._curV = Number(s._curV);
   if (s._loanV) out._loanV = Number(s._loanV);

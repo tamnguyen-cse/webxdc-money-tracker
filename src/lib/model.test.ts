@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { account, move, state } from "@/lib/fixtures";
 import {
   type Loan,
   PERIODS,
@@ -132,6 +133,57 @@ describe("loans migration", () => {
       ["half", 2],
       ["year", 1],
     ]);
+  });
+});
+
+describe("accounts and moves", () => {
+  it("reads missing lists as empty", () => {
+    const s = upgrade({ transactions: [] });
+    expect(s.accounts).toEqual([]);
+    expect(s.moves).toEqual([]);
+  });
+
+  it("repairs an unknown currency and colour, and a deal without terms", () => {
+    const s = upgrade({
+      transactions: [],
+      settings: { currency: "USD" },
+      accounts: [{ id: "l", type: "loan", name: "Ann", currency: "ZZZ", color: "teal" }],
+    });
+    expect(s.accounts[0]).toMatchObject({
+      currency: "USD",
+      color: "gray",
+      purpose: "",
+      person: "Ann",
+      terms: { earn: "none", payback: "whenever" },
+    });
+  });
+
+  it("keeps the default account through save and load", () => {
+    const storage = memoryStorage();
+    const s = state({ accounts: [account({ id: "a" })] });
+    s.settings.defaultAccount = "a";
+    saveState(storage, s);
+    expect(loadState(storage, undefined).settings.defaultAccount).toBe("a");
+  });
+
+  it("drops records without an id", () => {
+    const s = upgrade({
+      transactions: [],
+      accounts: [{ type: "current", name: "x" }, null, account({ id: "a" })],
+      moves: [{ kind: "spend", amount: 1 }, move({ id: "m" })],
+    });
+    expect(s.accounts.map((a) => a.id)).toEqual(["a"]);
+    expect(s.moves.map((m) => m.id)).toEqual(["m"]);
+  });
+
+  it("keeps an account of an unknown type as it is", () => {
+    const later = { id: "x", type: "asset", market: { price: 1 } };
+    expect(upgrade({ transactions: [], accounts: [later] }).accounts).toEqual([later]);
+  });
+
+  it("gives a move that arrived without texts empty ones", () => {
+    const s = upgrade({ transactions: [], moves: [{ id: "m", kind: "spend", amount: 1 }] });
+    expect(s.moves[0]).toMatchObject({ name: "", notes: "", date: "" });
   });
 });
 
