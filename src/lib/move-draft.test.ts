@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import { account, move, state } from "@/lib/fixtures";
 import {
   type MoveDraft,
+  contentOf,
   draftMove,
+  goneProblem,
   hasUnarrived,
   isEditable,
   moveDraftOf,
@@ -11,6 +13,7 @@ import {
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
+import { today } from "@/lib/model";
 import type { Rates } from "@/lib/money";
 
 const s = state({
@@ -250,5 +253,94 @@ describe("an empty amount", () => {
       inCur: "EUR",
       rate: "1.25",
     });
+  });
+});
+
+describe("a completed split's transaction", () => {
+  const shared = move({
+    id: "split-g",
+    from: "bank",
+    amount: 1.23,
+    name: "Trip",
+    split: "g",
+    orig: { cur: "JPY", amount: 200, rate: 0.00615 },
+    parts: [
+      { category: "Food", amount: 0.74 },
+      { category: "", amount: 0.49 },
+    ],
+  });
+
+  it("changes only the name, date, account and notes of a completed split's transaction", () => {
+    const x = { ...s, moves: [shared] };
+    const d = patchDraft(x, moveDraftOf(x, shared, null), { name: "Weekend", from: "cash" }, null);
+    expect(moveDraftProblem(x, d)).toBe("");
+    expect(draftMove(x, d, "split-g")).toEqual({
+      ...shared,
+      name: "Weekend",
+      from: "cash",
+      updated: today(),
+    });
+    expect(moveDraftProblem(x, { ...d, from: "usd" })).toBe("Choose an account in EUR.");
+  });
+
+  it("is never rebuilt once its record is gone", () => {
+    const x = { ...s, moves: [shared] };
+    const d = moveDraftOf(x, shared, null);
+    expect(goneProblem(x, d, "split-g")).toBe("");
+    expect(goneProblem(s, d, "split-g")).toBe("This transaction was deleted.");
+    expect(() => draftMove(s, d, "split-g")).toThrow("This transaction was deleted.");
+  });
+});
+
+describe("a look at Income", () => {
+  it("brings a move's amount back after a look at Income", () => {
+    const start = patchDraft(
+      s,
+      newMoveDraft(s, { kind: "move", to: "usd" }, null),
+      { money: { text: "80", inCur: "EUR", rate: "", rateSet: false } },
+      null,
+    );
+    const d = patchDraft(s, start, { arrives: "100", arrivesSet: true }, null);
+    const income = patchDraft(s, d, { kind: "income" }, null);
+    expect(income.money).toMatchObject({ text: "100", inCur: "USD" });
+    expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
+    const typedIn = patchDraft(s, income, { money: { ...income.money, text: "120" } }, null);
+    expect(patchDraft(s, typedIn, { kind: "move" }, null).money.text).toBe("120");
+  });
+
+  it("leaves a side that was not chosen yet empty", () => {
+    const d = newMoveDraft(s, { kind: "move" }, null);
+    const income = patchDraft(s, d, { kind: "income" }, null);
+    expect(income.to).toBe("bank");
+    expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
+  });
+});
+
+/* The editor asks before discarding only when this differs. */
+describe("switching type and back", () => {
+  const through = (d: MoveDraft, ...kinds: MoveDraft["kind"][]) =>
+    kinds.reduce((next, kind) => patchDraft(s, next, { kind }, null), d);
+  const saved = (kind: "spend" | "income", id: string) => {
+    const side = kind === "spend" ? { from: id } : { to: id };
+    return moveDraftOf(s, move({ id: "m", kind, amount: 5, name: "x", ...side }), null);
+  };
+
+  it("leaves a saved income unchanged after a look at Move", () => {
+    for (const id of ["bank", "usd"]) {
+      const d = saved("income", id);
+      expect(contentOf(through(d, "move", "income"))).toBe(contentOf(d));
+    }
+  });
+
+  it("leaves a saved spending unchanged after Move, Income and back", () => {
+    for (const id of ["bank", "usd"]) {
+      const d = saved("spend", id);
+      expect(contentOf(through(d, "move", "income", "spend"))).toBe(contentOf(d));
+    }
+  });
+
+  it("leaves a new transaction unchanged after Move, Income and back", () => {
+    const d = newMoveDraft(s, undefined, null);
+    expect(contentOf(through(d, "move", "income", "spend"))).toBe(contentOf(d));
   });
 });
