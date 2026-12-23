@@ -166,6 +166,13 @@ describe("move words", () => {
     expect(moveSigned(s, { ...m, toAmount: 7 }, "lost")).toBe("+7");
   });
 
+  it("reads a missing amount of an unknown account as zero", () => {
+    const s = full();
+    const synced = move({ id: "m", kind: "move", from: "gone", to: "lost" });
+    const m = { ...synced, amount: undefined as unknown as number };
+    expect([moveSigned(s, m), moveSigned(s, m, "gone")]).toEqual(["0", "−0"]);
+  });
+
   it("shows the date, the accounts and the amount as entered", () => {
     const s = full();
     const orig = { cur: "USD" as const, amount: 50, rate: 0.8 };

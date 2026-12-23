@@ -247,7 +247,7 @@ export function moveTitle(s: AppState, m: Move): string {
 function sideText(s: AppState, m: Move, side: "from" | "to"): string {
   const a = accountById(s, m[side]);
   if (a) return moneyMinor(sideMinor(s, m, side), a.currency);
-  const amount = side === "to" ? (m.toAmount ?? m.amount) : m.amount;
+  const amount = (side === "to" ? (m.toAmount ?? m.amount) : m.amount) ?? 0;
   return amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
