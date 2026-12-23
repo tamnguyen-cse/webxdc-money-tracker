@@ -8,6 +8,7 @@
 
 import { type Account, type AppState, type Move, today } from "@/lib/model";
 import { isCode, minor, moneyMinor, unitOf } from "@/lib/money";
+import { coveredSplits } from "@/lib/splits";
 
 /* Later than any date a move can carry, to count the future ones too. */
 const ALL_DATES = "9999-12-31";
@@ -92,16 +93,28 @@ export function setBalance(
 export const currencyLocked = (s: AppState, id: string): boolean =>
   s.moves.some((m) => m.from === id || m.to === id);
 
-/** "" or why the account cannot be archived: money is on it today, or will be. */
+/* "" or why an account that covers a split in progress has to stay. */
+function coverProblem(s: AppState, id: string): string {
+  const covered = coveredSplits(s, id);
+  if (!covered.length) return "";
+  const what =
+    covered.length === 1
+      ? `the split “${covered[0]?.name}”`
+      : `${covered.length} splits in progress`;
+  return `It covers ${what}. Choose another account there first.`;
+}
+
+/** "" or why the account cannot be archived: money is on it today or will be, or it covers. */
 export function archiveProblem(s: AppState, id: string): string {
   const a = accountById(s, id);
   const left = balanceOf(s, id, today()) || balanceOf(s, id, ALL_DATES);
-  if (!a || !left) return "";
+  if (!a) return "";
+  if (!left) return coverProblem(s, id);
   return `Its balance is ${moneyMinor(left, a.currency)}. Move it or set it to zero first.`;
 }
 
 export const deleteProblem = (s: AppState, id: string): string =>
-  currencyLocked(s, id) ? "It has transactions, so it can only be archived." : "";
+  currencyLocked(s, id) ? "It has transactions, so it can only be archived." : coverProblem(s, id);
 
 function dropDefault(s: AppState, id: string): void {
   if (s.settings.defaultAccount === id) delete s.settings.defaultAccount;
