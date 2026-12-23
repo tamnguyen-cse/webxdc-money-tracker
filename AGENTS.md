@@ -111,8 +111,9 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **The app is offline.** webxdc blocks the network: no CDN, no web fonts, no remote images.
   The one request is `src/lib/fx.ts`'s exchange rates, which only a browser gets; inside the
   messenger it fails quietly and the user types the rate. Nothing may depend on it.
-- **Stored data that fails to parse is never overwritten.** `useAppData` shows the error and
-  keeps changes in memory, so a damaged or newer copy survives until it is handled.
+- **Stored text that fails to parse, or is not this app's data, is never overwritten.**
+  `useAppData` shows the error and keeps changes in memory, so that copy survives until it is
+  handled.
 - **The data lives under `money-tracker-v2`, and every load path reads it through `parseState`**
   (first load, the seed, Restore a backup). The app was not released when this shape was made, so
   it has no migrations. A later shape change after release adds a versioned migration there and
@@ -120,33 +121,23 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **A movement is stored once**, as one move with a `from` and a `to`. A second record for the
   other side, or a copy on the deal, drifts from the first and counts the money twice.
 - **Balances, interest and totals are derived, never stored** (`balances`, `loanState`,
-  `bookings`). A stored figure goes stale the moment an earlier move is edited or one arrives by
-  sync.
+  `bookings`), and so are a deal's schedule, overdue amounts and repayment splits. A stored
+  figure goes stale the moment an earlier move is edited or one arrives by sync.
 - **An account's currency is fixed once it has a movement** (`currencyLocked`). A move's amounts
   carry no currency of their own, so changing it would re-read every past amount.
 - **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
   Reading them as the current's or fund's side shows the amount as entered at a wrong rate in a
   wrong currency, and an edit writes that back.
-- **A deal's move is written only on the deal.** Its transaction page offers Open Loan, no Edit
-  or Delete: the transaction editor does not know the deal's sides and would break the entry. For
-  the same reason a deal's kind and currency are fixed once it has entries.
+- **A deal's move is written only on the deal.** Its transaction page offers Open Loan, Open Debt
+  or Open Investment, no Edit or Delete: the transaction editor does not know the deal's sides and
+  would break the entry. For the same reason a deal's kind and currency are fixed once it has
+  entries. An entry whose deal is gone has nowhere else to go, so its page offers Delete.
 - **Splits never write moves.** A share copied into the accounts is a second record that stays
   behind when the split changes, and a settle-up would read as spending or income.
 - **The Interest and Fees categories cannot be removed** (`SYSTEM_CATEGORIES`). A repayment
   books under those names, so without them it lands in a category the list does not have.
 - **Amounts are worked out in minor units** (`minor()`, `shareCents()`): cents, or whole yen and
   dong. Floats summed in whole units drift, and a split's shares stop adding up to the bill.
-- **A transaction with `split` is written only by its split** (`syncExpenseTxn`,
-  `syncPaymentTxn`). Its view offers no Edit; editing it by hand would be overwritten on the
-  split's next save.
-- **A transaction with `loan` is written only by its loan** (`syncLoanTxns`), as one with
-  `split` is by its split: its view offers Open Loan, no Edit, Archive or Delete. Editing it by
-  hand is undone on the loan's next save, which re-derives every one of them from the loan's
-  entries and terms; archiving it would survive that and drop its money from the totals. For
-  the same reason a deal's kind and currency are fixed once it has entries.
-- **Interest is derived from a loan's terms and entries, never stored** (`loanState`). Balances,
-  schedules, overdue amounts and repayment splits are worked out on each read; a stored figure
-  goes stale the moment an earlier entry is edited.
 - **`data/seed.js` is a classic script, loaded before the module.** Snaptic swaps in the real
   seed from `../_data/money-tracker/`; it must stay a plain file at `data/seed.js` in the build.
 - **Every page, pane, alert and menu registers with `useBackScreen`** (`@/ui`):
@@ -158,8 +149,9 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
   twice.
 - **A record's page stays open under the editor it opened** (`accountPageId`, `pageNav`,
-  `groupPageId`, `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its place would drop
-  the user on the tab behind.
+  `groupPageId`, `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its
+  place would drop the user on the tab behind. An account's page likewise stays under a
+  transaction, a deal (its `account`, kept by `fromAccount`) and Borrow opened from it.
 - **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
   (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
   are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
@@ -174,7 +166,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - Lint: `unicorn/no-array-sort` and `no-array-reverse` are off because every sorted array is a
   fresh copy and `toSorted()` needs ES2023, newer than some messenger web views.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
-  Loan; on a loan, Record repayment / payment / return), every other action in
+  Loan / Debt / Investment; on a loan, Record repayment / payment / return), every other action in
   its ⋯ menu, each confirmed by an alert. List rows only open the page.
 - Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the
