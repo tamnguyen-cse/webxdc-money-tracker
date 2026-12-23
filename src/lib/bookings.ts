@@ -1,13 +1,14 @@
 /**
- * What each move counts as. Spending and income book their own amount; a repayment books only
- * the interest and fees the engine found in it. Moving money between accounts books nothing.
+ * What each move counts as. Spending and income book their own amount, or one line per category
+ * for a move with `parts` (a completed split's); a repayment books only the interest and fees the
+ * engine found in it. Moving money between accounts books nothing.
  */
 
 import { accountById, sideMinor } from "@/lib/accounts";
 import { dealById, dealIdOf } from "@/lib/deals";
 import { type Split, loanSplits } from "@/lib/loans";
 import type { Account, AppState, Move } from "@/lib/model";
-import type { Cur } from "@/lib/money";
+import { type Cur, minor } from "@/lib/money";
 
 export type Booking = {
   move: string;
@@ -37,9 +38,15 @@ function plain(s: AppState, m: Move, kind: Booking["kind"]): Booking[] {
   const side = kind === "expense" ? "from" : "to";
   const a = accountById(s, m[side]);
   if (!a) return [];
-  const minor = sideMinor(s, m, side);
-  const line = { move: m.id, date: m.date, kind, category: m.category ?? "" };
-  return [{ ...line, account: a.id, minor, cur: a.currency }];
+  const line = { move: m.id, date: m.date, kind, account: a.id, cur: a.currency };
+  if (!m.parts?.length) {
+    return [{ ...line, category: m.category ?? "", minor: sideMinor(s, m, side) }];
+  }
+  return m.parts.map((p) => ({
+    ...line,
+    category: p.category,
+    minor: minor(p.amount, a.currency),
+  }));
 }
 
 /* A repayment's interest and fees, at the move's own rate when it used an account. */
@@ -59,13 +66,13 @@ function earned(s: AppState, m: Move, deal: Account, split: Split): Booking[] {
   ];
   return parts
     .filter(([, part]) => part > 0)
-    .map(([category, , minor]) => ({
+    .map(([category, , c]) => ({
       move: m.id,
       date: m.date,
       kind: deal.type === "debt" ? "expense" : "income",
       category,
       account: account?.id ?? "",
-      minor,
+      minor: c,
       cur: account?.currency ?? deal.currency,
     }));
 }

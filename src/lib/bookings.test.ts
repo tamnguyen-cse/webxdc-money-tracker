@@ -117,3 +117,20 @@ describe("bookings", () => {
     expect([bookings(noBank), bookings(noDeal)]).toEqual([[], []]);
   });
 });
+
+describe("a completed split's transaction", () => {
+  it("books a completed split by its parts", () => {
+    const parts = [
+      { category: "Food", amount: 120 },
+      { category: "", amount: 80 },
+    ];
+    const s = state({
+      accounts: [account({ id: "bank" })],
+      moves: [move({ id: "m", from: "bank", amount: 200, split: "g", parts })],
+    });
+    expect(lines(s)).toEqual([
+      ["expense", "Food", "bank", 12000, "EUR"],
+      ["expense", "", "bank", 8000, "EUR"],
+    ]);
+  });
+});

@@ -20,7 +20,7 @@ import {
 } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, money, moneyMinor } from "@/lib/money";
 import { loanState, owedNow } from "@/lib/loans";
-import { balances } from "@/lib/splits";
+import { balances, openSplits } from "@/lib/splits";
 
 /**
  * "paid $50.00 at 1 USD = 0.8621 EUR" for an amount entered in another currency; without `cur`,
@@ -58,14 +58,14 @@ export function last12(m: string): string[] {
 export const UNCATEGORISED = "Uncategorised";
 
 /**
- * What you are owed and what you owe over the live splits, each a positive amount in the main
+ * What you are owed and what you owe over the splits in progress, each a positive amount in the main
  * currency (splits with no rate left out).
  */
 export function splitsOwing(state: AppState, rates: Rates | null): { owed: number; owe: number } {
   const cur = state.settings.currency;
   let owed = 0;
   let owe = 0;
-  for (const g of live(state.groups)) {
+  for (const g of openSplits(state)) {
     const c = convertMinor(rates, balances(g)[ME] ?? 0, g.currency, cur);
     if (Number.isNaN(c)) continue;
     if (c > 0) owed += c;
@@ -211,7 +211,8 @@ function matchesPlace(m: Move, f: MoveFilter): boolean {
 
 function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean {
   const names = [m.from, m.to].filter(Boolean).map((id) => accountName(s, id));
-  const words = [moveTitle(s, m), m.notes, ...lines.map((b) => b.category), ...names];
+  const categories = lines.map((b) => b.category || UNCATEGORISED);
+  const words = [moveTitle(s, m), m.notes, ...categories, ...names];
   return words.join(" ").toLowerCase().includes(q);
 }
 

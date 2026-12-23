@@ -262,3 +262,20 @@ describe("an amount entered in another currency, on an account that is unknown",
     expect(moveMeta(s, m)).toBe("2026-12-01 · bank to Removed account · paid $100.00");
   });
 });
+
+describe("a completed split's transaction", () => {
+  const parts = [
+    { category: "Food", amount: 120 },
+    { category: "", amount: 80 },
+  ];
+  const s = state({
+    accounts: [account({ id: "bank" })],
+    moves: [move({ id: "m", from: "bank", amount: 200, split: "g", parts })],
+  });
+
+  it("finds uncategorised spending by its label, and counts only the part filtered", () => {
+    expect(ids(dailyMoves(s, { ...NO_FILTER, q: "uncategorised" }))).toEqual(["m"]);
+    const food = dailyBookings(s, { ...NO_FILTER, cat: "Food" });
+    expect(bookingTotals(food, "EUR", null).expense).toBe(12000);
+  });
+});
