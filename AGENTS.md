@@ -1,7 +1,7 @@
 # Money Tracker
 
-A webxdc mini app for personal income, expenses, transfers, shared bills (Halvsies-style
-splits) and loans and investments made outside banks, across accounts and ten currencies.
+A webxdc mini app for personal accounts, daily spending and income, shared bills (Halvsies-style
+splits) and loans and investments made outside banks, in ten currencies.
 Built with React 19, Vite 8 and Tailwind CSS v4, wearing
 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) components. It runs offline
 inside the messenger and keeps its data on the device. It is not a bank client: no account
@@ -24,6 +24,11 @@ Before writing UI with the kit, read the `liquid-glass` skill (its `SKILL.md`,
 `references/layout.md` and `references/components.md`), or https://liquidglass.onemorethink.dev/llms-full.txt
 where that skill is not installed.
 
+**Read `docs/brainstorms/accounts-redesign-requirements.md` before doing product work.** It is
+the source of truth for scope and the data model; the interest rules are in
+`docs/brainstorms/finances-tab-requirements.md`. Its Finances warnings, assets, pawning and
+covering a split are not built yet: do not add their types or fields unprompted.
+
 ## Stack
 
 React 19, Vite 8 (Rolldown), Tailwind CSS v4 (`@tailwindcss/vite`), TypeScript 7, Vitest,
@@ -36,16 +41,20 @@ oxlint, oxfmt, pnpm 11 on Node 22. The kit takes behaviour from UI SDK
 pnpm install     # after cloning; then `prek install`
 pnpm dev         # local dev server; `pnpm dev --host` to open it on a phone on the same Wi-Fi
 pnpm check       # typecheck, lint, format:check, test: the pre-commit gate
-pnpm build       # production build into dist/
-pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE (build.sh)
+pnpm build       # production build into dist/, then copied to the app root (committed)
+pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (build.sh)
 ```
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Transactions, Splits, Finances, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
-| `src/components/*-view.tsx` | Transactions, Splits, Finances, Summary, Settings |
+| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Splits, Finances, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
+| `src/components/*-view.tsx` | Daily, Splits, Finances, Summary, Settings, and an account's and a loan's page |
+| `src/components/account-row.tsx` | The accounts strip at the top of Daily |
+| `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
+| `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
+| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account and category options |
 | `src/components/finances-view.tsx` | The Finances tab: Loans and Investments, band, filters, list |
 | `src/components/loan-view.tsx` | A loan's or investment's page: what is owed, schedule, history, actions |
 | `src/components/loan-entry-sheet.tsx` | The pane to record a payment, lend more or add a charge |
@@ -59,17 +68,21 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 | `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at the Style block's pin |
 | `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, the `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
 | `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
-| `src/lib/model.ts` | Data model, migrations (`upgrade`), load and save (tested) |
+| `src/lib/model.ts` | Types, default categories, reading outside data (`parseState`), load and save (tested) |
+| `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()` |
 | `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
-| `src/lib/splits.ts` | Shares, balances, settle-up, the transactions a split writes (tested) |
+| `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
+| `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`; the account side of an entry being edited (tested) |
+| `src/lib/bookings.ts` | What each move counts as: the spending and income lines (tested) |
+| `src/lib/move-draft.ts` | The transaction editor's draft, its problems and the move it makes (tested) |
+| `src/lib/splits.ts` | Shares, balances, settle-up (tested) |
 | `src/lib/loans.ts` | Interest engine: balances, schedules, repayment splits, due soon, terms checks (tested) |
-| `src/lib/loan-txns.ts` | The transactions a loan writes (tested) |
-| `src/lib/linked.ts` | Writes the transactions owned by another record; splits and loans use it |
-| `src/lib/ledger.ts` | Filters and totals over Transactions, the Summary's months, the Finances band's loan totals |
+| `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan totals (tested) |
+| `src/lib/storage.ts` | The keys the app writes, the size line, Erase |
 | `src/lib/fx.ts` | Exchange rates: fetched at most every 12 h, cached under `money-tracker-fx` |
 | `src/lib/nav.ts` | Which pane is open (`Nav`) and what every view gets (`Ctx`) |
 | `src/lib/use-app-data.ts` | React state over localStorage, saving on every change |
-| `public/data/seed.js` | The starting data of a fresh install (`window.MT_SEED`), synthetic sample only |
+| `data/seed.js` | The starting data of a fresh install (`window.MT_SEED`), synthetic sample only; `public/data` links to it for the dev server |
 | `public/icon.png` | A symlink to `icon.png`, so the page can show it in dev and in the build |
 | `manifest.toml`, `icon.png` | The `.xdc`'s name and icon; `build.sh` puts them at its root |
 
@@ -92,19 +105,35 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 - **A toast waits for the dialog it follows to close** (`AFTER_DIALOG_MS`), and the toast's
   page lean is warmed while idle (`useWarmToasts`). Two glass motions in the same frames, or a
   first toast that builds its WebGL context mid-motion, stutter on a phone.
-- **`base: "./"` in `vite.config.ts` stays.** The messenger serves the `.xdc` from its own root;
-  absolute `/assets/…` paths load nothing there.
+- **`base: ""` and the `plain-relative-paths` plugin in `vite.config.ts` stay.** The messenger
+  serves the `.xdc` from its own root, where absolute paths load nothing, and the Snaptic packer
+  refuses a leading `./`.
 - **The app is offline.** webxdc blocks the network: no CDN, no web fonts, no remote images.
   The one request is `src/lib/fx.ts`'s exchange rates, which only a browser gets; inside the
   messenger it fails quietly and the user types the rate. Nothing may depend on it.
 - **Stored data that fails to parse is never overwritten.** `useAppData` shows the error and
-  keeps changes in memory, so a newer or damaged copy survives until it is handled. A data
-  model change adds a migration (below); never change `STORAGE_KEY` to reset.
-- **The data model and `STORAGE_KEY` (`money-tracker-v1`) are the Prism build's (1.3.0),
-  extended only by migrations.** Data saved by any earlier version loads as it is. A change
-  goes through a new migration with its own version flag in `upgrade()` (`_settingsV`, `_curV`,
-  `_loanV` so far), which every load path calls (first load, the seed, Restore a backup).
-  Changing the key or the shape in place strands every phone's data.
+  keeps changes in memory, so a damaged or newer copy survives until it is handled.
+- **The data lives under `money-tracker-v2`, and every load path reads it through `parseState`**
+  (first load, the seed, Restore a backup). The app was not released when this shape was made, so
+  it has no migrations. A later shape change after release adds a versioned migration there and
+  keeps the key; a new key or a changed shape in place strands every phone's data.
+- **A movement is stored once**, as one move with a `from` and a `to`. A second record for the
+  other side, or a copy on the deal, drifts from the first and counts the money twice.
+- **Balances, interest and totals are derived, never stored** (`balances`, `loanState`,
+  `bookings`). A stored figure goes stale the moment an earlier move is edited or one arrives by
+  sync.
+- **An account's currency is fixed once it has a movement** (`currencyLocked`). A move's amounts
+  carry no currency of their own, so changing it would re-read every past amount.
+- **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
+  Reading them as the current's or fund's side shows the amount as entered at a wrong rate in a
+  wrong currency, and an edit writes that back.
+- **A deal's move is written only on the deal.** Its transaction page offers Open Loan, no Edit
+  or Delete: the transaction editor does not know the deal's sides and would break the entry. For
+  the same reason a deal's kind and currency are fixed once it has entries.
+- **Splits never write moves.** A share copied into the accounts is a second record that stays
+  behind when the split changes, and a settle-up would read as spending or income.
+- **The Interest and Fees categories cannot be removed** (`SYSTEM_CATEGORIES`). A repayment
+  books under those names, so without them it lands in a category the list does not have.
 - **Amounts are worked out in minor units** (`minor()`, `shareCents()`): cents, or whole yen and
   dong. Floats summed in whole units drift, and a split's shares stop adding up to the bill.
 - **A transaction with `split` is written only by its split** (`syncExpenseTxn`,
@@ -128,8 +157,8 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   whole app over it. A press on the alert counts as a press outside the pane under it, so
   `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
   twice.
-- **A record's page stays open under the editor it opened** (`txnPageId`, `groupPageId`,
-  `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its place would drop
+- **A record's page stays open under the editor it opened** (`accountPageId`, `pageNav`,
+  `groupPageId`, `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its place would drop
   the user on the tab behind.
 - **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
   (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
@@ -143,10 +172,9 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
 ## Conventions
 
 - Lint: `unicorn/no-array-sort` and `no-array-reverse` are off because every sorted array is a
-  fresh copy and `toSorted()` needs ES2023, newer than some messenger web views; `_settingsV`,
-  `_curV` and `_loanV` are allowed dangling underscores because they are stored field names.
+  fresh copy and `toSorted()` needs ES2023, newer than some messenger web views.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
-  Split, or Open Loan; on a loan, Record repayment / payment / return), every other action in
+  Loan; on a loan, Record repayment / payment / return), every other action in
   its ⋯ menu, each confirmed by an alert. List rows only open the page.
 - Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the
@@ -163,4 +191,7 @@ pnpm xdc         # build, then pack dist/ with manifest.toml, icon.png, LICENSE 
   install scripts.
 - The app's research (`README.local.md`, `notes.md`, `sources.md`) is gitignored; real data
   lives in `../_data/<app>/`, never in this public repo.
+- Release step: the app's Snaptic bot entry (`bot.toml`) needs
+  `state_key = "money-tracker-v2"` and `collections = ["accounts", "moves", "groups"]`, and the
+  real seed needs the new shape. Without this nothing syncs.
 - Never `rm -rf`; use `trash`. Never `git push --force`.

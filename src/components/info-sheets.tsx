@@ -10,25 +10,36 @@ import { GlassDialogClose } from "@/ui";
    every build handed out: the top one is the version shown everywhere. */
 
 const ABOUT = {
-  summary: "Track your income, expenses, shared bills and loans across accounts and currencies.",
+  summary: "Track your accounts, spending, shared bills and loans in ten currencies.",
   features: [
-    "Transactions: log expenses, income and transfers — type 12.5+8 and it adds up — with " +
-      "categories, accounts and ten currencies.",
+    "Accounts: your currents (a bank, cash, a wallet) and funds, each with its own balance and " +
+      "page, a purpose in your words and, on a fund, a target.",
+    "Daily: spending, income and moves between accounts — type 12.5+8 and it adds up — with " +
+      "categories, a default account for daily spending, and ways out when one is overspent.",
     "Splits: share bills with people (even, by shares or exact amounts), see live balances, " +
-      "and settle up in the fewest payments; your share lands in Transactions automatically.",
+      "and settle up in the fewest payments.",
     "Finances: keep what you lent, borrowed or invested outside banks, with interest and " +
       "payment schedules worked out for you.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
       "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
-    "Archive transactions, splits, loans and investments you no longer need, and bring them " +
-      "back any time.",
-    "Settings: pick your main currency, refresh exchange rates, and edit categories and accounts.",
+    "Archive accounts, splits, loans and investments you no longer need, and bring them back " +
+      "any time.",
+    "Settings: pick your main currency, refresh exchange rates, and edit categories.",
   ],
 };
 
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions
    table. */
 const CHANGES = [
+  {
+    v: "3.0.0",
+    date: "2026-12-23",
+    what:
+      "Accounts have balances and pages of their own, and the Daily tab replaces " +
+      "Transactions, with a default account and an alert when one is overspent. Money moved " +
+      "between accounts is no longer spending or income, each loan payment names its account, " +
+      "and splits no longer add to your transactions. Older data and backups are not read.",
+  },
   {
     v: "2.2.0",
     date: "2026-12-21",
@@ -91,25 +102,31 @@ export const APP_VERSION = CHANGES[0]?.v ?? "";
 
 const HELP: [string, string][] = [
   [
-    "Set your currency and accounts",
-    "Settings (the gear in the title bar): pick your main currency, then add your accounts " +
-      "(names and currencies only — never account numbers) and categories.",
+    "Set your currency and categories",
+    "Settings (the gear in the title bar): pick your main currency and edit the categories.",
+  ],
+  [
+    "Add your accounts",
+    "Daily → New account: a Current for everyday money or a Fund for one purpose, with its " +
+      "currency and balance now (never an account number). Its page’s ⋯ menu sets the balance " +
+      "again and picks the default for daily spending.",
   ],
   [
     "Record a transaction",
-    "Transactions → +: choose Expense, Income or Transfer, enter the amount (12.5+8 adds up), " +
-      "pick the account and category, then Save. Paid in another currency? Pick it and check " +
-      "or type the rate.",
+    "Daily → +: choose Spending, Income or Move, enter the amount (12.5+8 adds up), pick the " +
+      "account and category, then Save. Paid in another currency? Pick it and check or type " +
+      "the rate. An overspent account’s page offers Add income, Move money and Borrow.",
   ],
   [
     "Split a shared bill",
     "Splits → +: add people and the currency, then add expenses (even, by shares or exact). " +
-      "Your share lands in Transactions; press Record on a settle-up line once it is paid.",
+      "Press Record on a settle-up line once it is paid. Splits do not change your accounts.",
   ],
   [
     "Keep a loan or investment",
-    "Finances → Loans or Investments → +: name the person, the amount and the terms. Open it " +
-      "to record each repayment or return; the app works out the interest and what is due.",
+    "Finances → Loans or Investments → +: name the person, the amount and the terms. Each " +
+      "amount names the account it left or entered, or none. Open it to record each " +
+      "repayment or return; the app works out the interest and what is due.",
   ],
   [
     "Review your month",
@@ -118,8 +135,9 @@ const HELP: [string, string][] = [
   ],
   [
     "Archive and back up",
-    "A record's ⋯ menu archives it, hiding it without losing it; the filter menu shows the " +
-      "archive. Settings → Make a backup saves everything in one file.",
+    "The ⋯ menu of an account, split, loan or investment archives it, hiding it without " +
+      "losing it; the filter menu shows the archive. Settings → Make a backup saves " +
+      "everything in one file.",
   ],
 ];
 
