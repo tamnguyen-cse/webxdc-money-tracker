@@ -16,7 +16,7 @@ import {
   dailyMoves,
   missingNote,
 } from "@/lib/ledger";
-import { type AppState, monthName, plural, today } from "@/lib/model";
+import { type Account, type AppState, monthName, plural, today } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import {
@@ -175,44 +175,51 @@ function Filters({ data, f, set, shelf, onShelf, filtered, onClear }: FiltersPro
   );
 }
 
-/* The balances of the currents and funds in use, in `cur`; those with no rate are left out. */
-function totalBalance(s: AppState, cur: Cur, rates: Rates | null) {
-  const held = balances(s, today());
+/* The sum of these accounts' balances in `cur`; those with no rate are left out and counted. */
+function sumIn(held: Map<string, number>, list: Account[], cur: Cur, rates: Rates | null) {
   let total = 0;
-  let counted = 0;
   let missing = 0;
-  for (const a of everydayAccounts(s)) {
+  for (const a of list) {
     const own = held.get(a.id) ?? 0;
     const c = own ? convertMinor(rates, own, a.currency, cur) : 0;
     if (Number.isNaN(c)) missing++;
-    else {
-      total += c;
-      counted++;
-    }
+    else total += c;
   }
-  return { value: counted ? moneyMinor(total, cur) : "—", missing };
+  return { total, missing };
 }
 
-function bandFigures(data: AppState, rates: Rates | null) {
+const leftOutNote = (what: string, n: number) =>
+  n ? `${what} leaves out ${plural(n, "account")} (no exchange rate yet).` : "";
+
+/** The band's figures, what is left in archived accounts, and what had no rate. */
+export function bandFigures(data: AppState, rates: Rates | null) {
   const cur = data.settings.currency;
   const month = { ...NO_FILTER, month: today().slice(0, 7) };
   const sums = bookingTotals(dailyBookings(data, month), cur, rates);
-  const held = totalBalance(data, cur, rates);
+  const held = balances(data, today());
+  const inUse = everydayAccounts(data);
+  const now = sumIn(held, inUse, cur, rates);
+  const shelved = everydayAccounts(data, true).filter((a) => held.get(a.id));
+  const old = sumIn(held, shelved, cur, rates);
   const figure = (c: number) => (c ? moneyMinor(c, cur) : "—");
   const notes = [
-    held.missing
-      ? `The total leaves out ${plural(held.missing, "account")} (no exchange rate yet).`
-      : "",
+    leftOutNote("The total", now.missing),
+    leftOutNote("The archived figure", old.missing),
     sums.missing
       ? `This month leaves out ${plural(sums.missing, "transaction")} (no exchange rate yet).`
       : "",
   ];
   return {
     stats: [
-      { value: held.value, label: "in accounts" },
+      {
+        value: inUse.length > now.missing ? moneyMinor(now.total, cur) : "—",
+        label: "in accounts",
+      },
       { value: figure(sums.expense), label: "spent this month" },
       { value: figure(sums.income), label: "income this month" },
     ],
+    archived:
+      shelved.length > old.missing ? `${moneyMinor(old.total, cur)} in archived accounts` : "",
     note: notes.filter(Boolean).join(" "),
   };
 }
@@ -278,6 +285,7 @@ export function DailyView({ ctx }: { ctx: Ctx }) {
         kicker="Your money"
         stats={band.stats}
       >
+        {band.archived && <p className="px-1 text-sm text-white/80">{band.archived}</p>}
         <AccountRow ctx={ctx} shelf={shelf} />
         <ListTools
           query={f.q}

@@ -26,6 +26,9 @@ export function accountPageId(n: Nav): string | null {
   if (n?.kind === "account" || n?.kind === "set-balance") return n.id;
   if (n?.kind === "account-edit") return n.fromView ? n.id : null;
   if (n?.kind === "move" || n?.kind === "move-edit") return n.account ?? null;
+  if (n?.kind === "loan" || n?.kind === "loan-entry") return n.account ?? null;
+  // Borrow has only its preset, and stays over the page it was asked from
+  if (n?.kind === "loan-edit") return n.account ?? n.preset?.account ?? null;
   return null;
 }
 

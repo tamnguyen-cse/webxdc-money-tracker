@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { Colour } from "@/lib/model";
+import { COLOURS, type Colour } from "@/lib/model";
 
 /* Plain building blocks: the panels, rows and fields that hold the glass controls. Glass goes
    on the controls; everything here is ordinary markup with its own background. */
@@ -13,6 +13,37 @@ export function Pill({ text, colour }: { text: string; colour: Colour }) {
     >
       {text}
     </span>
+  );
+}
+
+/** The colour of an account: a row of swatches. */
+export function ColourChoice({
+  value,
+  onChange,
+}: {
+  value: Colour;
+  onChange: (c: Colour) => void;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Colour"
+      className="grid grid-cols-5 justify-items-center gap-2"
+    >
+      {COLOURS.map((c) => (
+        <button
+          key={c}
+          type="button"
+          role="radio"
+          aria-checked={value === c}
+          aria-label={c}
+          onClick={() => onChange(c)}
+          className="grid size-8 place-items-center rounded-full ring-blue-500 aria-checked:ring-2"
+        >
+          <span className="size-5 rounded-full" style={{ background: `var(--tag-${c}-tx)` }} />
+        </button>
+      ))}
+    </div>
   );
 }
 

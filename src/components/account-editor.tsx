@@ -2,7 +2,7 @@ import { useRef, useState } from "react";
 
 import { curOptions } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
-import { Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
+import { ColourChoice, Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
 import {
   accountById,
   addAccount,
@@ -25,7 +25,7 @@ import {
   calcClean,
   calcInvalid,
   minor,
-  money,
+  readAs,
   readCalc,
   roundCur,
   unitOf,
@@ -121,12 +121,6 @@ export function saveAccount(
   if (isNew && d.balance.trim()) setBalance(s, id, readCalc(d.balance).n, today(), uid());
 }
 
-/** "= €1.00": the text as `calc` reads it, where "1,000" is one; "" until it can be read. */
-export function readAs(text: string, cur: Cur): string {
-  const { n } = readCalc(text);
-  return Number.isNaN(n) ? "" : `= ${money(n, cur)}`;
-}
-
 /* A full keyboard, not the decimal pad: iOS's pad has no minus. */
 function AmountField({
   label,
@@ -158,30 +152,6 @@ function AmountField({
     <div className="flex flex-col items-end gap-1">
       {input}
       {read && <span className="text-sm text-neutral-500 tabular-nums">{read}</span>}
-    </div>
-  );
-}
-
-function ColourChoice({ value, onChange }: { value: Colour; onChange: (c: Colour) => void }) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Colour"
-      className="grid grid-cols-5 justify-items-center gap-2"
-    >
-      {COLOURS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={value === c}
-          aria-label={c}
-          onClick={() => onChange(c)}
-          className="grid size-8 place-items-center rounded-full ring-blue-500 aria-checked:ring-2"
-        >
-          <span className="size-5 rounded-full" style={{ background: `var(--tag-${c}-tx)` }} />
-        </button>
-      ))}
     </div>
   );
 }

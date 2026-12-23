@@ -2,7 +2,7 @@ import { confirmArchive, confirmDelete, tell } from "@/components/ask";
 import { ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
 import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
-import { accountById, archiveAccount } from "@/lib/accounts";
+import { accountById, accountName, archiveAccount } from "@/lib/accounts";
 import { balanceChange } from "@/lib/deal-draft";
 import { dealById, removeDeal } from "@/lib/deals";
 import {
@@ -27,7 +27,7 @@ import {
   today,
 } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
-import type { Ctx, Nav } from "@/lib/nav";
+import { type Ctx, type Nav, carried } from "@/lib/nav";
 import { inMessenger, shareText } from "@/lib/webxdc";
 import { GlassButton, TINTED } from "@/ui";
 
@@ -328,14 +328,14 @@ function LoanBody({ ctx, loan, st, asOf }: { ctx: Ctx; loan: Loan; st: LoanState
   );
 }
 
-function LoanPage({ ctx, loan }: { ctx: Ctx; loan: Loan }) {
+function LoanPage({ ctx, loan, crumb }: { ctx: Ctx; loan: Loan; crumb: string }) {
   const asOf = today();
   const st = loanState(loan, asOf);
   const act = loanActions(ctx, loan, st);
   return (
     <RecordPage
       open
-      crumb="Finances"
+      crumb={crumb}
       title={loanLabel(loan)}
       main={<MainAction ctx={ctx} loan={loan} act={act} />}
       more={moreActions(ctx, loan, st, act)}
@@ -349,5 +349,8 @@ function LoanPage({ ctx, loan }: { ctx: Ctx; loan: Loan }) {
 /** A loan's or investment's own page: what is owed, its schedule and its history. */
 export function LoanView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const loan = dealById(ctx.data, loanPageId(nav));
-  return loan ? <LoanPage ctx={ctx} loan={loan} /> : null;
+  const onDeal = nav?.kind === "loan" || nav?.kind === "loan-edit" || nav?.kind === "loan-entry";
+  const account = onDeal ? nav.account : undefined;
+  const crumb = account ? accountName(ctx.data, account) : "Finances";
+  return loan ? <LoanPage ctx={carried(ctx, account)} loan={loan} crumb={crumb} /> : null;
 }

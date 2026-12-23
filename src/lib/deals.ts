@@ -36,10 +36,12 @@ const DEAL_COLOUR: Record<DealType, Colour> = {
   investment: "purple",
 };
 
+export const defaultColour = (kind: LoanKind): Colour => DEAL_COLOUR[DEAL_TYPE[kind]];
+
 export const isDeal = (a: Account): boolean =>
   a.type === "loan" || a.type === "debt" || a.type === "investment";
 
-const isEntry = (m: Move): m is Move & { kind: LoanEntryKind } =>
+export const isEntry = (m: Move): m is Move & { kind: LoanEntryKind } =>
   m.kind === "lend" || m.kind === "repay" || m.kind === "charge";
 
 /* A loan or investment receives what is lent and charged and pays repayments; a debt mirrors. */
@@ -111,7 +113,8 @@ export function entrySide(s: AppState, entryId: string): EntrySide {
   return id ? { account: id, amount: amountOn(m, side) } : none;
 }
 
-export function writeDeal(s: AppState, loan: Loan): void {
+/** `color` is the one picked; without it the deal keeps its own, or takes its type's. */
+export function writeDeal(s: AppState, loan: Loan, color?: Colour): void {
   const type = DEAL_TYPE[loan.kind];
   const i = s.accounts.findIndex((a) => a.id === loan.id);
   const next: Account = {
@@ -119,7 +122,7 @@ export function writeDeal(s: AppState, loan: Loan): void {
     id: loan.id,
     type,
     name: loan.name || loan.person,
-    color: s.accounts[i]?.color ?? DEAL_COLOUR[type],
+    color: color ?? s.accounts[i]?.color ?? DEAL_COLOUR[type],
     currency: loan.currency,
     purpose: loan.notes,
     updated: loan.updated,

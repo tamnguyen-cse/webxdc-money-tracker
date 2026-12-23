@@ -5,7 +5,7 @@ import { AccountRows, ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-s
 import { MoneyFields } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, DangerButton, Hint, Row, Rows, fieldClass } from "@/components/ui";
-import { archiveAccount, defaultAccountId } from "@/lib/accounts";
+import { archiveAccount } from "@/lib/accounts";
 import {
   type SavedSide,
   type SideDraft,
@@ -13,6 +13,7 @@ import {
   balanceChange,
   savedSideDraft,
   sideResult,
+  startAccount,
 } from "@/lib/deal-draft";
 import { type EntrySide, dealById, entrySide, writeEntry } from "@/lib/deals";
 import { historyProblem, loanState, maxPayment } from "@/lib/loans";
@@ -28,7 +29,7 @@ import {
 } from "@/lib/model";
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { minor, money, moneyMinor, unitOf } from "@/lib/money";
-import { type Ctx, type Nav, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, carried, useLatest } from "@/lib/nav";
 import { GlassDialogClose, Switch } from "@/ui";
 
 type EntryDraft = {
@@ -62,7 +63,7 @@ function entryDraft(
   const owed = st ? st.overdue || (st.next ? leftOf(st.next) : 0) : 0;
   const due = owed / unitOf(loan.currency);
   const amount = moneyDraft(due ? { amount: due } : null, loan.currency, rates);
-  const side = { account: defaultAccountId(data), typed: null };
+  const side = { account: startAccount(data), typed: null };
   return { date, notes: "", spread: true, money: amount, side };
 }
 
@@ -174,6 +175,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   );
   const text = entryText(loan, kind, !!original);
   const paidOff = useRef(false);
+  const at = carried(ctx, value?.account);
 
   const save = () => {
     setTried(true);
@@ -189,10 +191,10 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     if (!paidOff.current) ctx.notify(text.saved);
   };
 
-  const back = () => ctx.go(loan ? { kind: "loan", id: loan.id } : null);
+  const back = () => at.go(loan ? { kind: "loan", id: loan.id } : null);
   const onClose = (v: string) => {
     back();
-    if (v === "save" && paidOff.current && loan) void offerArchive(ctx, loan, text.saved);
+    if (v === "save" && paidOff.current && loan) void offerArchive(at, loan, text.saved);
   };
 
   const remove = async () => {

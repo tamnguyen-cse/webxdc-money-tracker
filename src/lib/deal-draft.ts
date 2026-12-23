@@ -3,11 +3,18 @@
  * account amount is, and which balances a delete would change.
  */
 
-import { accountById, balances } from "@/lib/accounts";
+import { accountById, balances, defaultAccountId, everydayAccounts } from "@/lib/accounts";
 import type { EntrySide } from "@/lib/deals";
 import { type AppState, today } from "@/lib/model";
 import { type MoneyDraft, crossAmount, moneyResult, typedAmount } from "@/lib/money-draft";
 import { type Cur, type Rates, calcInvalid, readCalc, roundCur } from "@/lib/money";
+
+/** The account of a new entry before one is chosen, when there is no default to start on. */
+export const NOT_CHOSEN = "?";
+
+/** The default account; without one the user is asked, unless there is nothing to choose. */
+export const startAccount = (s: AppState): string =>
+  defaultAccountId(s) || (everydayAccounts(s).length ? NOT_CHOSEN : "");
 
 /** The account of an entry as the pane holds it: `account` is "" for none. */
 export type SideDraft = {
@@ -77,6 +84,14 @@ function followed(amount: number, cur: Cur, input: SideInput, saved?: SavedSide)
   return roundCur((amount * saved.amount) / saved.entryAmount, cur);
 }
 
+/* A saved rate holds for every account in the saved one's currency. An account that has not
+   arrived has no currency to compare, so only its id can match it. */
+function savedFor(s: AppState, account: string, saved?: SavedSide): SavedSide | undefined {
+  if (!saved || account === saved.account) return saved;
+  const cur = accountById(s, account)?.currency;
+  return cur && cur === accountById(s, saved.account)?.currency ? saved : undefined;
+}
+
 const amountNeeded = (cur: Cur) => `Type the amount in ${cur}.`;
 
 /** What the field shows and what Save writes for the account. */
@@ -84,8 +99,11 @@ export function sideResult(s: AppState, draft: SideDraft, input: SideInput): Sid
   const { account, typed } = draft;
   const { money, cur: dealCur } = input;
   const { amount } = moneyResult(money, dealCur);
+  if (account === NOT_CHOSEN) {
+    return hidden(account, 0, "Choose an account, or Not from an account.");
+  }
   if (!account) return hidden(account, 0);
-  const saved = input.saved?.account === account ? input.saved : undefined;
+  const saved = savedFor(s, account, input.saved);
   const cur = accountById(s, account)?.currency;
   if (!cur) return saved ? unarrived(account, amount, saved) : hidden(account, amount);
   if (cur === dealCur) return hidden(account, amount);

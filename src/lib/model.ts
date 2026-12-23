@@ -273,6 +273,24 @@ export const looksLikeData = (v: unknown): boolean =>
 export const isOldBackup = (v: unknown): boolean =>
   Array.isArray(obj(v).transactions) && !Array.isArray(obj(v).accounts);
 
+/** A backup file's data, or the title and detail of why it can't be restored. */
+export function readBackup(v: unknown): AppState | [string, string] {
+  if (isOldBackup(v)) {
+    return [
+      "This backup is from an older version.",
+      "It can't be restored here. Nothing was changed.",
+    ];
+  }
+  const not = "The file is not a Money Tracker backup.";
+  if (!looksLikeData(v)) return [not, "It has no list of accounts."];
+  try {
+    return parseState(v);
+  } catch (error) {
+    console.warn("Backup could not be read:", error);
+    return [not, "Some of its records can't be read. Nothing was changed."];
+  }
+}
+
 /**
  * Reads the app's data. Nothing stored: the seed (data/seed.js) on a fresh install.
  *

@@ -139,6 +139,16 @@ export function readCalc(text: string): { n: number; expr: string } {
   return { n, expr: t && hasOp(t) && !Number.isNaN(n) ? t : "" };
 }
 
+/** "= €1.00": the text as `calc` reads it, where "1,000" is one; "" until it can be read. */
+export function readAs(text: string, cur: Cur): string {
+  const { n } = readCalc(text);
+  return Number.isNaN(n) ? "" : `= ${money(n, cur)}`;
+}
+
+/** A comma reads as a decimal point, so a text holding one says what it was read as. */
+export const commaRead = (text: string, cur: Cur): string =>
+  text.includes(",") ? readAs(text, cur) : "";
+
 /** True when the field holds text that cannot be worked out. */
 export const calcInvalid = (text: string): boolean =>
   text.trim() !== "" && Number.isNaN(calc(text));

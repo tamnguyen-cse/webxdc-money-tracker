@@ -3,6 +3,7 @@ import { accountOptions } from "@/components/pickers";
 import { Row, Select } from "@/components/ui";
 import { accountName } from "@/lib/accounts";
 import {
+  NOT_CHOSEN,
   type SavedSide,
   type SideDraft,
   type SideInput,
@@ -41,7 +42,9 @@ export const ENTRY_WORDS: Record<LoanEntryKind, Record<LoanKind, { name: string;
 
 /** The Account row's choices; the saved account stays one for as long as the entry is edited. */
 export function sideOptions(s: AppState, value: string, saved?: SavedSide) {
-  const options = accountOptions(s, value, "Not from an account");
+  const unchosen = value === NOT_CHOSEN;
+  const options = accountOptions(s, unchosen ? "" : value, "Not from an account");
+  if (unchosen) options.unshift({ value, label: "Choose an account" });
   const kept = saved?.account;
   if (!kept || options.some((o) => o.value === kept)) return options;
   return [...options, { value: kept, label: accountName(s, kept) }];

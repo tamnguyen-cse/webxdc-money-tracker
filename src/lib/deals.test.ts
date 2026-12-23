@@ -163,3 +163,15 @@ describe("writeDeal", () => {
     expect(s.accounts.map((a) => a.color)).toEqual(["green", "purple"]);
   });
 });
+
+describe("writeDeal with a chosen colour", () => {
+  it("takes it for a new deal and for an existing one", () => {
+    const s = base();
+    writeDeal(s, loan, "pink");
+    expect(s.accounts.at(-1)?.color).toBe("pink");
+    writeDeal(s, loan, "cyan");
+    expect(s.accounts.at(-1)?.color).toBe("cyan");
+    writeDeal(s, loan);
+    expect(s.accounts.at(-1)?.color).toBe("cyan");
+  });
+});

@@ -228,3 +228,27 @@ describe("move draft", () => {
     expect(books.moves[0]).toEqual(old);
   });
 });
+
+describe("an empty amount", () => {
+  it("takes the currency of the account chosen", () => {
+    const d = newMoveDraft(s, undefined, null);
+    const next = patchDraft(s, d, { from: "yen" }, null);
+    expect(next.money).toMatchObject({ text: "", inCur: "JPY", rate: "" });
+    const saved = { ...typed(next, "1000"), name: "x" };
+    expect(draftMove(s, saved, "m")).toMatchObject({ from: "yen", amount: 1000 });
+  });
+
+  it("follows the From account of a move", () => {
+    const d = newMoveDraft(s, { kind: "move", to: "cash" }, null);
+    expect(patchDraft(s, d, { from: "yen" }, null).money.inCur).toBe("JPY");
+    expect(patchDraft(s, d, { to: "yen" }, null).money.inCur).toBe("EUR");
+  });
+
+  it("keeps the currency of text already typed", () => {
+    const d = typed(newMoveDraft(s, undefined, RATES), "5");
+    expect(patchDraft(s, d, { from: "usd" }, RATES).money).toMatchObject({
+      inCur: "EUR",
+      rate: "1.25",
+    });
+  });
+});

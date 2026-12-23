@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { sideOptions } from "@/components/loan-sheets";
-import type { SavedSide } from "@/lib/deal-draft";
+import { NOT_CHOSEN, type SavedSide } from "@/lib/deal-draft";
 import { account, state } from "@/lib/fixtures";
 
 const s = state({
@@ -30,5 +30,14 @@ describe("sideOptions", () => {
   it("lists the saved account once, and none for an entry without one", () => {
     expect(values("usd", cross).filter((v) => v === "usd")).toHaveLength(1);
     expect(values("eur", { ...cross, account: "" }).filter((v) => v === "")).toHaveLength(1);
+  });
+});
+
+describe("sideOptions of an entry with no account chosen", () => {
+  it("shows Choose an account beside an explicit Not from an account", () => {
+    expect(sideOptions(s, NOT_CHOSEN).slice(0, 2)).toEqual([
+      { value: NOT_CHOSEN, label: "Choose an account" },
+      { value: "", label: "Not from an account" },
+    ]);
   });
 });

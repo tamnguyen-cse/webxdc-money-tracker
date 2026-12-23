@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   type SavedSide,
   type SideInput,
+  NOT_CHOSEN,
   balanceChange,
   pickAccount,
   savedSideDraft,
   sideResult,
+  startAccount,
 } from "@/lib/deal-draft";
 import { account, move, state } from "@/lib/fixtures";
 import type { MoneyDraft } from "@/lib/money-draft";
@@ -160,5 +162,43 @@ describe("balanceChange", () => {
 
   it("is empty when no balance changes", () => {
     expect(balanceChange(all, without([]))).toBe("");
+  });
+});
+
+describe("a saved rate and another account of the same currency", () => {
+  const moved = pickAccount(s, savedSideDraft(cross), "usd2", input("100", cross));
+
+  it("keeps the amount and follows the saved rate, with or without rates", () => {
+    for (const rates of [{ USD: 2 }, null]) {
+      const same = { ...input("100", cross), rates };
+      expect(sideResult(s, moved, same)).toMatchObject({
+        side: { account: "usd2", amount: 108 },
+        problem: "",
+      });
+      const more = { ...input("200", cross), rates };
+      expect(sideResult(s, moved, more).side.amount).toBe(216);
+    }
+  });
+});
+
+describe("an entry with no account chosen", () => {
+  it("starts on the default account", () => {
+    const set = { ...s.settings, defaultAccount: "usd" };
+    expect(startAccount(state({ ...s, settings: set }))).toBe("usd");
+  });
+
+  it("asks when there is no default, and starts at none with nothing to choose", () => {
+    expect(startAccount(s)).toBe(NOT_CHOSEN);
+    const only = [account({ id: "d", type: "loan" }), account({ id: "o", archived: "2026-12-01" })];
+    expect(startAccount(state({ accounts: only }))).toBe("");
+  });
+
+  it("is refused until one is chosen, none included", () => {
+    const draft = { account: NOT_CHOSEN, typed: null };
+    expect(sideResult(s, draft, input("5")).problem).toBe(
+      "Choose an account, or Not from an account.",
+    );
+    const none = pickAccount(s, draft, "", input("5"));
+    expect(sideResult(s, none, input("5"))).toMatchObject({ side: { account: "" }, problem: "" });
   });
 });

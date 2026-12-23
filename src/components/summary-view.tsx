@@ -13,6 +13,7 @@ import {
   moveMonths,
   moveSigned,
   moveTitle,
+  noAccountNote,
 } from "@/lib/ledger";
 import { dueSoon, shortDate } from "@/lib/loans";
 import { MONTHS, colourIn, live, monthName, plural, today } from "@/lib/model";
@@ -219,6 +220,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
   const totals = (x: string) => bookingTotals(inMonth(x), cur, rates);
   const t = totals(m);
   const net = t.income - t.expense;
+  const noAccount = noAccountNote(inMonth(m), cur, rates);
   const span = last12(m);
   const bars = span.map((x) => {
     const y = totals(x).expense;
@@ -275,6 +277,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
             Refresh rates in Settings when online.
           </Hint>
         )}
+        {noAccount && <Hint>{noAccount}</Hint>}
         <Panel>
           <SectionTitle>Spending by category · {monthName(m)}</SectionTitle>
           <CategoryBars ctx={ctx} rows={bookingSpend(inMonth(m), cur, rates)} cur={cur} />

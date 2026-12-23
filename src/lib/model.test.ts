@@ -13,6 +13,7 @@ import {
   plural,
   saveState,
   today,
+  readBackup,
 } from "@/lib/model";
 
 const memoryStorage = (init: Record<string, string> = {}) => {
@@ -216,5 +217,26 @@ describe("plural and today", () => {
 
   it("pads month and day", () => {
     expect(today(new Date(2026, 0, 5))).toBe("2026-01-05");
+  });
+});
+
+describe("readBackup", () => {
+  it("reads a backup", () => {
+    expect(readBackup({ accounts: [], moves: [] })).toMatchObject({ accounts: [], moves: [] });
+  });
+
+  it("says why a file is not one", () => {
+    expect(readBackup({ transactions: [] })).toEqual([
+      "This backup is from an older version.",
+      "It can't be restored here. Nothing was changed.",
+    ]);
+    expect(readBackup({})).toEqual([
+      "The file is not a Money Tracker backup.",
+      "It has no list of accounts.",
+    ]);
+    expect(readBackup({ accounts: [], moves: [], groups: [null] })).toEqual([
+      "The file is not a Money Tracker backup.",
+      "Some of its records can't be read. Nothing was changed.",
+    ]);
   });
 });

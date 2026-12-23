@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { accountDraft, draftProblem, readAs, saveAccount } from "@/components/account-editor";
+import { accountDraft, draftProblem, saveAccount } from "@/components/account-editor";
 import { balanceOf } from "@/lib/accounts";
 import { account, move, state } from "@/lib/fixtures";
 import { today } from "@/lib/model";
+import { commaRead, readAs } from "@/lib/money";
 
 const draft = (over: object = {}) => ({
   ...accountDraft(state(), undefined),
@@ -76,5 +77,16 @@ describe("saveAccount", () => {
     expect(s.accounts[0]).not.toHaveProperty("target");
     expect(s.accounts[0]).not.toHaveProperty("targetDate");
     expect(s.moves).toHaveLength(1);
+  });
+});
+
+describe("commaRead", () => {
+  it("shows how a text with a comma was read", () => {
+    expect(commaRead("250,000", "VND")).toBe("= ₫250");
+  });
+
+  it("says nothing without a comma, or for a text that can't be read", () => {
+    expect(commaRead("250000", "VND")).toBe("");
+    expect(commaRead("1,000.50", "EUR")).toBe("");
   });
 });

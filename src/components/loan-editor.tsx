@@ -10,13 +10,23 @@ import {
 } from "@/components/loan-terms-fields";
 import { MoneyFields, curOptions } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
-import { BlockTitle, Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
-import { accountById, defaultAccountId } from "@/lib/accounts";
-import { type SideDraft, type SideInput, sideResult } from "@/lib/deal-draft";
-import { dealById, writeDeal, writeEntry } from "@/lib/deals";
+import {
+  BlockTitle,
+  ColourChoice,
+  Hint,
+  Row,
+  Rows,
+  Segmented,
+  Select,
+  fieldClass,
+} from "@/components/ui";
+import { accountById } from "@/lib/accounts";
+import { type SideDraft, type SideInput, sideResult, startAccount } from "@/lib/deal-draft";
+import { dealById, defaultColour, writeDeal, writeEntry } from "@/lib/deals";
 import { historyProblem, termsProblem } from "@/lib/loans";
 import {
   type AppState,
+  type Colour,
   type Loan,
   type LoanEntry,
   type LoanKind,
@@ -33,7 +43,7 @@ import {
   moneyResult,
 } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromAccount, useLatest } from "@/lib/nav";
 import { GlassDialogClose } from "@/ui";
 
 type LoanDraft = {
@@ -50,6 +60,8 @@ type LoanDraft = {
   /** The first amount lent; only a new loan has it. */
   money: MoneyDraft;
   terms: TermsDraft;
+  /** Null until picked: the deal keeps its own, or a new one its type's. */
+  color: Colour | null;
 };
 type EditNav = Extract<Nav, { kind: "loan-edit" }>;
 
@@ -68,7 +80,7 @@ const NOUN: Record<LoanKind, string> = { lent: "Loan", borrowed: "Loan", investe
 
 function newLoanDraft(state: AppState, v: EditNav | null, rates: Ctx["rates"]): LoanDraft {
   const preset = v?.preset;
-  const account = preset?.account ?? defaultAccountId(state);
+  const account = preset?.account ?? startAccount(state);
   const currency = accountById(state, account)?.currency ?? state.settings.currency;
   return {
     kind: v?.kind0 ?? "lent",
@@ -81,6 +93,7 @@ function newLoanDraft(state: AppState, v: EditNav | null, rates: Ctx["rates"]): 
     notes: "",
     money: moneyDraft(preset ? { amount: preset.amount } : null, currency, rates),
     terms: termsDraft(undefined),
+    color: null,
   };
 }
 
@@ -102,6 +115,7 @@ function loanDraft(
     notes: l.notes,
     money: moneyDraft(null, l.currency, rates),
     terms: termsDraft(l.terms),
+    color: null,
   };
 }
 
@@ -180,7 +194,7 @@ function commit(ctx: Ctx, d: LoanDraft, id: string, original: Loan | undefined) 
   const m = moneyResult(d.money, d.currency);
   const { side } = sideResult(ctx.data, d.side, sideInput(d, ctx.rates));
   ctx.change((s) => {
-    writeDeal(s, draftLoan(d, id, dealById(s, id)));
+    writeDeal(s, draftLoan(d, id, dealById(s, id)), d.color ?? undefined);
     if (original) return;
     const lend: LoanEntry = { id: uid(), date: d.start, kind: "lend", amount: m.amount, notes: "" };
     keepOrig(lend, m.orig);
@@ -208,6 +222,22 @@ function useLoanDraft(ctx: Ctx, value: EditNav | null) {
   return { original, draft, set, dirty, tried, setTried, problem };
 }
 
+/**
+ * Where the closed editor leads; `saved` is the id Save wrote, or null on Cancel. A new deal
+ * opens on its page, an edit goes back to the page it came from, and Borrow to its account's.
+ */
+export function closedEditor(
+  value: EditNav | null,
+  saved: string | null,
+  original: string | undefined,
+): Nav {
+  if (saved && !original) return { kind: "loan", id: saved };
+  if (value?.fromView && original) {
+    return fromAccount({ kind: "loan", id: original }, value.account);
+  }
+  return value?.preset ? { kind: "account", id: value.preset.account } : null;
+}
+
 /** Creates a loan or investment, or edits its deal and terms. */
 export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "loan-edit" ? n : null));
@@ -226,14 +256,8 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     ctx.notify(original ? "Saved" : `${noun} added`);
   };
 
-  const onClose = (v: string) => {
-    // a new loan opens on its page; an edit goes back to the page it came from
-    if (v === "save" && !original && savedId.current) {
-      return ctx.go({ kind: "loan", id: savedId.current });
-    }
-    if (value?.fromView && original) return ctx.go({ kind: "loan", id: original.id });
-    ctx.go(null);
-  };
+  const onClose = (v: string) =>
+    ctx.go(closedEditor(value, v === "save" ? savedId.current : null, original?.id));
 
   return (
     <Sheet
@@ -360,6 +384,12 @@ function DealFields({
         </Row>
       </Rows>
       <Hint>{locked ? LOCKED_HINT : "Amounts and interest are kept in this currency."}</Hint>
+      <ColourChoice
+        value={
+          draft.color ?? accountById(ctx.data, original?.id)?.color ?? defaultColour(draft.kind)
+        }
+        onChange={(color) => set({ color })}
+      />
     </>
   );
 }

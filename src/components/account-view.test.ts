@@ -21,6 +21,22 @@ describe("accountPageId", () => {
   });
 });
 
+describe("accountPageId under a deal", () => {
+  it("keeps the page under a deal opened from it, and under its panes", () => {
+    expect(accountPageId({ kind: "loan", id: "d", account: "a" })).toBe("a");
+    expect(accountPageId({ kind: "loan-edit", id: "d", fromView: true, account: "a" })).toBe("a");
+    const pane = { kind: "loan-entry", loan: "d", entry: "repay", id: null } as const;
+    expect(accountPageId({ ...pane, account: "a" })).toBe("a");
+    expect(accountPageId(pane)).toBeNull();
+    expect(accountPageId({ kind: "loan", id: "d" })).toBeNull();
+  });
+
+  it("keeps the page under Borrow", () => {
+    const borrow = overspentWays("a", -100, "EUR").at(-1)?.to ?? null;
+    expect(accountPageId(borrow)).toBe("a");
+  });
+});
+
 describe("progressLine", () => {
   it("shows the balance against the target", () => {
     expect(progressLine(30000, 1000, "EUR")).toBe("€300.00 of €1,000.00 · 30%");

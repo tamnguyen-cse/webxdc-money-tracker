@@ -96,12 +96,14 @@ function followArrives(s: AppState, d: MoveDraft, rates: Rates | null): MoveDraf
 }
 
 /* The amount block after the account side changed: in a new currency the rate follows again,
-   and back in the record's own, an untouched amount is the record's again. */
+   an empty amount is typed in that currency, and back in the record's own, an untouched amount
+   is the record's again. */
 function keptMoney(s: AppState, d: MoveDraft, next: MoveDraft, rates: Rates | null): MoneyDraft {
   const cur = amountCur(s, next);
   if (cur === amountCur(s, d)) return next.money;
   if (next.saved?.cur === cur && !next.amountEdited) return next.saved.money;
-  return autoRate({ ...next.money, rateSet: false }, cur, rates);
+  const inCur = next.money.text.trim() ? next.money.inCur : cur;
+  return autoRate({ ...next.money, inCur, rateSet: false }, cur, rates);
 }
 
 /* A move turned into income starts from what arrived, when that was saved or typed. */

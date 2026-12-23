@@ -15,6 +15,7 @@ import {
   moveSigned,
   moveTitle,
   moveType,
+  noAccountNote,
 } from "@/lib/ledger";
 import type { AppState, DealType, LoanEntry, Move } from "@/lib/model";
 
@@ -219,5 +220,45 @@ describe("booking totals", () => {
 
   it("converts what has a rate", () => {
     expect(bookingTotals(bookings(noAccount()), "EUR", { USD: 2 }).income).toBe(1000);
+  });
+});
+
+describe("noAccountNote", () => {
+  const line = { move: "m", date: "2026-12-01", category: "Interest", cur: "EUR" as const };
+  const income = { ...line, kind: "income" as const, account: "", minor: 500 };
+  const expense = { ...line, kind: "expense" as const, account: "", minor: 300 };
+  const used = { ...income, account: "bank", minor: 9000 };
+  const note = (list: (typeof income | typeof expense)[]) => noAccountNote(list, "EUR", null);
+
+  it("sums only the lines of no account", () => {
+    expect(note([income, income, used])).toBe("Includes €10.00 that went to or from no account.");
+    expect(note([expense])).toBe("Includes €3.00 that went to or from no account.");
+  });
+
+  it("names income and spending when both exist", () => {
+    expect(note([income, expense])).toBe(
+      "Includes €5.00 of income and €3.00 of spending that went to or from no account.",
+    );
+  });
+
+  it("is empty without such lines, or without a rate for them", () => {
+    expect(note([used])).toBe("");
+    expect(note([{ ...income, cur: "USD" as never }])).toBe("");
+  });
+});
+
+describe("an amount entered in another currency, on an account that is unknown", () => {
+  const orig = { cur: "USD" as const, amount: 100, rate: 0.9 };
+  const s = state({ accounts: [account({ id: "bank" })] });
+
+  it("leaves the rate out", () => {
+    expect(moveMeta(s, move({ id: "m", from: "gone", orig }))).toBe(
+      "2026-12-01 · Removed account · paid $100.00",
+    );
+  });
+
+  it("leaves it out for an entry whose deal is gone, whatever account it used", () => {
+    const m = move({ id: "m", kind: "lend", from: "bank", to: "gone", orig });
+    expect(moveMeta(s, m)).toBe("2026-12-01 · bank to Removed account · paid $100.00");
   });
 });

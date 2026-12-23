@@ -11,10 +11,8 @@ import {
   type ListValue,
   SYSTEM_CATEGORIES,
   countsLine,
-  isOldBackup,
-  looksLikeData,
-  parseState,
   plural,
+  readBackup,
   today,
 } from "@/lib/model";
 import { CUR_CODES, type Cur } from "@/lib/money";
@@ -273,18 +271,11 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       await tell("The file is not a backup.", `It could not be read as JSON (${why}).`);
       return;
     }
-    if (isOldBackup(p)) {
-      await tell(
-        "This backup is from an older version.",
-        "It can't be restored here. Nothing was changed.",
-      );
+    const next = readBackup(p);
+    if (Array.isArray(next)) {
+      await tell(...next);
       return;
     }
-    if (!looksLikeData(p)) {
-      await tell("The file is not a Money Tracker backup.", "It has no list of accounts.");
-      return;
-    }
-    const next = parseState(p);
     const yes = await ask(
       "Replace everything on this device with this backup?",
       `${countsLine(next)} in the file. You can’t undo this.`,

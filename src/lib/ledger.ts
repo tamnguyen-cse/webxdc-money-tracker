@@ -7,7 +7,7 @@
 
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { type Booking, type SplitCache, moveBookings } from "@/lib/bookings";
-import { dealIdOf } from "@/lib/deals";
+import { dealIdOf, isEntry } from "@/lib/deals";
 import {
   type Account,
   type AppState,
@@ -22,10 +22,15 @@ import { type Cur, type Rates, convertMinor, money, moneyMinor } from "@/lib/mon
 import { loanState, owedNow } from "@/lib/loans";
 import { balances } from "@/lib/splits";
 
-/** "paid $50.00 at 1 USD = 0.8621 EUR" for an amount entered in another currency. */
-export function origLine(rec: { orig?: Orig }, cur: Cur): string {
+/**
+ * "paid $50.00 at 1 USD = 0.8621 EUR" for an amount entered in another currency; without `cur`,
+ * the currency it was converted to being unknown, only what was paid.
+ */
+export function origLine(rec: { orig?: Orig }, cur: Cur | undefined): string {
   const o = rec.orig;
-  return o ? `paid ${money(o.amount, o.cur)} at 1 ${o.cur} = ${o.rate} ${cur}` : "";
+  if (!o) return "";
+  const rate = cur ? ` at 1 ${o.cur} = ${o.rate} ${cur}` : "";
+  return `paid ${money(o.amount, o.cur)}${rate}`;
 }
 
 export type Totals = { income: number; expense: number; missing: number };
@@ -178,16 +183,18 @@ export function moveSigned(s: AppState, m: Move, account?: string): string {
   return sideText(s, m, m.from ? "from" : "to");
 }
 
-/** `orig` describes the deal's side of a deal's move, else the move's first account. */
-export function origCur(s: AppState, m: Move): Cur {
-  const a = accountById(s, dealIdOf(s, m) || (m.from ?? m.to));
-  return a?.currency ?? s.settings.currency;
+/* `orig` describes the deal's side of a deal's move, else the move's first account; undefined
+   when that account is unknown. */
+function origCur(s: AppState, m: Move): Cur | undefined {
+  return accountById(s, isEntry(m) ? dealIdOf(s, m) : (m.from ?? m.to))?.currency;
 }
+
+export const moveOrigLine = (s: AppState, m: Move): string => origLine(m, origCur(s, m));
 
 export function moveMeta(s: AppState, m: Move): string {
   const sides = [m.from, m.to].filter((id) => id !== undefined);
   const parts = [m.date || "no date", sides.map((id) => accountName(s, id)).join(" to ")];
-  if (m.orig) parts.push(origLine(m, origCur(s, m)));
+  if (m.orig) parts.push(moveOrigLine(s, m));
   return parts.filter(Boolean).join(" · ");
 }
 
@@ -256,6 +263,21 @@ export function bookingTotals(list: Booking[], to: Cur, rates: Rates | null): To
   }
   out.missing = left.size;
   return out;
+}
+
+/** What the Summary says of the lines that used no account, "" when there are none. */
+export function noAccountNote(list: Booking[], to: Cur, rates: Rates | null): string {
+  const t = bookingTotals(
+    list.filter((b) => !b.account),
+    to,
+    rates,
+  );
+  if (!t.income && !t.expense) return "";
+  const both = t.income && t.expense;
+  const amount = both
+    ? `${moneyMinor(t.income, to)} of income and ${moneyMinor(t.expense, to)} of spending`
+    : moneyMinor(t.income || t.expense, to);
+  return `Includes ${amount} that went to or from no account.`;
 }
 
 /** Spending by category in minor units of `to`, largest first. */

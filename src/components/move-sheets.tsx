@@ -20,8 +20,8 @@ import {
 } from "@/components/ui";
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { dealIdOf } from "@/lib/deals";
-import { UNCATEGORISED, moveSigned, moveTitle, moveType, origCur, origLine } from "@/lib/ledger";
-import { type AppState, type Move, colourIn, uid } from "@/lib/model";
+import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine, moveType } from "@/lib/ledger";
+import { type AppState, type DealType, type Move, colourIn, uid } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
 import {
   type MoveDraft,
@@ -36,7 +36,7 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromAccount, useLatest } from "@/lib/nav";
 import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
@@ -48,6 +48,19 @@ const TYPE_LABEL: Record<Move["kind"], string> = {
   repay: "Loan entry",
   charge: "Loan entry",
 };
+
+const DEAL_WORDS: Record<DealType, string> = {
+  loan: "Loan",
+  debt: "Debt",
+  investment: "Investment",
+};
+
+/** What a deal is called on its transactions. */
+export const dealWord = (type: DealType): string => DEAL_WORDS[type];
+
+/* The type of the deal a move belongs to, if it has one here. */
+const dealTypeOf = (s: AppState, m: Move): DealType | undefined =>
+  accountById(s, dealIdOf(s, m))?.type as DealType | undefined;
 
 const TYPES = [
   { value: "spend", label: "Spending" },
@@ -72,19 +85,21 @@ function balanceNote(s: AppState, m: Move): string {
   return `The balance${many ? "s" : ""} of ${names.join(" and ")} change${many ? "" : "s"}.`;
 }
 
-/* The page's one action in sight and its menu. A deal owns its moves, and an entry whose deal
-   has not arrived is left alone; a balance correction, or a record naming an account that has
-   not arrived, can only be deleted. */
-function pageActions(ctx: Ctx, m: Move, account: string | undefined, remove: () => void) {
+/* The page's one action in sight and its menu. A deal owns its moves; an entry whose deal is
+   gone, a balance correction, or a record naming an account that has not arrived, can only be
+   deleted. */
+export function pageActions(ctx: Ctx, m: Move, account: string | undefined, remove: () => void) {
   const deal = dealIdOf(ctx.data, m);
-  const entry = m.kind === "lend" || m.kind === "repay" || m.kind === "charge";
-  if (!deal && entry) return { main: null, more: [] };
+  const type = dealTypeOf(ctx.data, m);
   const button = (label: string, to: Nav) => (
     <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(to)}>
       {label}
     </GlassButton>
   );
-  if (deal) return { main: button("Open Loan", { kind: "loan", id: deal }), more: [] };
+  if (type) {
+    const open: Nav = { kind: "loan", id: deal, account };
+    return { main: button(`Open ${dealWord(type)}`, open), more: [] };
+  }
   const edit: Nav = { kind: "move-edit", id: m.id, fromView: true, account };
   return {
     main: isEditable(ctx.data, m) ? button("Edit", edit) : null,
@@ -112,11 +127,21 @@ function ArrivesRow({ s, m }: { s: AppState; m: Move }) {
   );
 }
 
+function DealBanner({ type }: { type: DealType }) {
+  const article = type === "investment" ? "an" : "a";
+  return (
+    <Banner>
+      From {article} {dealWord(type).toLowerCase()}. Change it there and this follows.
+    </Banner>
+  );
+}
+
 function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string }) {
+  const deal = dealTypeOf(s, m);
   return (
     <>
-      {dealIdOf(s, m) && <Banner>From a loan. Change it there and this follows.</Banner>}
-      {!dealIdOf(s, m) && m.kind !== "adjust" && hasUnarrived(s, m) && (
+      {deal && <DealBanner type={deal} />}
+      {!deal && m.kind !== "adjust" && hasUnarrived(s, m) && (
         <Banner>Its account hasn't arrived on this device yet, so it can't be edited here.</Banner>
       )}
       <Rows>
@@ -128,10 +153,10 @@ function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string
         <ArrivesRow s={s} m={m} />
         {m.orig && (
           <Row label="As entered">
-            <span className="text-sm">{origLine(m, origCur(s, m))}</span>
+            <span className="text-sm">{moveOrigLine(s, m)}</span>
           </Row>
         )}
-        <Row label="Type">{TYPE_LABEL[m.kind]}</Row>
+        <Row label="Type">{deal ? `${dealWord(deal)} entry` : TYPE_LABEL[m.kind]}</Row>
         <Row label="Date">{m.date || "no date"}</Row>
         <CategoryRow s={s} m={m} />
         {m.from && <Row label="From">{accountName(s, m.from)}</Row>}
@@ -152,7 +177,7 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
   const account = page?.account;
-  const close = () => ctx.go(account ? { kind: "account", id: account } : null);
+  const close = () => ctx.go(fromAccount(null, account));
   const title = m ? moveTitle(ctx.data, m) || "Transaction" : "";
 
   const remove = async () => {
@@ -359,7 +384,7 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     const account = value?.account;
     const page = value?.fromView ? moveById(ctx.data, id) : undefined;
     if (page) ctx.go({ kind: "move", id: page.id, account });
-    else ctx.go(account ? { kind: "account", id: account } : null);
+    else ctx.go(fromAccount(null, account));
   };
 
   return (
