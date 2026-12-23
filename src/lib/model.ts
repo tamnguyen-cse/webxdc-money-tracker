@@ -198,6 +198,8 @@ export const SYSTEM_CATEGORIES = ["Interest", "Fees"] as const;
 type Loose = Record<string, unknown>;
 const arr = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
 const obj = (v: unknown): Loose => (v && typeof v === "object" ? (v as Loose) : {});
+const isObject = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v);
+const objects = (v: unknown): Loose[] => arr(v).filter(isObject);
 
 function cleanList(list: unknown): ListValue[] {
   return arr(list)
@@ -243,6 +245,10 @@ function cleanAccount(a: Loose, main: Cur): Loose {
   return { ...out, person: String(a.person ?? name), terms: cleanTerms(a.terms) };
 }
 
+const isPart = (p: unknown): boolean =>
+  typeof obj(p).category === "string" && Number.isFinite(obj(p).amount);
+
+/* A breakdown is kept whole or not at all: without it the move books its full amount. */
 function cleanMove(m: Loose): Loose {
   const out: Loose = {
     ...m,
@@ -250,18 +256,18 @@ function cleanMove(m: Loose): Loose {
     name: String(m.name ?? ""),
     notes: String(m.notes ?? ""),
   };
-  if (!Array.isArray(out.parts)) delete out.parts;
+  if (!Array.isArray(out.parts) || !out.parts.every(isPart)) delete out.parts;
   return out;
 }
 
 function cleanGroup(g: Loose, main: Cur): Loose {
-  const people = arr(g.people) as unknown as Person[];
+  const people = objects(g.people) as unknown as Person[];
   if (!people.some((p) => p.id === ME)) people.unshift({ id: ME, name: "You" });
   return {
     ...g,
     people,
-    expenses: arr(g.expenses),
-    payments: arr(g.payments),
+    expenses: objects(g.expenses),
+    payments: objects(g.payments),
     currency: isCode(g.currency) ? g.currency : main,
   };
 }

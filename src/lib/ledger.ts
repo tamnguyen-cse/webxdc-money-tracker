@@ -58,8 +58,8 @@ export function last12(m: string): string[] {
 export const UNCATEGORISED = "Uncategorised";
 
 /**
- * What you are owed and what you owe over the splits in progress, each a positive amount in the main
- * currency (splits with no rate left out).
+ * What you are owed and what you owe over the splits in progress, each a positive amount in the
+ * main currency (splits with no rate left out).
  */
 export function splitsOwing(state: AppState, rates: Rates | null): { owed: number; owe: number } {
   const cur = state.settings.currency;

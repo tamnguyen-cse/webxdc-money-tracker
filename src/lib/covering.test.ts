@@ -8,7 +8,7 @@ import {
   newCompleteDraft,
   splitEstimate,
 } from "@/lib/covering";
-import { account, expense, group, state } from "@/lib/fixtures";
+import { account, expense, group, move, state } from "@/lib/fixtures";
 import type { AppState, Group } from "@/lib/model";
 import type { Cur, Rates } from "@/lib/money";
 import { removeGroup } from "@/lib/splits";
@@ -59,6 +59,22 @@ describe("splitEstimate", () => {
   });
 });
 
+describe("splitEstimate with more than one split", () => {
+  it("takes what it can convert and counts the rest", () => {
+    const x = s();
+    x.groups.push({ ...x.groups[0]!, id: "h", currency: "JPY" });
+    expect(est(x, "bank", null)).toEqual({ after: 30000, missing: 1 });
+  });
+
+  it("goes below zero", () => {
+    const x = s();
+    expect(splitEstimate(x, accountById(x, "bank")!, 10000, null)).toEqual({
+      after: -10000,
+      missing: 0,
+    });
+  });
+});
+
 describe("completeProblem", () => {
   it("needs everyone settled and an account in use", () => {
     const x = s();
@@ -100,6 +116,15 @@ describe("completeSplit", () => {
     expect(x.groups[0]?.completed).toBe("2026-12-20");
     completeSplit(x, "g", done);
     expect(x.moves).toHaveLength(1);
+  });
+
+  it("keeps a transaction already there, and completes the split", () => {
+    const x = s();
+    x.moves.push(move({ id: "split-g", from: "usd", amount: 7, split: "g" }));
+    const before = structuredClone(x.moves);
+    completeSplit(x, "g", done);
+    expect(x.moves).toEqual(before);
+    expect(x.groups[0]?.completed).toBe("2026-12-20");
   });
 
   it("adds none when your share is zero", () => {

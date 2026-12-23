@@ -14,7 +14,10 @@ import {
 } from "@/lib/money";
 
 /* An unknown currency in use is listed too, or a select would show the first one instead. */
-const codesWith = (value: Cur): Cur[] => (isCur(value) ? CUR_CODES : [...CUR_CODES, value]);
+const codesWith = (...used: Cur[]): Cur[] => [
+  ...CUR_CODES,
+  ...new Set(used.filter((c) => !isCur(c))),
+];
 
 export const curOptions = (value: Cur): { value: Cur; label: string }[] =>
   codesWith(value).map((c) => ({ value: c, label: curLabel(c) }));
@@ -57,7 +60,7 @@ export function MoneyFields({
         <Select
           label="Currency of the amount"
           value={draft.inCur}
-          options={codesWith(draft.inCur).map((c) => ({ value: c, label: c }))}
+          options={codesWith(draft.inCur, cur).map((c) => ({ value: c, label: c }))}
           onChange={(v) =>
             onChange(autoRate({ ...draft, inCur: v as Cur, rateSet: false }, cur, rates))
           }
