@@ -181,9 +181,7 @@ function visibleLoans(inSection: Loan[], f: { shelf: boolean; which: Which; need
   return inSection
     .filter((l) => !!l.archived === f.shelf)
     .filter((l) => l.kind === "invested" || f.which === "all" || l.kind === f.which)
-    .filter(
-      (l) => !f.needle || `${l.person} ${l.name || ""} ${l.notes}`.toLowerCase().includes(f.needle),
-    )
+    .filter((l) => !f.needle || `${l.person} ${l.name || ""}`.toLowerCase().includes(f.needle))
     .sort((a, b) => (a.name || a.person).localeCompare(b.name || b.person));
 }
 

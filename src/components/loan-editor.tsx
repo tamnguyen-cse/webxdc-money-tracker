@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import { ask } from "@/components/ask";
-import { AccountRows, type SideDraft, sideResult } from "@/components/loan-sheets";
+import { AccountRows } from "@/components/loan-sheets";
 import {
   type TermsDraft,
   TermsFields,
@@ -12,6 +12,7 @@ import { MoneyFields, curOptions } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
 import { accountById, defaultAccountId } from "@/lib/accounts";
+import { type SideDraft, type SideInput, sideResult } from "@/lib/deal-draft";
 import { dealById, writeDeal, writeEntry } from "@/lib/deals";
 import { historyProblem, termsProblem } from "@/lib/loans";
 import {
@@ -139,11 +140,18 @@ function dealProblem(d: LoanDraft, original: Loan | undefined, m: MoneyResult): 
   return "";
 }
 
+/** What the first amount's account side is worked out from. */
+const sideInput = (d: LoanDraft, rates: Ctx["rates"]): SideInput => ({
+  money: d.money,
+  cur: d.currency,
+  rates,
+});
+
 /** "" or why the draft cannot be saved; the loan's history is checked under the new terms. */
 function loanProblem(ctx: Ctx, d: LoanDraft, original: Loan | undefined, m: MoneyResult): string {
   const deal = dealProblem(d, original, m);
   if (deal) return deal;
-  const side = original ? "" : sideResult(ctx, d.side, m.amount, d.currency).problem;
+  const side = original ? "" : sideResult(ctx.data, d.side, sideInput(d, ctx.rates)).problem;
   if (side) return side;
   const loan = draftLoan(d, original?.id ?? "", original);
   const terms = termsProblem(loan, original ? firstLend(original.entries) : m.amount);
@@ -171,7 +179,7 @@ async function confirmRecalculate(d: LoanDraft, original: Loan | undefined): Pro
 /** Writes the draft's deal and, when it is new, its first lend. */
 function commit(ctx: Ctx, d: LoanDraft, id: string, original: Loan | undefined) {
   const m = moneyResult(d.money, d.currency);
-  const { side } = sideResult(ctx, d.side, m.amount, d.currency);
+  const { side } = sideResult(ctx.data, d.side, sideInput(d, ctx.rates));
   ctx.change((s) => {
     writeDeal(s, draftLoan(d, id, dealById(s, id)));
     if (original) return;
@@ -290,7 +298,6 @@ function DealFields({
     const follow = !draft.currencySet && cur && cur !== draft.currency;
     set(follow ? { side, ...withCurrency(cur) } : { side });
   };
-  const first = moneyResult(draft.money, draft.currency).amount;
   return (
     <>
       <Segmented
@@ -338,8 +345,7 @@ function DealFields({
           <AccountRows
             ctx={ctx}
             draft={draft.side}
-            amount={first}
-            cur={draft.currency}
+            input={sideInput(draft, ctx.rates)}
             onChange={chooseSide}
           />
         )}

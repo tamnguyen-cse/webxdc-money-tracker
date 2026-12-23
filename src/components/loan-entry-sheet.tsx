@@ -1,21 +1,19 @@
 import { useRef, useState } from "react";
 
 import { ask, confirmDelete, tell } from "@/components/ask";
-import {
-  AccountRows,
-  ENTRY_WORDS,
-  type SavedSide,
-  type SideDraft,
-  balanceChange,
-  leftOf,
-  loanLabel,
-  savedSideDraft,
-  sideResult,
-} from "@/components/loan-sheets";
+import { AccountRows, ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
 import { MoneyFields } from "@/components/money-fields";
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, DangerButton, Hint, Row, Rows, fieldClass } from "@/components/ui";
 import { archiveAccount, defaultAccountId } from "@/lib/accounts";
+import {
+  type SavedSide,
+  type SideDraft,
+  type SideInput,
+  balanceChange,
+  savedSideDraft,
+  sideResult,
+} from "@/lib/deal-draft";
 import { type EntrySide, dealById, entrySide, writeEntry } from "@/lib/deals";
 import { historyProblem, loanState, maxPayment } from "@/lib/loans";
 import {
@@ -56,7 +54,7 @@ function entryDraft(
   const saved = savedSide(data, e);
   if (e && saved) {
     const amount = moneyDraft(e, loan.currency, rates);
-    const side = savedSideDraft(data, saved, loan.currency);
+    const side = savedSideDraft(saved);
     return { date: e.date, notes: e.notes, spread: !!e.spread, money: amount, side };
   }
   const date = today();
@@ -73,6 +71,19 @@ function withEntry(loan: Loan, id: string, entry: LoanEntry | null): Loan {
   const others = loan.entries.filter((e) => e.id !== id);
   return { ...loan, entries: entry ? [...others, entry] : others };
 }
+
+/** What the account side of the pane's entry is worked out from. */
+const sideInput = (
+  ctx: Ctx,
+  loan: Loan,
+  d: EntryDraft,
+  original: LoanEntry | undefined,
+): SideInput => ({
+  money: d.money,
+  cur: loan.currency,
+  rates: ctx.rates,
+  saved: savedSide(ctx.data, original),
+});
 
 type Made = { entry: LoanEntry | null; side: EntrySide; problem: string };
 const NO_SIDE: EntrySide = { account: "", amount: 0 };
@@ -95,7 +106,9 @@ function makeEntry(ctx: Ctx, loan: Loan, kind: LoanEntryKind, id: string, d: Ent
     }
   }
   // a charge moves no money, so it has no account
-  const used = kind === "charge" ? null : sideResult(ctx, d.side, m.amount, loan.currency);
+  const original = loan.entries.find((x) => x.id === id);
+  const input = sideInput(ctx, loan, d, original);
+  const used = kind === "charge" ? null : sideResult(ctx.data, d.side, input);
   if (used?.problem) return refused(used.problem);
   const problem = historyProblem(withEntry(loan, id, e));
   return { entry: e, side: used?.side ?? NO_SIDE, problem };
@@ -221,7 +234,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
           draft={draft}
           ctx={ctx}
           set={set}
-          saved={savedSide(ctx.data, original)}
+          input={sideInput(ctx, loan, draft, original)}
         />
       )}
       {tried && made?.problem && (
@@ -241,7 +254,7 @@ function EntryFields({
   draft,
   ctx,
   set,
-  saved,
+  input,
 }: {
   loan: Loan;
   kind: LoanEntryKind;
@@ -249,10 +262,9 @@ function EntryFields({
   draft: EntryDraft;
   ctx: Ctx;
   set: (patch: Partial<EntryDraft>) => void;
-  saved: SavedSide | undefined;
+  input: SideInput;
 }) {
   const most = kind === "repay" && draft.date ? maxPayment(loan, draft.date, editing) : null;
-  const { amount } = moneyResult(draft.money, loan.currency);
   return (
     <>
       <Rows>
@@ -276,9 +288,7 @@ function EntryFields({
           <AccountRows
             ctx={ctx}
             draft={draft.side}
-            amount={amount}
-            cur={loan.currency}
-            saved={saved}
+            input={input}
             onChange={(side) => set({ side })}
           />
         )}

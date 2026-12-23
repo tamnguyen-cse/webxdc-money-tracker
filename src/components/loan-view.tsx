@@ -1,8 +1,9 @@
 import { confirmArchive, confirmDelete, tell } from "@/components/ask";
-import { ENTRY_WORDS, balanceChange, leftOf, loanLabel } from "@/components/loan-sheets";
+import { ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
 import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
 import { accountById, archiveAccount } from "@/lib/accounts";
+import { balanceChange } from "@/lib/deal-draft";
 import { dealById, removeDeal } from "@/lib/deals";
 import {
   type Instalment,
