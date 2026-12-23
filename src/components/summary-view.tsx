@@ -83,7 +83,7 @@ function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; 
 
 function DueSoon({ ctx }: { ctx: Ctx }) {
   const asOf = today();
-  const rows = dueSoon(ctx.data, asOf);
+  const rows = dueSoon(ctx.data.loans, asOf);
   if (!rows.length) return null;
   return (
     <Panel>

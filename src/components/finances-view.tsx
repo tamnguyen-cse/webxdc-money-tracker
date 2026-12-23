@@ -195,7 +195,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
   const { data, rates } = ctx;
   const cur = data.settings.currency;
   const asOf = today();
-  const t = loanTotals(data, rates, cur, asOf);
+  const t = loanTotals(data.loans, rates, cur, asOf);
   const investing = section === "investments";
   const needle = q.trim().toLowerCase();
   const inSection = data.loans.filter((l) => (l.kind === "invested") === investing);

@@ -3,9 +3,23 @@
  * at the latest rate on record; anything with no rate yet is left out and counted in `missing`,
  * so the screen can say so rather than show a made-up number. Transfers never count as income
  * or spending; archived transactions still count (the money moved).
+ *
+ * The second half reads accounts and moves: Daily's list and totals, a move's words.
  */
 
-import { type AppState, type Kind, type Txn, live, plural } from "@/lib/model";
+import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
+import { type Booking, type SplitCache, moveBookings } from "@/lib/bookings";
+import { dealIdOf } from "@/lib/deals";
+import {
+  type Account,
+  type AppState,
+  type Kind,
+  type Loan,
+  type Move,
+  type Txn,
+  live,
+  plural,
+} from "@/lib/model";
 import { type Cur, type Rates, convertMinor, minor, money, moneyMinor } from "@/lib/money";
 import { ME } from "@/lib/model";
 import { loanState, owedNow } from "@/lib/loans";
@@ -157,12 +171,7 @@ export type LoanTotals = {
  * and are worth now (everything still owed on them). A loan with no rate to `to` is left out
  * and counted in `missing`.
  */
-export function loanTotals(
-  state: AppState,
-  rates: Rates | null,
-  to: Cur,
-  asOf: string,
-): LoanTotals {
+export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: string): LoanTotals {
   const out: LoanTotals = {
     owedToYou: 0,
     youOwe: 0,
@@ -172,7 +181,7 @@ export function loanTotals(
     worth: 0,
     missing: 0,
   };
-  for (const l of live(state.loans)) {
+  for (const l of live(loans)) {
     const st = loanState(l, asOf);
     const conv = (v: number) => convertMinor(rates, v, l.currency, to);
     const owed = conv(owedNow(st));
@@ -190,4 +199,153 @@ export function loanTotals(
     }
   }
   return out;
+}
+
+/* ---- accounts and moves ---- */
+
+export type MoveType = "expense" | "income" | "move";
+export type MoveFilter = {
+  q: string;
+  type: "" | MoveType;
+  cat: string;
+  month: string;
+  account: string;
+};
+export const NO_FILTER: MoveFilter = { q: "", type: "", cat: "", month: "", account: "" };
+
+/* A repayment reads as what it books: interest or fees make it income or spending. */
+function typeOf(m: Move, lines: Booking[]): MoveType {
+  if (m.kind === "spend") return "expense";
+  if (m.kind === "income") return "income";
+  return lines[0]?.kind ?? "move";
+}
+
+export const moveType = (s: AppState, m: Move): MoveType => typeOf(m, moveBookings(s, m));
+
+function dealWords(deal: Account, kind: Move["kind"]): string {
+  const person = deal.person ?? deal.name;
+  if (kind === "charge") return "Charge";
+  if (kind === "lend") {
+    if (deal.type === "debt") return `Borrowed from ${person}`;
+    return deal.type === "investment" ? `Invested with ${person}` : `Lent to ${person}`;
+  }
+  if (deal.type === "debt") return `Paid ${person} back`;
+  return deal.type === "investment" ? `Return from ${person}` : `${person} paid you back`;
+}
+
+export function moveTitle(s: AppState, m: Move): string {
+  if (m.name) return m.name;
+  const deal = accountById(s, dealIdOf(s, m));
+  if (deal) return dealWords(deal, m.kind);
+  return m.from && m.to ? `${accountName(s, m.from)} to ${accountName(s, m.to)}` : "";
+}
+
+function sideText(s: AppState, m: Move, side: "from" | "to"): string {
+  const a = accountById(s, m[side]);
+  if (a) return moneyMinor(sideMinor(s, m, side), a.currency);
+  return money(m.amount, s.settings.currency);
+}
+
+const onEveryday = (s: AppState, id?: string): boolean => {
+  const a = accountById(s, id);
+  return !!a && isEveryday(a);
+};
+
+/** Seen from `account`; else from the one current or fund it touches; else unsigned. */
+export function moveSigned(s: AppState, m: Move, account?: string): string {
+  if (account && m.from === account) return "−" + sideText(s, m, "from");
+  if (account && m.to === account) return "+" + sideText(s, m, "to");
+  const out = onEveryday(s, m.from);
+  const into = onEveryday(s, m.to);
+  if (out && !into) return "−" + sideText(s, m, "from");
+  if (into && !out) return "+" + sideText(s, m, "to");
+  return sideText(s, m, m.from ? "from" : "to");
+}
+
+/* `orig` describes the deal's side of a deal's move, else the move's first account. */
+function origCur(s: AppState, m: Move): Cur {
+  const a = accountById(s, dealIdOf(s, m) || (m.from ?? m.to));
+  return a?.currency ?? s.settings.currency;
+}
+
+export function moveMeta(s: AppState, m: Move): string {
+  const sides = [m.from, m.to].filter((id) => id !== undefined);
+  const parts = [m.date || "no date", sides.map((id) => accountName(s, id)).join(" to ")];
+  if (m.orig) parts.push(origLine(m, origCur(s, m)));
+  return parts.filter(Boolean).join(" · ");
+}
+
+/** Months with moves, newest first ("2026-11"). */
+export function moveMonths(s: AppState): string[] {
+  const set = new Set(s.moves.map((m) => m.date.slice(0, 7)).filter(Boolean));
+  return [...set].sort().reverse();
+}
+
+function matchesPlace(m: Move, f: MoveFilter): boolean {
+  if (f.month && !m.date.startsWith(f.month)) return false;
+  return !f.account || m.from === f.account || m.to === f.account;
+}
+
+function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean {
+  const names = [m.from, m.to].filter(Boolean).map((id) => accountName(s, id));
+  const words = [moveTitle(s, m), m.notes, ...lines.map((b) => b.category), ...names];
+  return words.join(" ").toLowerCase().includes(q);
+}
+
+function matches(s: AppState, m: Move, lines: Booking[], f: MoveFilter): boolean {
+  if (f.type && typeOf(m, lines) !== f.type) return false;
+  if (f.cat && !lines.some((b) => b.category === f.cat)) return false;
+  const q = f.q.trim().toLowerCase();
+  return !q || matchesText(s, m, lines, q);
+}
+
+/* The moves of currents and funds that pass the filter, with the lines that pass it too. */
+function daily(s: AppState, f: MoveFilter): { moves: Move[]; lines: Booking[] } {
+  const cache: SplitCache = new Map();
+  const moves: Move[] = [];
+  const lines: Booking[] = [];
+  for (const m of s.moves) {
+    if (!(onEveryday(s, m.from) || onEveryday(s, m.to)) || !matchesPlace(m, f)) continue;
+    const own = moveBookings(s, m, cache);
+    if (!matches(s, m, own, f)) continue;
+    moves.push(m);
+    lines.push(
+      ...own.filter(
+        (b) => (!f.cat || b.category === f.cat) && (!f.account || b.account === f.account),
+      ),
+    );
+  }
+  return { moves, lines };
+}
+
+/** Newest first. */
+export const dailyMoves = (s: AppState, f: MoveFilter): Move[] =>
+  daily(s, f).moves.sort(
+    (a, b) => b.date.localeCompare(a.date) || moveTitle(s, a).localeCompare(moveTitle(s, b)),
+  );
+
+export const dailyBookings = (s: AppState, f: MoveFilter): Booking[] => daily(s, f).lines;
+
+/** Income and spending of the lines, in minor units of `to`. */
+export function bookingTotals(list: Booking[], to: Cur, rates: Rates | null): Totals {
+  const out: Totals = { income: 0, expense: 0, missing: 0 };
+  for (const b of list) {
+    const c = convertMinor(rates, b.minor, b.cur, to);
+    if (Number.isNaN(c)) out.missing++;
+    else out[b.kind] += c;
+  }
+  return out;
+}
+
+/** Spending by category in minor units of `to`, largest first. */
+export function bookingSpend(list: Booking[], to: Cur, rates: Rates | null): [string, number][] {
+  const by: Record<string, number> = {};
+  for (const b of list) {
+    if (b.kind !== "expense") continue;
+    const v = convertMinor(rates, b.minor, b.cur, to);
+    if (Number.isNaN(v)) continue;
+    const c = b.category || "Uncategorised";
+    by[c] = (by[c] ?? 0) + v;
+  }
+  return Object.entries(by).sort((a, b) => b[1] - a[1]);
 }

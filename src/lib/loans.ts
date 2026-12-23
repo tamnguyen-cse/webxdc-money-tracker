@@ -16,7 +16,6 @@
  */
 
 import {
-  type AppState,
   type Earn,
   type Loan,
   type LoanEntry,
@@ -598,8 +597,8 @@ function loanDue(loan: Loan, asOf: string, days: number): Due[] {
  * after it, by date. Amounts are minor units of each loan's currency. A deal paid back
  * whenever has no due date, so it never shows.
  */
-export function dueSoon(state: AppState, asOf: string, days = 14): Due[] {
-  return live(state.loans)
+export function dueSoon(loans: Loan[], asOf: string, days = 14): Due[] {
+  return live(loans)
     .flatMap((l) => loanDue(l, asOf, days))
     .sort((a, b) => Number(b.overdue) - Number(a.overdue) || a.date.localeCompare(b.date));
 }
