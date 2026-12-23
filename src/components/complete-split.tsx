@@ -11,25 +11,22 @@ import {
   completeProblem,
   completeSplit,
   coverOf,
+  coveredTotal,
   newCompleteDraft,
 } from "@/lib/covering";
 import { UNCATEGORISED } from "@/lib/ledger";
 import { type AppState, type Group, colourIn } from "@/lib/model";
-import { money, moneyMinor, readCalc } from "@/lib/money";
+import { moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { myParts, myShare } from "@/lib/splits";
 import { GlassDialogClose } from "@/ui";
 
 /* The alert before completing; the amount is what leaves the account, in its currency. */
-function completeMessage(data: AppState, g: Group, d: CompleteDraft): string {
+export function completeMessage(data: AppState, g: Group, d: CompleteDraft): string {
   const warning = "It will be archived and can’t be reopened.";
   const a = coverOf(data, g);
-  const share = myShare(g);
-  if (!share || !a) return warning;
-  const spent =
-    a.currency === g.currency
-      ? moneyMinor(share, g.currency)
-      : money(readCalc(d.amount).n, a.currency);
+  if (!myShare(g) || !a) return warning;
+  const spent = moneyMinor(coveredTotal(g, a, d), a.currency);
   return `${warning} ${spent} is spent from ${a.name}.`;
 }
 
@@ -97,14 +94,18 @@ export function CompletePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const g = ctx.data.groups.find((x) => x.id === value?.id);
   const fresh = () => (g ? newCompleteDraft(ctx.data, g, ctx.rates) : null);
   const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState<CompleteDraft | null>(fresh);
+  // the draft as opened: rates arriving later must not make an untouched one dirty
+  const [opened, setOpened] = useState<CompleteDraft | null>(fresh);
+  const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
   if (value !== forNav) {
     setForNav(value);
-    setDraft(fresh());
+    const next = fresh();
+    setOpened(next);
+    setDraft(next);
     setTried(false);
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(fresh());
+  const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
   const problem =
     g && draft ? completeProblem(ctx.data, g) || completeDraftProblem(ctx.data, g, draft) : "";
 

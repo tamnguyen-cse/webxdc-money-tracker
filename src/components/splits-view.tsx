@@ -133,7 +133,9 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
               ? `Nothing matches “${q}”.`
               : shelf
                 ? "Nothing completed yet."
-                : "No splits yet — start one with + for a trip, a flat or a dinner."}
+                : data.groups.length
+                  ? "No splits in progress."
+                  : "No splits yet — start one with + for a trip, a flat or a dinner."}
           </Hint>
         </div>
       ) : (

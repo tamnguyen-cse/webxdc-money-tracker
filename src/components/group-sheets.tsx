@@ -13,6 +13,7 @@ import { type AppState, type Group, ME, type Person, plural, today, uid } from "
 import { type Cur, curLabel, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import {
+  allSettled,
   balances,
   chooseCover,
   groupSpend,
@@ -57,6 +58,9 @@ function Balances({ g }: { g: Group }) {
 function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
   const plan = settleUp(balances(g));
   if (!plan.length) {
+    if (!allSettled(g)) {
+      return <Hint warn>The shares don’t add up to the expenses. Check the expenses.</Hint>;
+    }
     return (
       <Hint>
         {g.completed
@@ -186,7 +190,7 @@ const groupPageId = (n: Nav): string | null =>
 
 /** Confirm deleting a split and remove it from state. */
 export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): Promise<void> {
-  const kept = !!g.completed && ctx.data.moves.some((m) => m.id === `split-${g.id}`);
+  const kept = !!g.completed && ctx.data.moves.some((m) => m.split === g.id);
   if (!(await confirmDelete(g.name, kept ? "Its transaction stays in Daily." : ""))) return;
   ctx.change((s) => removeGroup(s, g.id));
   onDone?.();
