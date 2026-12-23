@@ -21,11 +21,18 @@ import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { myParts, myShare } from "@/lib/splits";
 import { GlassDialogClose } from "@/ui";
 
+/* Completing at a zero share removes a transaction left from an earlier completion. */
+const hasTransaction = (data: AppState, g: Group): boolean =>
+  data.moves.some((m) => m.split === g.id);
+
 /* The alert before completing; the amount is what leaves the account, in its currency. */
 export function completeMessage(data: AppState, g: Group, d: CompleteDraft): string {
   const warning = "It will be archived and can’t be reopened.";
   const a = coverOf(data, g);
-  if (!myShare(g) || !a) return warning;
+  if (!myShare(g)) {
+    return hasTransaction(data, g) ? `${warning} Its earlier transaction is removed.` : warning;
+  }
+  if (!a) return warning;
   const spent = moneyMinor(coveredTotal(g, a, d), a.currency);
   return `${warning} ${spent} is spent from ${a.name}.`;
 }
@@ -83,7 +90,11 @@ function Fields({
           ))}
         </Rows>
       ) : (
-        <Hint>Your share is zero, so no transaction is added.</Hint>
+        <Hint>
+          {hasTransaction(ctx.data, g)
+            ? "Your share is now zero, so its earlier transaction is removed."
+            : "Your share is zero, so no transaction is added."}
+        </Hint>
       )}
     </>
   );

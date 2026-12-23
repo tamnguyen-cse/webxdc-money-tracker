@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { completeMessage } from "@/components/complete-split";
-import { account, expense, group, state } from "@/lib/fixtures";
+import { account, expense, group, move, state } from "@/lib/fixtures";
 
 const WARNING = "It will be archived and can’t be reopened.";
 const data = state({
@@ -25,6 +25,15 @@ describe("the alert before completing", () => {
 
   it("says nothing is spent when your share is zero", () => {
     const g = group({ account: "Bank" });
-    expect(completeMessage(data, g, draft)).toBe(WARNING);
+    const other = move({ id: "split-h", from: "Bank", split: "h" });
+    expect(completeMessage({ ...data, moves: [other] }, g, draft)).toBe(WARNING);
+  });
+
+  it("says an earlier transaction is removed when your share is now zero", () => {
+    const g = group({ account: "Bank" });
+    const earlier = move({ id: "split-g", from: "Bank", split: "g" });
+    expect(completeMessage({ ...data, moves: [earlier] }, g, draft)).toBe(
+      `${WARNING} Its earlier transaction is removed.`,
+    );
   });
 });
