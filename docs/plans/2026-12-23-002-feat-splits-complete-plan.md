@@ -613,7 +613,7 @@ it("brings a move's amount back after a look at Income", () => {
 - [ ] **Step 4: Editor.** For a fixed draft: no type switch, amount or category; an "Amount" row as
   text; accounts limited to its currency; hint "This came from a split, so its amounts are fixed."
 - [ ] **Step 5: Page and row.** The page's banner reads "From the split “Trip”. Its amounts are
-  fixed.", or "From a split that was deleted. Its amounts are fixed." Category becomes one row per
+  fixed.", or "From a split that is not on this device. Its amounts are fixed." Category becomes one row per
   part with its `Pill` and amount. The list row shows one pill per part. Edit and Delete stay.
 - [ ] **Step 6: Verify in the browser** (port 5204), with a split and its transaction put into
   `localStorage`: rename it, move it to Cash, filter Daily by Food and see only that part in the

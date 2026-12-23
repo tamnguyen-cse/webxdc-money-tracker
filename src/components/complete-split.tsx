@@ -125,6 +125,7 @@ export function CompletePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       open={open && !!g}
       title="Complete Split"
       dirty={dirty}
+      initialFocus="content"
       onClose={() => ctx.go(g ? { kind: "group", id: g.id } : null)}
       footer={
         <>

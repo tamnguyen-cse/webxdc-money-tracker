@@ -203,10 +203,15 @@ export function groupActions(g: Group, act: { complete(): void; remove(): void }
   return g.completed ? [remove] : [{ label: "Complete", run: act.complete }, remove];
 }
 
-/* The wallet or fund that covers it: chosen at once while in progress, then fixed. */
+/* A completed split's transaction can be moved to another account, so that one is the truth. */
+export const coveredBy = (data: AppState, g: Group): string | undefined =>
+  data.moves.find((m) => m.split === g.id)?.from ?? g.account;
+
+/* The wallet or fund that covers it: chosen at once while in progress, then its transaction's. */
 function CoveredBy({ g, ctx }: { g: Group; ctx: Ctx }) {
   if (g.completed) {
-    return g.account ? <Row label="Covered by">{accountName(ctx.data, g.account)}</Row> : null;
+    const id = coveredBy(ctx.data, g);
+    return id ? <Row label="Covered by">{accountName(ctx.data, id)}</Row> : null;
   }
   return (
     <Row label="Covered by">

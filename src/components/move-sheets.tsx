@@ -161,9 +161,11 @@ function DealBanner({ type }: { type: DealType }) {
   );
 }
 
-function SplitBanner({ s, id }: { s: AppState; id: string }) {
+export function SplitBanner({ s, id }: { s: AppState; id: string }) {
   const split = s.groups.find((g) => g.id === id);
-  const from = split ? `From the split “${split.name}”.` : "From a split that was deleted.";
+  const from = split
+    ? `From the split “${split.name}”.`
+    : "From a split that is not on this device.";
   return <Banner>{from} Its amounts are fixed.</Banner>;
 }
 

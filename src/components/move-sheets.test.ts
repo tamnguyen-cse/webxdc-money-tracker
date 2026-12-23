@@ -2,8 +2,8 @@ import { type ReactElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { CategoryRow, dealWord, pageActions } from "@/components/move-sheets";
-import { account, move, state } from "@/lib/fixtures";
+import { CategoryRow, SplitBanner, dealWord, pageActions } from "@/components/move-sheets";
+import { account, group, move, state } from "@/lib/fixtures";
 import type { DealType } from "@/lib/model";
 import type { Ctx } from "@/lib/nav";
 
@@ -75,5 +75,20 @@ describe("a split's parts on the page", () => {
     expect(out).toContain("Food");
     expect(out).toContain("Uncategorised");
     expect(out).not.toMatch(/0\.(74|49)/);
+  });
+});
+
+const splitBanner = (groups: ReturnType<typeof group>[]) =>
+  renderToStaticMarkup(createElement(SplitBanner, { s: state({ groups }), id: "g" }));
+
+describe("the banner on a split's transaction", () => {
+  it("names the split", () => {
+    expect(splitBanner([group()])).toContain("From the split “Trip”. Its amounts are fixed.");
+  });
+
+  it("does not say a split it cannot find was deleted: it may not have synced yet", () => {
+    expect(splitBanner([])).toContain(
+      "From a split that is not on this device. Its amounts are fixed.",
+    );
   });
 });
