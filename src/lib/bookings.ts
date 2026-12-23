@@ -50,19 +50,22 @@ function earned(s: AppState, m: Move, deal: Account, split: Split): Booking[] {
   if (id && !account) return [];
   const convert = (part: number) =>
     account ? Math.round((part * sideMinor(s, m, other)) / sideMinor(s, m, at)) : part;
-  const parts: [string, number][] = [
-    ["Interest", split.interest],
-    ["Fees", split.fees],
+  /* Rounded together, with fees the remainder, so the two never exceed what arrived. */
+  const interest = convert(split.interest);
+  const fees = convert(split.interest + split.fees) - interest;
+  const parts: [string, number, number][] = [
+    ["Interest", split.interest, interest],
+    ["Fees", split.fees, fees],
   ];
   return parts
     .filter(([, part]) => part > 0)
-    .map(([category, part]) => ({
+    .map(([category, , minor]) => ({
       move: m.id,
       date: m.date,
       kind: deal.type === "debt" ? "expense" : "income",
       category,
       account: account?.id ?? "",
-      minor: convert(part),
+      minor,
       cur: account?.currency ?? deal.currency,
     }));
 }

@@ -92,10 +92,10 @@ export function setBalance(
 export const currencyLocked = (s: AppState, id: string): boolean =>
   s.moves.some((m) => m.from === id || m.to === id);
 
-/** "" or why the account cannot be archived: money, now or to come, is still on it. */
+/** "" or why the account cannot be archived: money is on it today, or will be. */
 export function archiveProblem(s: AppState, id: string): string {
   const a = accountById(s, id);
-  const left = balanceOf(s, id, ALL_DATES);
+  const left = balanceOf(s, id, today()) || balanceOf(s, id, ALL_DATES);
   if (!a || !left) return "";
   return `Its balance is ${moneyMinor(left, a.currency)}. Move it or set it to zero first.`;
 }

@@ -139,6 +139,19 @@ describe("account rules", () => {
     expect(archiveProblem(x, "a")).toContain("€5.00");
   });
 
+  it("counts today's money against archiving even when a later spend takes it", () => {
+    const x = state({
+      accounts: [account({ id: "a" })],
+      moves: [
+        move({ id: "i", kind: "income", to: "a", amount: 50, date: "2000-01-01" }),
+        move({ id: "o", from: "a", amount: 50, date: "2099-01-01" }),
+      ],
+    });
+    expect(archiveProblem(x, "a")).toBe("Its balance is €50.00. Move it or set it to zero first.");
+    x.moves.push(move({ id: "p", from: "a", amount: 20, date: "2000-01-02" }));
+    expect(archiveProblem(x, "a")).toContain("€30.00");
+  });
+
   it("fixes the currency once there is a move", () => {
     const x = s();
     addAccount(x, account({ id: "new" }));

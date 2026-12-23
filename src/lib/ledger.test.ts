@@ -5,6 +5,7 @@ import { writeEntry } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import {
   NO_FILTER,
+  UNCATEGORISED,
   bookingSpend,
   bookingTotals,
   dailyBookings,
@@ -45,7 +46,7 @@ function full(type: DealType = "loan"): AppState {
     move({ id: "g", from: "bank", amount: 40, category: "Groceries", name: "Market" }),
     move({ id: "o", from: "bank", amount: 5, name: "Bus", date: "2026-12-02" }),
     move({ id: "f", kind: "move", from: "bank", to: "fund", amount: 200, date: "2026-12-03" }),
-    move({ id: "x", kind: "charge", from: "other", to: "other", amount: 3, date: "2025-01-01" }),
+    move({ id: "x", kind: "charge", to: "other", amount: 3, date: "2025-01-01" }),
   );
   return s;
 }
@@ -73,6 +74,18 @@ describe("daily list", () => {
       ["Groceries", 4000],
       ["Uncategorised", 500],
     ]);
+  });
+
+  it("filters spending and income without a category under its label", () => {
+    const s = full();
+    s.moves.push(move({ id: "i", kind: "income", to: "bank", amount: 10 }));
+    const f = { ...NO_FILTER, cat: UNCATEGORISED };
+    expect(ids(dailyMoves(s, f))).toEqual(["o", "i"]);
+    expect(bookingTotals(dailyBookings(s, f), "EUR", null)).toEqual({
+      income: 1000,
+      expense: 500,
+      missing: 0,
+    });
   });
 
   it("finds a repayment under Interest and under the deal's name", () => {
@@ -144,6 +157,13 @@ describe("move words", () => {
     expect(moveSigned(s, byId(s, "e1"))).toBe("−€1,600.00");
     expect(moveSigned(s, byId(s, "e2"))).toBe("+€416.00");
     expect(moveSigned(s, byId(s, "e2"), "d")).toBe("−$520.00");
+  });
+
+  it("shows an amount of an unknown account without a currency", () => {
+    const s = full();
+    const m = move({ id: "m", kind: "move", from: "gone", to: "lost", amount: 1234.5 });
+    expect([moveSigned(s, m), moveSigned(s, m, "gone")]).toEqual(["1,234.5", "−1,234.5"]);
+    expect(moveSigned(s, { ...m, toAmount: 7 }, "lost")).toBe("+7");
   });
 
   it("shows the date, the accounts and the amount as entered", () => {

@@ -85,6 +85,26 @@ describe("bookings", () => {
     ]);
   });
 
+  it("rounds interest and fees together, so they never exceed what arrived", () => {
+    const s = dealt("loan", "USD", null);
+    s.moves = [];
+    writeEntry(s, "d", { ...lend, amount: 2001 }, { account: "", amount: 0 });
+    writeEntry(
+      s,
+      "d",
+      { ...lend, id: "c", kind: "charge", amount: 15.01 },
+      {
+        account: "",
+        amount: 0,
+      },
+    );
+    writeEntry(s, "d", { ...repay, amount: 35.02 }, { account: "bank", amount: 17.51 });
+    expect(lines(s)).toEqual([
+      ["income", "Interest", "bank", 1001, "EUR"],
+      ["income", "Fees", "bank", 750, "EUR"],
+    ]);
+  });
+
   it("books nothing for a spend whose account is missing", () => {
     expect(bookings(state({ moves: [move({ id: "a", from: "gone" })] }))).toEqual([]);
   });

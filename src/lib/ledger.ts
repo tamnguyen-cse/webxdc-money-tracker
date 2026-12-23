@@ -119,6 +119,9 @@ export function last12(m: string): string[] {
   return out;
 }
 
+/** How spending and income without a category are labelled and filtered. */
+export const UNCATEGORISED = "Uncategorised";
+
 /** Spending by category in minor units of `cur`, largest first. */
 export function categorySpend(list: Txn[], cur: Cur, rates: Rates | null): [string, number][] {
   const by: Record<string, number> = {};
@@ -126,7 +129,7 @@ export function categorySpend(list: Txn[], cur: Cur, rates: Rates | null): [stri
     if (t.kind !== "expense") continue;
     const v = convertMinor(rates, minor(t.amount, t.cur), t.cur, cur);
     if (Number.isNaN(v)) continue;
-    const c = t.category || "Uncategorised";
+    const c = t.category || UNCATEGORISED;
     by[c] = (by[c] ?? 0) + v;
   }
   return Object.entries(by).sort((a, b) => b[1] - a[1]);
@@ -240,10 +243,12 @@ export function moveTitle(s: AppState, m: Move): string {
   return m.from && m.to ? `${accountName(s, m.from)} to ${accountName(s, m.to)}` : "";
 }
 
+/* An account that is unknown has no currency to show: the number stands alone. */
 function sideText(s: AppState, m: Move, side: "from" | "to"): string {
   const a = accountById(s, m[side]);
   if (a) return moneyMinor(sideMinor(s, m, side), a.currency);
-  return money(m.amount, s.settings.currency);
+  const amount = side === "to" ? (m.toAmount ?? m.amount) : m.amount;
+  return amount.toLocaleString("en-US", { maximumFractionDigits: 2 });
 }
 
 const onEveryday = (s: AppState, id?: string): boolean => {
@@ -292,9 +297,11 @@ function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean
   return words.join(" ").toLowerCase().includes(q);
 }
 
+const inCategory = (b: Booking, cat: string): boolean => (b.category || UNCATEGORISED) === cat;
+
 function matches(s: AppState, m: Move, lines: Booking[], f: MoveFilter): boolean {
   if (f.type && typeOf(m, lines) !== f.type) return false;
-  if (f.cat && !lines.some((b) => b.category === f.cat)) return false;
+  if (f.cat && !lines.some((b) => inCategory(b, f.cat))) return false;
   const q = f.q.trim().toLowerCase();
   return !q || matchesText(s, m, lines, q);
 }
@@ -311,7 +318,7 @@ function daily(s: AppState, f: MoveFilter): { moves: Move[]; lines: Booking[] } 
     moves.push(m);
     lines.push(
       ...own.filter(
-        (b) => (!f.cat || b.category === f.cat) && (!f.account || b.account === f.account),
+        (b) => (!f.cat || inCategory(b, f.cat)) && (!f.account || b.account === f.account),
       ),
     );
   }
@@ -344,7 +351,7 @@ export function bookingSpend(list: Booking[], to: Cur, rates: Rates | null): [st
     if (b.kind !== "expense") continue;
     const v = convertMinor(rates, b.minor, b.cur, to);
     if (Number.isNaN(v)) continue;
-    const c = b.category || "Uncategorised";
+    const c = b.category || UNCATEGORISED;
     by[c] = (by[c] ?? 0) + v;
   }
   return Object.entries(by).sort((a, b) => b[1] - a[1]);
