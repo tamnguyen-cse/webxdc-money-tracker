@@ -11,12 +11,14 @@ export function categoryOptions(s: AppState, value: string) {
 
 /**
  * The currents and funds in use, plus the record's own `value` when it is archived or has not
- * arrived by sync. `none` labels a "" option; without it, a "" value matches no option.
+ * arrived by sync. `none` labels a "" option; without it, a "" value gets "Choose an account", so
+ * the select never shows an account the record does not hold.
  */
 export function accountOptions(s: AppState, value: string, none?: string) {
   const options = selectable(s, value).map((a) => ({ value: a.id, label: a.name }));
   if (value && !options.some((o) => o.value === value)) {
     options.push({ value, label: accountName(s, value) });
   }
-  return none === undefined ? options : [{ value: "", label: none }, ...options];
+  const empty = none ?? (value ? undefined : "Choose an account");
+  return empty === undefined ? options : [{ value: "", label: empty }, ...options];
 }

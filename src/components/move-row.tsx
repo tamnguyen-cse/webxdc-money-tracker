@@ -10,7 +10,8 @@ import {
 import { type Move, colourIn } from "@/lib/model";
 import type { Ctx } from "@/lib/nav";
 
-const TONE: Record<MoveType, string> = {
+/** The colour of a transaction's amount, by what it counts as. */
+export const MOVE_TONE: Record<MoveType, string> = {
   expense: "text-red-600 dark:text-red-400",
   income: "text-green-700 dark:text-green-400",
   move: "",
@@ -32,7 +33,9 @@ export function MoveRow({ ctx, m, account }: { ctx: Ctx; m: Move; account?: stri
       >
         <span className="flex w-full items-baseline justify-between gap-3">
           <span className="min-w-0 truncate font-medium">{moveTitle(ctx.data, m)}</span>
-          <span className={`shrink-0 font-semibold tabular-nums ${TONE[moveType(ctx.data, m)]}`}>
+          <span
+            className={`shrink-0 font-semibold tabular-nums ${MOVE_TONE[moveType(ctx.data, m)]}`}
+          >
             {moveSigned(ctx.data, m, account)}
           </span>
         </span>
