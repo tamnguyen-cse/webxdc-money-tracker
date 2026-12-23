@@ -1,7 +1,9 @@
 import { confirmArchive, confirmDelete, tell } from "@/components/ask";
-import { ENTRY_WORDS, leftOf, loanById, loanLabel } from "@/components/loan-sheets";
+import { ENTRY_WORDS, balanceChange, leftOf, loanLabel } from "@/components/loan-sheets";
 import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
+import { accountById, archiveAccount } from "@/lib/accounts";
+import { dealById, removeDeal } from "@/lib/deals";
 import {
   type Instalment,
   type LoanState,
@@ -10,7 +12,6 @@ import {
   reminderText,
   shortDate,
 } from "@/lib/loans";
-import { loanTxns, removeLoan } from "@/lib/loan-txns";
 import {
   type Colour,
   type Earn,
@@ -203,12 +204,19 @@ function loanPageId(n: Nav): string | null {
   return n?.kind === "loan-entry" ? n.loan : null;
 }
 
-/** Confirm deleting a loan or investment (and its linked transactions) and remove it from state. */
+/** What the delete alert says goes or changes with the deal. */
+function deleteDetail(data: Ctx["data"], loan: Loan): string {
+  const n = loan.entries.length;
+  if (!n) return "";
+  const goes = `Its ${plural(n, "entry")} ${n === 1 ? "goes" : "go"} with it`;
+  const change = balanceChange(data, (s) => removeDeal(s, loan.id));
+  return change ? `${goes}, and ${change}.` : `${goes}.`;
+}
+
+/** Confirm deleting a loan or investment (and its entries) and remove it from state. */
 export async function runDeleteLoan(ctx: Ctx, loan: Loan, onDone?: () => void): Promise<void> {
-  const n = loanTxns(ctx.data, loan).length;
-  const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
-  if (!(await confirmDelete(loanLabel(loan), detail))) return;
-  ctx.change((s) => removeLoan(s, loan.id));
+  if (!(await confirmDelete(loanLabel(loan), deleteDetail(ctx.data, loan)))) return;
+  ctx.change((s) => removeDeal(s, loan.id));
   onDone?.();
   ctx.notify("Deleted");
 }
@@ -217,10 +225,8 @@ function loanActions(ctx: Ctx, loan: Loan, st: LoanState) {
   const close = () => ctx.go(null);
   const setArchived = (on: boolean) =>
     ctx.change((s) => {
-      const x = loanById(s, loan.id);
-      if (!x) return;
-      if (on) x.archived = today();
-      else delete x.archived;
+      if (on) return archiveAccount(s, loan.id, today());
+      delete accountById(s, loan.id)?.archived;
     });
   const archive = async () => {
     if (!(await confirmArchive(loanLabel(loan)))) return;
@@ -313,7 +319,7 @@ function LoanBody({ ctx, loan, st, asOf }: { ctx: Ctx; loan: Loan; st: LoanState
       <History loan={loan} st={st} ctx={ctx} asOf={asOf} />
       {loan.notes && (
         <>
-          <BlockTitle>Notes</BlockTitle>
+          <BlockTitle>Purpose</BlockTitle>
           <p className="px-1 whitespace-pre-line">{loan.notes}</p>
         </>
       )}
@@ -341,6 +347,6 @@ function LoanPage({ ctx, loan }: { ctx: Ctx; loan: Loan }) {
 
 /** A loan's or investment's own page: what is owed, its schedule and its history. */
 export function LoanView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const loan = loanById(ctx.data, loanPageId(nav));
+  const loan = dealById(ctx.data, loanPageId(nav));
   return loan ? <LoanPage ctx={ctx} loan={loan} /> : null;
 }

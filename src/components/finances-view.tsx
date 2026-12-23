@@ -4,6 +4,7 @@ import { HandCoinsIcon } from "@/components/icons";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { runDeleteLoan } from "@/components/loan-view";
 import { Hint, Pill } from "@/components/ui";
+import { dealsOf } from "@/lib/deals";
 import { type LoanTotals, loanTotals } from "@/lib/ledger";
 import { type LoanState, loanState, owedNow, shortDate } from "@/lib/loans";
 import { type Loan, type LoanKind, live, today } from "@/lib/model";
@@ -195,10 +196,11 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
   const { data, rates } = ctx;
   const cur = data.settings.currency;
   const asOf = today();
-  const t = loanTotals(data.loans, rates, cur, asOf);
+  const deals = dealsOf(data);
+  const t = loanTotals(deals, rates, cur, asOf);
   const investing = section === "investments";
   const needle = q.trim().toLowerCase();
-  const inSection = data.loans.filter((l) => (l.kind === "invested") === investing);
+  const inSection = deals.filter((l) => (l.kind === "invested") === investing);
   const archived = inSection.length - live(inSection).length;
   const list = visibleLoans(inSection, { shelf, which, needle });
 
@@ -213,7 +215,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         tone="violet"
         icon={<HandCoinsIcon />}
         title="Finances"
-        summary={summaryLine(data.loans.length, count, archived, t.missing, investing)}
+        summary={summaryLine(deals.length, count, archived, t.missing, investing)}
         kicker={kicker(shelf, investing)}
         stats={bandStats(t, investing, nextPayout, cur)}
       >
