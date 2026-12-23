@@ -1,25 +1,21 @@
 /**
- * The data model, kept in localStorage under STORAGE_KEY and unchanged from the Prism build
- * (1.3.0), so data saved by it loads as it is.
+ * The data model, kept in localStorage under STORAGE_KEY.
  *
- * transactions: Txn[]. `amount` is always positive, in `cur` (the account's currency when
- *   saved); `kind` gives the direction. `orig` is the amount as entered in another currency
- *   and the rate used. Transfers never count as income or spending. `split` marks a
- *   transaction written by a split (your share of a bill, or a settle-up), edited only there.
+ * accounts: Account[], where money is: currents and funds, and the deals (loan, debt,
+ *   investment) with their person and terms. A balance is never stored.
+ * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
+ *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
+ *   the two differ. `orig` is the amount as entered in another currency and the rate used; on a
+ *   deal's move it describes the deal's side.
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
- *   "me" is you, in every group.
- * loans: Loan[], money lent, borrowed or invested outside banks, in the loan's `currency`. A
- *   loan keeps its terms and entries; balances and schedules are derived, never stored. The
- *   transactions it writes carry `loan` and are edited only there.
- * accounts: Account[] and moves: Move[], the model replacing transactions, loans and the Account
- *   list. A move is stored once, with a `from` and a `to`; balances are derived from moves.
- * settings: the main currency, the Category and Account lists, and the default account's id.
+ *   "me" is you, in every group. Splits keep their own records and write no moves.
+ * settings: the main currency, the Category list, and the default account's id.
  * `expr` keeps the formula behind an amount ("12+8"); `archived` (ISO date) hides a record.
  */
 
 import { type Cur, isCur } from "@/lib/money";
 
-export const STORAGE_KEY = "money-tracker-v1";
+export const STORAGE_KEY = "money-tracker-v2";
 export const ME = "me";
 
 export const COLOURS = [
@@ -38,36 +34,8 @@ export type Colour = (typeof COLOURS)[number];
 export const colourOf = (c: unknown): Colour =>
   COLOURS.includes(c as Colour) ? (c as Colour) : "gray";
 
-export type Kind = "expense" | "income" | "transfer";
-export const KINDS: { value: Kind; label: string; colour: Colour }[] = [
-  { value: "expense", label: "Expense", colour: "red" },
-  { value: "income", label: "Income", colour: "green" },
-  { value: "transfer", label: "Transfer", colour: "gray" },
-];
-export const kindInfo = (k: Kind) => KINDS.find((x) => x.value === k) ?? KINDS[0];
-
 export type Orig = { cur: Cur; amount: number; rate: number };
 export type Expr = { amount?: string };
-export type SplitRef = { group: string; expense?: string; payment?: string };
-export type LoanRef = { loan: string; entry: string; part: "base" | "interest" | "fees" };
-
-export type Txn = {
-  id: string;
-  name: string;
-  kind: Kind;
-  amount: number;
-  cur: Cur;
-  date: string;
-  category: string;
-  account: string;
-  notes: string;
-  updated: string;
-  orig?: Orig;
-  split?: SplitRef;
-  loan?: LoanRef;
-  archived?: string;
-  expr?: Expr;
-};
 
 export type SplitMode = "even" | "shares" | "exact";
 export type Person = { id: string; name: string };
@@ -136,7 +104,6 @@ export type Loan = {
   person: string;
   name?: string;
   currency: Cur;
-  account: string;
   start: string;
   notes: string;
   updated: string;
@@ -186,26 +153,10 @@ export type Move = {
   expr?: Expr;
 };
 
-export type ListValue = { name: string; color: Colour; currency?: Cur };
-export type Settings = {
-  currency: Cur;
-  categories: ListValue[];
-  accounts: ListValue[];
-  defaultAccount?: string;
-};
-export type ListKey = "categories" | "accounts";
+export type ListValue = { name: string; color: Colour };
+export type Settings = { currency: Cur; categories: ListValue[]; defaultAccount?: string };
 
-export type AppState = {
-  transactions: Txn[];
-  groups: Group[];
-  loans: Loan[];
-  accounts: Account[];
-  moves: Move[];
-  settings: Settings;
-  _settingsV?: number;
-  _curV?: number;
-  _loanV?: number;
-};
+export type AppState = { accounts: Account[]; moves: Move[]; groups: Group[]; settings: Settings };
 
 export const DEFAULT_CATEGORIES: [string, Colour][] = [
   ["Groceries", "green"],
@@ -213,20 +164,22 @@ export const DEFAULT_CATEGORIES: [string, Colour][] = [
   ["Bills", "yellow"],
   ["Transport", "blue"],
   ["Eating out", "orange"],
+  ["Party", "pink"],
   ["Shopping", "pink"],
   ["Health", "red"],
   ["Fun", "purple"],
-  ["Shared", "gray"],
+  ["Maintenance", "brown"],
+  ["Repair", "orange"],
+  ["Tax", "red"],
   ["Salary", "green"],
-  ["TNG Tech draw", "blue"],
+  ["Contribution", "cyan"],
   ["Other income", "cyan"],
+  ["Interest", "green"],
+  ["Fees", "orange"],
 ];
-export const DEFAULT_ACCOUNTS: [string, Colour][] = [
-  ["Main account", "blue"],
-  ["Savings", "green"],
-  ["Cash", "yellow"],
-  ["Card", "purple"],
-];
+
+/** The categories a repayment books under: they are always in the list. */
+export const SYSTEM_CATEGORIES = ["Interest", "Fees"] as const;
 
 /* Loose input: whatever localStorage, the seed or a backup file holds. */
 type Loose = Record<string, unknown>;
@@ -236,54 +189,21 @@ const obj = (v: unknown): Loose => (v && typeof v === "object" ? (v as Loose) : 
 function cleanList(list: unknown): ListValue[] {
   return arr(list)
     .filter((t) => t && String(t.name ?? "").trim())
-    .map((t) => ({
-      name: String(t.name).trim(),
-      color: colourOf(t.color),
-      ...(isCur(t.currency) ? { currency: t.currency } : {}),
-    }));
+    .map((t) => ({ name: String(t.name).trim(), color: colourOf(t.color) }));
 }
 
-const seedList = (list: [string, Colour][]) => list.map(([name, color]) => ({ name, color }));
+const defaultCategory = ([name, color]: [string, Colour]): ListValue => ({ name, color });
 
-/* The Category and Account values live in settings. New data gets the defaults once; after
-   that an emptied list stays empty. Marked by _settingsV. */
-function migrateSettings(s: Loose): Loose {
-  if (s._settingsV) return s;
-  const settings = obj(s.settings);
-  if (!Array.isArray(settings.categories)) settings.categories = seedList(DEFAULT_CATEGORIES);
-  if (!Array.isArray(settings.accounts)) {
-    settings.accounts = seedList(DEFAULT_ACCOUNTS).map((a) => ({ ...a, currency: "EUR" }));
-  }
-  return { ...s, settings, _settingsV: 1 };
-}
-
-/* 2026-11-21: amounts carry a currency. Everything entered before was in euro. Marked by _curV. */
-function migrateCurrency(s: Loose): Loose {
-  if (s._curV) return s;
-  const settings = obj(s.settings);
-  if (!isCur(settings.currency)) settings.currency = "EUR";
-  for (const a of arr(settings.accounts)) if (!isCur(a.currency)) a.currency = "EUR";
-  for (const t of arr(s.transactions)) if (!isCur(t.cur)) t.cur = "EUR";
-  for (const g of arr(s.groups)) if (!isCur(g.currency)) g.currency = "EUR";
-  return { ...s, settings, _curV: 1 };
-}
-
-const LOAN_CATEGORIES: [string, Colour][] = [
-  ["Interest", "green"],
-  ["Fees", "orange"],
-];
-
-/* Loans: the Interest and Fees categories their transactions use are added once, unless a
-   category of that name exists. Marked by _loanV. */
-function migrateLoans(s: Loose): Loose {
-  if (s._loanV) return s;
-  const settings = obj(s.settings);
-  const categories = arr(settings.categories);
-  for (const [name, color] of LOAN_CATEGORIES) {
-    if (!categories.some((c) => c.name === name)) categories.push({ name, color });
-  }
-  settings.categories = categories;
-  return { ...s, settings, _loanV: 1 };
+/* New data gets the defaults; after that the list stays as it is, emptied too, except for the
+   two the app writes. */
+function categoriesOf(list: unknown): ListValue[] {
+  if (!Array.isArray(list)) return DEFAULT_CATEGORIES.map(defaultCategory);
+  const own = cleanList(list);
+  const system = DEFAULT_CATEGORIES.filter(
+    ([name]) =>
+      (SYSTEM_CATEGORIES as readonly string[]).includes(name) && !own.some((c) => c.name === name),
+  );
+  return [...own, ...system.map(defaultCategory)];
 }
 
 const NO_TERMS: Terms = { earn: "none", payback: "whenever" };
@@ -317,59 +237,41 @@ const cleanMove = (m: Loose): Loose => ({
   notes: String(m.notes ?? ""),
 });
 
-function normalize(s: Loose): AppState {
+function cleanGroup(g: Loose, main: Cur): Loose {
+  const people = arr(g.people) as unknown as Person[];
+  if (!people.some((p) => p.id === ME)) people.unshift({ id: ME, name: "You" });
+  return {
+    ...g,
+    people,
+    expenses: arr(g.expenses),
+    payments: arr(g.payments),
+    currency: isCur(g.currency) ? g.currency : main,
+  };
+}
+
+/** Outside data (stored, the seed, a backup file) made safe to read; the input is not changed. */
+export function parseState(input: unknown): AppState {
+  const s = structuredClone(obj(input));
   const raw = obj(s.settings);
   const currency: Cur = isCur(raw.currency) ? raw.currency : "EUR";
   const settings: Settings = {
     currency,
-    categories: cleanList(raw.categories),
-    accounts: cleanList(raw.accounts),
+    categories: categoriesOf(raw.categories),
     ...(typeof raw.defaultAccount === "string" ? { defaultAccount: raw.defaultAccount } : {}),
   };
-  const transactions = arr(s.transactions).map((t) => ({
-    ...t,
-    cur: isCur(t.cur) ? t.cur : currency,
-  })) as unknown as Txn[];
-  const groups = arr(s.groups).map((g) => {
-    const people = arr(g.people) as unknown as Person[];
-    if (!people.some((p) => p.id === ME)) people.unshift({ id: ME, name: "You" });
-    return {
-      ...g,
-      people,
-      expenses: arr(g.expenses),
-      payments: arr(g.payments),
-      currency: isCur(g.currency) ? g.currency : currency,
-    };
-  }) as unknown as Group[];
-  const loans = arr(s.loans).map((l) => ({
-    ...l,
-    currency: isCur(l.currency) ? l.currency : currency,
-    terms: cleanTerms(l.terms),
-    entries: arr(l.entries),
-  })) as unknown as Loan[];
-  const accounts = records(s.accounts).map((a) =>
-    cleanAccount(a, currency),
-  ) as unknown as Account[];
-  const moves = records(s.moves).map(cleanMove) as unknown as Move[];
-  const out: AppState = { transactions, groups, loans, accounts, moves, settings };
-  if (s._settingsV) out._settingsV = Number(s._settingsV);
-  if (s._curV) out._curV = Number(s._curV);
-  if (s._loanV) out._loanV = Number(s._loanV);
-  return out;
+  const accounts = records(s.accounts).map((a) => cleanAccount(a, currency));
+  const moves = records(s.moves).map(cleanMove);
+  const groups = arr(s.groups).map((g) => cleanGroup(g, currency));
+  return { accounts, moves, groups, settings } as unknown as AppState;
 }
 
-/**
- * Brings outside data (first load, the seed, Restore a backup) up to the current model. Add one
- * migration per data-model change, each guarded by its own version flag, and chain it here.
- */
-export function upgrade(input: unknown): AppState {
-  const s = structuredClone(obj(input));
-  return normalize(migrateLoans(migrateCurrency(migrateSettings(s))));
-}
-
-/** True when a parsed value is this app's data (it has a transactions list). */
+/** True when a parsed value is this app's data (it has accounts and moves lists). */
 export const looksLikeData = (v: unknown): boolean =>
-  !!v && typeof v === "object" && Array.isArray((v as Loose).transactions);
+  Array.isArray(obj(v).accounts) && Array.isArray(obj(v).moves);
+
+/** True for a backup made before accounts: it has transactions and no accounts. */
+export const isOldBackup = (v: unknown): boolean =>
+  Array.isArray(obj(v).transactions) && !Array.isArray(obj(v).accounts);
 
 /**
  * Reads the app's data. Nothing stored: the seed (data/seed.js) on a fresh install.
@@ -378,12 +280,12 @@ export const looksLikeData = (v: unknown): boolean =>
  */
 export function loadState(storage: Pick<Storage, "getItem">, seed: unknown): AppState {
   const text = storage.getItem(STORAGE_KEY);
-  if (text === null) return upgrade(looksLikeData(seed) ? seed : { transactions: [], groups: [] });
+  if (text === null) return parseState(looksLikeData(seed) ? seed : { accounts: [], moves: [] });
   const value: unknown = JSON.parse(text);
   if (!looksLikeData(value)) {
-    throw new Error(`Stored data under "${STORAGE_KEY}" has no transactions list`);
+    throw new Error(`Stored data under "${STORAGE_KEY}" has no accounts list and moves list`);
   }
-  return upgrade(value);
+  return parseState(value);
 }
 
 export function saveState(storage: Pick<Storage, "setItem">, state: AppState): void {
@@ -406,6 +308,14 @@ export function plural(n: number, word: string): string {
   return `${n} ${/[^aeiou]y$/.test(word) ? word.slice(0, -1) + "ies" : word + "s"}`;
 }
 
+/** "3 accounts · 12 transactions · 2 splits" */
+export const countsLine = (s: AppState): string =>
+  [
+    plural(s.accounts.length, "account"),
+    plural(s.moves.length, "transaction"),
+    plural(s.groups.length, "split"),
+  ].join(" · ");
+
 export const MONTHS = [
   "Jan",
   "Feb",
@@ -426,16 +336,8 @@ export const monthName = (m: string): string => `${MONTHS[+m.slice(5, 7) - 1]} $
 export const live = <T extends { archived?: string }>(list: T[]): T[] =>
   list.filter((x) => !x.archived);
 
-/** The currency an account keeps its money in; no account means the main currency. */
-export function accountCur(state: AppState, name: string): Cur {
-  return state.settings.accounts.find((a) => a.name === name)?.currency ?? state.settings.currency;
-}
-
-export const listNames = (state: AppState, key: ListKey): string[] =>
-  state.settings[key].map((t) => t.name);
-
-export const colourIn = (state: AppState, key: ListKey, name: string): Colour =>
-  state.settings[key].find((t) => t.name === name)?.color ?? "gray";
+export const colourIn = (state: AppState, category: string): Colour =>
+  state.settings.categories.find((c) => c.name === category)?.color ?? "gray";
 
 /** Keep record.expr in step with a field: a formula is stored, anything else removes it. */
 export function keepExpr(rec: { expr?: Expr }, expr: string): void {

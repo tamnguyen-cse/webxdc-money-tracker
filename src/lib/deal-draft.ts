@@ -3,8 +3,7 @@
  * account amount is, and which balances a delete would change.
  */
 
-import { accountOptions } from "@/components/pickers";
-import { accountById, accountName, balances } from "@/lib/accounts";
+import { accountById, balances } from "@/lib/accounts";
 import type { EntrySide } from "@/lib/deals";
 import { type AppState, today } from "@/lib/model";
 import { type MoneyDraft, crossAmount, moneyResult, typedAmount } from "@/lib/money-draft";
@@ -51,14 +50,6 @@ export function pickAccount(
   return { account, typed: keep ? side.typed : null };
 }
 
-/** The Account row's choices; the saved account stays one for as long as the entry is edited. */
-export function sideOptions(s: AppState, value: string, saved?: SavedSide) {
-  const options = accountOptions(s, value, "Not from an account");
-  const kept = saved?.account;
-  if (!kept || options.some((o) => o.value === kept)) return options;
-  return [...options, { value: kept, label: accountName(s, kept) }];
-}
-
 /** `cur` and `text` are set only when the pane shows the account amount's own field. */
 export type SideResult = { side: EntrySide; problem: string; cur: Cur | null; text: string };
 
@@ -86,6 +77,8 @@ function followed(amount: number, cur: Cur, input: SideInput, saved?: SavedSide)
   return roundCur((amount * saved.amount) / saved.entryAmount, cur);
 }
 
+const amountNeeded = (cur: Cur) => `Type the amount in ${cur}.`;
+
 /** What the field shows and what Save writes for the account. */
 export function sideResult(s: AppState, draft: SideDraft, input: SideInput): SideResult {
   const { account, typed } = draft;
@@ -97,11 +90,14 @@ export function sideResult(s: AppState, draft: SideDraft, input: SideInput): Sid
   if (!cur) return saved ? unarrived(account, amount, saved) : hidden(account, amount);
   if (cur === dealCur) return hidden(account, amount);
   // what was typed in the account's own currency is what left or reached it
-  if (money.inCur === cur) return hidden(account, roundCur(typedAmount(money), cur));
+  if (money.inCur === cur) {
+    const typedIn = roundCur(typedAmount(money), cur);
+    return hidden(account, typedIn, typedIn > 0 ? "" : amountNeeded(cur));
+  }
   const follows = followed(amount, cur, input, saved);
   const text = typed ?? (follows > 0 ? String(follows) : "");
   const value = calcInvalid(text) ? NaN : roundCur(readCalc(text).n, cur);
-  const problem = value > 0 ? "" : `Type the amount in ${cur}.`;
+  const problem = value > 0 ? "" : amountNeeded(cur);
   return { side: { account, amount: value }, problem, cur, text };
 }
 

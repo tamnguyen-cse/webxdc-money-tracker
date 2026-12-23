@@ -120,7 +120,7 @@ function MonthSpending({ ctx, a }: { ctx: Ctx; a: Account }) {
         <Rows>
           {spent.map(([category, c]) => (
             <div key={category} className="flex min-h-12 items-center justify-between gap-3">
-              <Pill text={category} colour={colourIn(ctx.data, "categories", category)} />
+              <Pill text={category} colour={colourIn(ctx.data, category)} />
               <span className="tabular-nums">{moneyMinor(c, a.currency)}</span>
             </div>
           ))}

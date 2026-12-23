@@ -41,7 +41,7 @@ export function MoveRow({ ctx, m, account }: { ctx: Ctx; m: Move; account?: stri
         </span>
         {category && (
           <span className="flex flex-wrap gap-1.5">
-            <Pill text={category} colour={colourIn(ctx.data, "categories", category)} />
+            <Pill text={category} colour={colourIn(ctx.data, category)} />
           </span>
         )}
         <span className="text-sm text-neutral-500">{moveMeta(ctx.data, m)}</span>

@@ -6,7 +6,6 @@ import {
   balanceChange,
   pickAccount,
   savedSideDraft,
-  sideOptions,
   sideResult,
 } from "@/lib/deal-draft";
 import { account, move, state } from "@/lib/fixtures";
@@ -36,24 +35,6 @@ const input = (text: string, saved?: SavedSide): SideInput => ({
 });
 const cross: SavedSide = { account: "usd", amount: 108, entryAmount: 100 };
 const gone: SavedSide = { account: "lost", amount: 108, entryAmount: 100 };
-
-const values = (value: string, saved?: SavedSide) =>
-  sideOptions(s, value, saved).map((o) => o.value);
-
-describe("sideOptions", () => {
-  it("keeps an archived saved account after another was chosen", () => {
-    expect(values("eur", { ...cross, account: "usd2" })).toContain("usd2");
-  });
-
-  it("keeps a saved account that has not arrived, as a removed one", () => {
-    expect(sideOptions(s, "", gone)).toContainEqual({ value: "lost", label: "Removed account" });
-  });
-
-  it("lists the saved account once, and none for an entry without one", () => {
-    expect(values("usd", cross).filter((v) => v === "usd")).toHaveLength(1);
-    expect(values("eur", { ...cross, account: "" }).filter((v) => v === "")).toHaveLength(1);
-  });
-});
 
 describe("a saved cross-currency entry", () => {
   const draft = savedSideDraft(cross);
@@ -114,6 +95,13 @@ describe("an amount typed in the account's own currency", () => {
     const saved = { account: "vnd", amount: 7, entryAmount: 100 };
     const out = sideResult(s, savedSideDraft(saved), { ...dong, saved, rates: null });
     expect(out.side.amount).toBe(1_000_000);
+  });
+
+  it("is refused when it rounds to nothing", () => {
+    const small = { ...dong, money: { ...dong.money, text: "0.4" } };
+    expect(sideResult(s, { account: "vnd", typed: null }, small).problem).toBe(
+      "Type the amount in VND.",
+    );
   });
 
   it("evaluates a formula", () => {

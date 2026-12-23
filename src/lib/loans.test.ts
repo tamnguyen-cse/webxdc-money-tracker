@@ -31,7 +31,6 @@ const loan = (terms: Terms, entries: LoanEntry[], over: Partial<Loan> = {}): Loa
   kind: "lent",
   person: "Minh",
   currency: "VND",
-  account: "Cash",
   start: "2026-01-01",
   notes: "",
   updated: "2026-01-01",

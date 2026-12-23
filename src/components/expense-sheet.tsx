@@ -60,7 +60,7 @@ type ExpDraft = {
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
-function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDraft {
+export function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDraft {
   const parts = Object.fromEntries(
     g.people.map((p) => [p.id, e ? String(e.parts[p.id] ?? 0) : "1"]),
   );
@@ -68,7 +68,7 @@ function expDraft(g: Group, e: Expense | undefined, rates: Ctx["rates"]): ExpDra
     title: e?.title ?? "",
     date: e?.date ?? today(),
     payer: e?.payer ?? ME,
-    category: e ? e.category || "" : "Shared",
+    category: e?.category ?? "",
     mode: e?.mode ?? "even",
     parts,
     notes: e?.notes ?? "",

@@ -23,11 +23,9 @@ export const move = (over: Partial<Move> & { id: string }): Move => ({
 });
 
 export const state = (over: Partial<AppState> = {}): AppState => ({
-  transactions: [],
   groups: [],
-  loans: [],
   accounts: [],
   moves: [],
-  settings: { currency: "EUR", categories: [], accounts: [] },
+  settings: { currency: "EUR", categories: [] },
   ...over,
 });

@@ -12,8 +12,6 @@ export type MovePreset = { kind: "spend" | "income" | "move"; from?: string; to?
  * account page it was opened from, which stays under it and is returned to.
  */
 export type Nav =
-  | { kind: "txn"; id: string }
-  | { kind: "txn-edit"; id: string | null; fromView: boolean }
   | { kind: "account"; id: string }
   | { kind: "account-edit"; id: string | null; fromView: boolean }
   | { kind: "set-balance"; id: string }

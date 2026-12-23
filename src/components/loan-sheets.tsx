@@ -1,15 +1,16 @@
 import { CrossField } from "@/components/cross-field";
+import { accountOptions } from "@/components/pickers";
 import { Row, Select } from "@/components/ui";
 import { accountName } from "@/lib/accounts";
 import {
+  type SavedSide,
   type SideDraft,
   type SideInput,
   pickAccount,
-  sideOptions,
   sideResult,
 } from "@/lib/deal-draft";
 import type { Instalment } from "@/lib/loans";
-import type { Loan, LoanEntryKind, LoanKind } from "@/lib/model";
+import type { AppState, Loan, LoanEntryKind, LoanKind } from "@/lib/model";
 import type { Ctx } from "@/lib/nav";
 
 /* What the loan page and its panes share. */
@@ -37,6 +38,14 @@ export const ENTRY_WORDS: Record<LoanEntryKind, Record<LoanKind, { name: string;
     invested: { name: "Charge", add: "Add Charge" },
   },
 };
+
+/** The Account row's choices; the saved account stays one for as long as the entry is edited. */
+export function sideOptions(s: AppState, value: string, saved?: SavedSide) {
+  const options = accountOptions(s, value, "Not from an account");
+  const kept = saved?.account;
+  if (!kept || options.some((o) => o.value === kept)) return options;
+  return [...options, { value: kept, label: accountName(s, kept) }];
+}
 
 /** The Account row of an entry and, across currencies, what left or reached that account. */
 export function AccountRows({

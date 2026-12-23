@@ -20,7 +20,7 @@ const s = state({
     account({ id: "usd", currency: "USD" }),
     account({ id: "yen", currency: "JPY" }),
   ],
-  settings: { currency: "EUR", categories: [], accounts: [], defaultAccount: "bank" },
+  settings: { currency: "EUR", categories: [], defaultAccount: "bank" },
 });
 
 const typed = (d: MoveDraft, text: string): MoveDraft => ({ ...d, money: { ...d.money, text } });

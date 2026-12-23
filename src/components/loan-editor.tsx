@@ -119,7 +119,6 @@ function draftLoan(d: LoanDraft, id: string, original: Loan | undefined): Loan {
     kind: d.kind,
     person: d.person.trim(),
     currency: d.currency,
-    account: "",
     start: d.start,
     notes: d.notes,
     updated: today(),

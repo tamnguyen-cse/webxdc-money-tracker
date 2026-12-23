@@ -1,137 +1,146 @@
 /* Money Tracker seed data — the starting data of a fresh install. The app reads it once,
    when this device has no saved data yet, and never writes it back. Loaded by index.html
    as a plain script so it works from file:// (no fetch/CORS). Never put account numbers,
-   IBANs or other identity data here: this file is committed. Those live in
-   money-tracker/private/ or _private/.
+   IBANs or other identity data here: this file is committed, so everything in it is made up.
 
    Shape
    -----
-   transactions: [{ id, name, kind: "expense"|"income"|"transfer", amount (positive, in cur),
-                    cur: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, date "YYYY-MM-DD",
-                    category, account, notes, updated,
-                    orig?: { cur, amount, rate }   — as entered in another currency
-                    split?: { group, expense } | { group, payment },
-                    loan?: { loan, entry, part: "base"|"interest"|"fees" }, archived?, expr? }]
+   accounts: [{ id, type: "current"|"fund"|"loan"|"debt"|"investment", name, color,
+                currency: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, purpose, updated,
+                archived?,
+                target?, targetDate?          — a fund's
+                person?, start?, terms? }]    — a loan's, debt's or investment's
+     terms: { earn: "none"|"rate"|"fixed"|"total", rate? (% a year), fixed?, total?,
+              payback: "period"|"equal"|"due"|"whenever",
+              period?: "month"|"quarter"|"half"|"year", term?,
+              style?: "flat"|"declining", due?, compound? (a period) }
+   moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge",
+             date "YYYY-MM-DD", from?, to? (account ids),
+             amount (positive, in the currency of `from`, or of `to` with no `from`),
+             toAmount? (what arrives in `to`, when the currencies differ),
+             category?, name, notes, updated, spread?,
+             orig?: { cur, amount, rate }, expr? }]
+     A movement is listed once. Balances are not stored: a starting balance is an "adjust".
+     A loan or investment is `to` when it is lent to and `from` when it pays back; a debt
+     is the other way round.
    groups: [{ id, name, notes, currency, updated, archived?,   — amounts in `currency`
               people: [{ id, name }]            — id "me" is you
               expenses: [{ id, title, amount, date, payer, category,
                            mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
               payments: [{ id, date, from, to, amount }] }]
-   loans: [{ id, kind: "lent"|"borrowed"|"invested", person, name?, currency, account,
-             start "YYYY-MM-DD", notes, updated, archived?   — amounts in `currency`
-             terms: { earn: "none"|"rate"|"fixed"|"total", rate? (% a year), fixed?, total?,
-                      payback: "period"|"equal"|"due"|"whenever",
-                      period?: "month"|"quarter"|"half"|"year", term?,
-                      style?: "flat"|"declining", due?, compound? (a period) }
-             entries: [{ id, date, kind: "lend"|"repay"|"charge", amount, notes, spread?,
-                         orig?, expr? }] }]
-   settings: { currency (main), categories: [{ name, color }],
-               accounts: [{ name, color, currency }] }
-
-   A loan's transactions (`loan: { loan, entry, part }`) are written by the loan alone, so the
-   sample's are listed exactly as the app writes them; the app rewrites them whenever the loan
-   changes, by an entry or its terms, never on load.
+   settings: { currency (main), categories?: [{ name, color }] (left out: the defaults),
+               defaultAccount? (an account id) }
 */
-window.MT_SEED = {
-  transactions: [
-    {
-      id: "sample-lent-1-base",
-      name: "Lent to Robin",
-      kind: "transfer",
-      amount: 2000,
-      cur: "EUR",
-      date: "2026-10-01",
-      category: "",
-      account: "Main account",
-      notes: "Loan “Bike repair loan”",
-      updated: "2026-10-01",
-      loan: { loan: "sample-lent", entry: "sample-lent-1", part: "base" },
-    },
-    {
-      id: "sample-lent-2-base",
-      name: "Robin paid you back",
-      kind: "transfer",
-      amount: 500,
-      cur: "EUR",
-      date: "2026-11-01",
-      category: "",
-      account: "Main account",
-      notes: "Loan “Bike repair loan”",
-      updated: "2026-11-01",
-      loan: { loan: "sample-lent", entry: "sample-lent-2", part: "base" },
-    },
-    {
-      id: "sample-lent-2-interest",
-      name: "Interest from Robin",
-      kind: "income",
-      amount: 20,
-      cur: "EUR",
-      date: "2026-11-01",
-      category: "Interest",
-      account: "Main account",
-      notes: "Loan “Bike repair loan”",
-      updated: "2026-11-01",
-      loan: { loan: "sample-lent", entry: "sample-lent-2", part: "interest" },
-    },
-    {
-      id: "sample-invested-1-base",
-      name: "Invested with Sunny Bakery",
-      kind: "transfer",
-      amount: 3000,
-      cur: "EUR",
-      date: "2026-10-10",
-      category: "",
-      account: "Savings",
-      notes: "Loan “Sunny Bakery”",
-      updated: "2026-10-10",
-      loan: { loan: "sample-invested", entry: "sample-invested-1", part: "base" },
-    },
-    {
-      id: "sample-invested-2-interest",
-      name: "Interest from Sunny Bakery",
-      kind: "income",
-      amount: 45,
-      cur: "EUR",
-      date: "2026-11-10",
-      category: "Interest",
-      account: "Savings",
-      notes: "Loan “Sunny Bakery”",
-      updated: "2026-11-10",
-      loan: { loan: "sample-invested", entry: "sample-invested-2", part: "interest" },
-    },
-  ],
-  groups: [],
-  loans: [
-    {
-      id: "sample-lent",
-      kind: "lent",
-      person: "Robin",
-      name: "Bike repair loan",
-      currency: "EUR",
-      account: "Main account",
-      start: "2026-10-01",
-      notes: "Sample: 12% a year, interest each month, the rest back whenever.",
-      updated: "2026-11-01",
-      terms: { earn: "rate", rate: 12, payback: "period", period: "month" },
-      entries: [
-        { id: "sample-lent-1", date: "2026-10-01", kind: "lend", amount: 2000, notes: "" },
-        { id: "sample-lent-2", date: "2026-11-01", kind: "repay", amount: 520, notes: "" },
-      ],
-    },
-    {
-      id: "sample-invested",
-      kind: "invested",
-      person: "Sunny Bakery",
-      currency: "EUR",
-      account: "Savings",
-      start: "2026-10-10",
-      notes: "Sample: a fixed return every month.",
-      updated: "2026-11-10",
-      terms: { earn: "fixed", fixed: 45, payback: "period", period: "month" },
-      entries: [
-        { id: "sample-invested-1", date: "2026-10-10", kind: "lend", amount: 3000, notes: "" },
-        { id: "sample-invested-2", date: "2026-11-10", kind: "repay", amount: 45, notes: "" },
-      ],
-    },
-  ],
-};
+(() => {
+  const account = (id, type, name, color, purpose, updated, more) => ({
+    id,
+    type,
+    name,
+    color,
+    currency: "EUR",
+    purpose,
+    updated,
+    ...more,
+  });
+  const move = (id, kind, date, amount, more) => ({
+    id,
+    kind,
+    date,
+    amount,
+    name: "",
+    notes: "",
+    updated: date,
+    ...more,
+  });
+
+  window.MT_SEED = {
+    accounts: [
+      account("sample-main", "current", "Main account", "blue", "Daily spending", "2026-10-01"),
+      account("sample-cash", "current", "Cash", "yellow", "", "2026-10-01"),
+      account("sample-savings", "fund", "Savings", "green", "Rainy days", "2026-10-01", {
+        target: 8000,
+        targetDate: "2027-06-30",
+      }),
+      account("sample-lent", "loan", "Bike repair loan", "green", "Sample loan", "2026-11-01", {
+        person: "Robin",
+        start: "2026-10-01",
+        terms: { earn: "rate", rate: 12, payback: "period", period: "month" },
+      }),
+      account("sample-invested", "investment", "Sunny Bakery", "purple", "", "2026-11-10", {
+        person: "Sunny Bakery",
+        start: "2026-10-10",
+        terms: { earn: "fixed", fixed: 45, payback: "period", period: "month" },
+      }),
+      account("sample-debt", "debt", "Car repair", "orange", "", "2026-11-15", {
+        person: "Alex",
+        start: "2026-11-15",
+        terms: { earn: "none", payback: "whenever" },
+      }),
+    ],
+    moves: [
+      move("sample-start-main", "adjust", "2026-10-01", 4000, {
+        to: "sample-main",
+        name: "Balance set",
+      }),
+      move("sample-start-cash", "adjust", "2026-10-01", 150, {
+        to: "sample-cash",
+        name: "Balance set",
+      }),
+      move("sample-start-savings", "adjust", "2026-10-01", 5000, {
+        to: "sample-savings",
+        name: "Balance set",
+      }),
+      move("sample-lent-1", "lend", "2026-10-01", 2000, {
+        from: "sample-main",
+        to: "sample-lent",
+      }),
+      move("sample-invested-1", "lend", "2026-10-10", 3000, {
+        from: "sample-savings",
+        to: "sample-invested",
+      }),
+      move("sample-lent-2", "repay", "2026-11-01", 520, {
+        from: "sample-lent",
+        to: "sample-main",
+      }),
+      move("sample-invested-2", "repay", "2026-11-10", 45, {
+        from: "sample-invested",
+        to: "sample-savings",
+      }),
+      move("sample-debt-1", "lend", "2026-11-15", 600, {
+        from: "sample-debt",
+        to: "sample-main",
+      }),
+      move("sample-salary", "income", "2026-12-01", 2400, {
+        to: "sample-main",
+        name: "Salary",
+        category: "Salary",
+      }),
+      move("sample-rent", "spend", "2026-12-02", 950, {
+        from: "sample-main",
+        name: "Rent",
+        category: "Housing",
+      }),
+      move("sample-to-cash", "move", "2026-12-05", 100, {
+        from: "sample-main",
+        to: "sample-cash",
+      }),
+      move("sample-market", "spend", "2026-12-12", 54.2, {
+        from: "sample-main",
+        name: "Weekly market",
+        category: "Groceries",
+      }),
+      move("sample-tram", "spend", "2026-12-15", 29, {
+        from: "sample-main",
+        name: "Tram pass",
+        category: "Transport",
+      }),
+      move("sample-pizza", "spend", "2026-12-19", 18.5, {
+        from: "sample-cash",
+        name: "Pizza",
+        category: "Eating out",
+      }),
+    ],
+    groups: [],
+    settings: { currency: "EUR", defaultAccount: "sample-main" },
+  };
+})();

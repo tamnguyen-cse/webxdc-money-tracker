@@ -1,10 +1,8 @@
 /**
- * Reading Transactions: filters, totals, the Summary's months. Totals across currencies convert
- * at the latest rate on record; anything with no rate yet is left out and counted in `missing`,
- * so the screen can say so rather than show a made-up number. Transfers never count as income
- * or spending; archived transactions still count (the money moved).
- *
- * The second half reads accounts and moves: Daily's list and totals, a move's words.
+ * Reading accounts and moves: Daily's list, filters and totals, a move's words, and what splits
+ * and deals add up to. Totals across currencies convert at the latest rate on record; anything
+ * with no rate yet is left out and counted in `missing`, so the screen can say so rather than
+ * show a made-up number.
  */
 
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
@@ -13,95 +11,27 @@ import { dealIdOf } from "@/lib/deals";
 import {
   type Account,
   type AppState,
-  type Kind,
   type Loan,
   type Move,
-  type Txn,
+  type Orig,
+  ME,
   live,
   plural,
 } from "@/lib/model";
-import { type Cur, type Rates, convertMinor, minor, money, moneyMinor } from "@/lib/money";
-import { ME } from "@/lib/model";
+import { type Cur, type Rates, convertMinor, money, moneyMinor } from "@/lib/money";
 import { loanState, owedNow } from "@/lib/loans";
 import { balances } from "@/lib/splits";
 
-/** −€12.50 spent, +€2,000.00 in, €50.00 moved. */
-export function signed(t: Txn): string {
-  const m = money(t.amount, t.cur);
-  if (t.kind === "expense") return "−" + m;
-  if (t.kind === "income") return "+" + m;
-  return m;
-}
-
 /** "paid $50.00 at 1 USD = 0.8621 EUR" for an amount entered in another currency. */
-export function origLine(rec: { orig?: Txn["orig"] }, cur: Cur): string {
+export function origLine(rec: { orig?: Orig }, cur: Cur): string {
   const o = rec.orig;
   return o ? `paid ${money(o.amount, o.cur)} at 1 ${o.cur} = ${o.rate} ${cur}` : "";
 }
 
-export function txnMeta(t: Txn): string {
-  const parts = [t.date || "no date"];
-  if (t.account) parts.push(t.account);
-  if (t.orig) parts.push(origLine(t, t.cur));
-  if (t.split) parts.push("from a split");
-  if (t.archived) parts.push(`archived ${t.archived}`);
-  return parts.join(" · ");
-}
-
-/** Months with transactions, newest first ("2026-11"). */
-export function txnMonths(state: AppState): string[] {
-  const set = new Set(state.transactions.map((t) => (t.date || "").slice(0, 7)).filter(Boolean));
-  return [...set].sort().reverse();
-}
-
-export type TxnFilter = { q: string; kind: "" | Kind; cat: string; month: string; shelf: boolean };
-
-export function txnList(state: AppState, f: TxnFilter): Txn[] {
-  const q = f.q.trim().toLowerCase();
-  let list = state.transactions.filter((t) => !!t.archived === f.shelf);
-  if (f.kind) list = list.filter((t) => t.kind === f.kind);
-  if (f.cat) list = list.filter((t) => t.category === f.cat);
-  if (f.month) list = list.filter((t) => (t.date || "").startsWith(f.month));
-  if (q) {
-    list = list.filter((t) =>
-      [t.name, t.notes, t.category, t.account].join(" ").toLowerCase().includes(q),
-    );
-  }
-  return list.sort(
-    (a, b) => (b.date || "").localeCompare(a.date || "") || a.name.localeCompare(b.name),
-  );
-}
-
 export type Totals = { income: number; expense: number; missing: number };
-
-/** Income and spending of a list, in minor units of `to`. */
-export function totalsIn(list: Txn[], to: Cur, rates: Rates | null): Totals {
-  const out: Totals = { income: 0, expense: 0, missing: 0 };
-  for (const t of list) {
-    if (t.kind !== "income" && t.kind !== "expense") continue;
-    const c = convertMinor(rates, minor(t.amount, t.cur), t.cur, to);
-    if (Number.isNaN(c)) out.missing++;
-    else out[t.kind] += c;
-  }
-  return out;
-}
 
 export const missingNote = (n: number) =>
   n ? ` · ${plural(n, "transaction")} left out (no exchange rate yet)` : "";
-
-/** "12 shown · in €2,400.00 · out €830.20" */
-export function listTotals(list: Txn[], cur: Cur, rates: Rates | null): string {
-  const t = totalsIn(list, cur, rates);
-  return (
-    `${plural(list.length, "transaction")} shown · in ${moneyMinor(t.income, cur)}` +
-    ` · out ${moneyMinor(t.expense, cur)}${missingNote(t.missing)}`
-  );
-}
-
-export function monthTotals(state: AppState, m: string, cur: Cur, rates: Rates | null) {
-  const list = state.transactions.filter((t) => (t.date || "").startsWith(m));
-  return { ...totalsIn(list, cur, rates), list };
-}
 
 /** The twelve months up to and including `m`, oldest first. */
 export function last12(m: string): string[] {
@@ -122,19 +52,6 @@ export function last12(m: string): string[] {
 /** How spending and income without a category are labelled and filtered. */
 export const UNCATEGORISED = "Uncategorised";
 
-/** Spending by category in minor units of `cur`, largest first. */
-export function categorySpend(list: Txn[], cur: Cur, rates: Rates | null): [string, number][] {
-  const by: Record<string, number> = {};
-  for (const t of list) {
-    if (t.kind !== "expense") continue;
-    const v = convertMinor(rates, minor(t.amount, t.cur), t.cur, cur);
-    if (Number.isNaN(v)) continue;
-    const c = t.category || UNCATEGORISED;
-    by[c] = (by[c] ?? 0) + v;
-  }
-  return Object.entries(by).sort((a, b) => b[1] - a[1]);
-}
-
 /**
  * What you are owed and what you owe over the live splits, each a positive amount in the main
  * currency (splits with no rate left out).
@@ -150,12 +67,6 @@ export function splitsOwing(state: AppState, rates: Rates | null): { owed: numbe
     else owe -= c;
   }
   return { owed, owe };
-}
-
-/** Your net over the live splits, in the main currency (those with no rate left out). */
-export function splitsNet(state: AppState, rates: Rates | null): number {
-  const { owed, owe } = splitsOwing(state, rates);
-  return owed - owe;
 }
 
 export type LoanTotals = {
@@ -267,8 +178,8 @@ export function moveSigned(s: AppState, m: Move, account?: string): string {
   return sideText(s, m, m.from ? "from" : "to");
 }
 
-/* `orig` describes the deal's side of a deal's move, else the move's first account. */
-function origCur(s: AppState, m: Move): Cur {
+/** `orig` describes the deal's side of a deal's move, else the move's first account. */
+export function origCur(s: AppState, m: Move): Cur {
   const a = accountById(s, dealIdOf(s, m) || (m.from ?? m.to));
   return a?.currency ?? s.settings.currency;
 }
@@ -325,22 +236,25 @@ function daily(s: AppState, f: MoveFilter): { moves: Move[]; lines: Booking[] } 
   return { moves, lines };
 }
 
-/** Newest first. */
+/** Newest first; within a day the last entered first. */
 export const dailyMoves = (s: AppState, f: MoveFilter): Move[] =>
-  daily(s, f).moves.sort(
-    (a, b) => b.date.localeCompare(a.date) || moveTitle(s, a).localeCompare(moveTitle(s, b)),
-  );
+  daily(s, f)
+    .moves.reverse()
+    .sort((a, b) => b.date.localeCompare(a.date));
 
 export const dailyBookings = (s: AppState, f: MoveFilter): Booking[] => daily(s, f).lines;
 
 /** Income and spending of the lines, in minor units of `to`. */
 export function bookingTotals(list: Booking[], to: Cur, rates: Rates | null): Totals {
   const out: Totals = { income: 0, expense: 0, missing: 0 };
+  /* A repayment books interest and fees as two lines, but is one transaction left out. */
+  const left = new Set<string>();
   for (const b of list) {
     const c = convertMinor(rates, b.minor, b.cur, to);
-    if (Number.isNaN(c)) out.missing++;
+    if (Number.isNaN(c)) left.add(b.move);
     else out[b.kind] += c;
   }
+  out.missing = left.size;
   return out;
 }
 

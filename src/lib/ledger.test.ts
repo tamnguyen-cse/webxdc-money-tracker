@@ -186,7 +186,29 @@ describe("move words", () => {
   });
 });
 
+describe("within a day", () => {
+  it("puts the last entered first", () => {
+    const s = state({ accounts: [account({ id: "bank" })] });
+    s.moves.push(
+      move({ id: "a", kind: "adjust", to: "bank", name: "Balance set" }),
+      move({ id: "b", from: "bank", name: "Market" }),
+      move({ id: "c", from: "bank", name: "Bus" }),
+      move({ id: "old", from: "bank", date: "2026-11-30" }),
+    );
+    expect(ids(dailyMoves(s, NO_FILTER))).toEqual(["c", "b", "a", "old"]);
+    expect(ids(s.moves)).toEqual(["a", "b", "c", "old"]);
+  });
+});
+
 describe("booking totals", () => {
+  it("counts a move with interest and fees once when neither has a rate", () => {
+    const s = noAccount();
+    writeEntry(s, "d", { ...lend, id: "c", kind: "charge", amount: 5 }, { account: "", amount: 0 });
+    const lines = bookings(s);
+    expect(lines.map((b) => b.category)).toEqual(["Interest", "Fees"]);
+    expect(bookingTotals(lines, "EUR", null).missing).toBe(1);
+  });
+
   it("counts what has no rate instead of guessing", () => {
     expect(bookingTotals(bookings(noAccount()), "EUR", null)).toEqual({
       income: 0,

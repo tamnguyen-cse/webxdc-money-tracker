@@ -82,7 +82,6 @@ export function dealOf(s: AppState, a: Account): Loan {
     person,
     ...(a.name !== person ? { name: a.name } : {}),
     currency: a.currency,
-    account: "",
     start: a.start ?? "",
     notes: a.purpose,
     updated: a.updated,

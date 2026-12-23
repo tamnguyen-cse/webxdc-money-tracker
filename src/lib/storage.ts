@@ -1,14 +1,15 @@
 import { FX_KEY } from "@/lib/fx";
-import { type AppState, STORAGE_KEY, plural } from "@/lib/model";
+import { type AppState, STORAGE_KEY, countsLine } from "@/lib/model";
 
 /**
  * Every localStorage key this app writes. Erase clears exactly these; a new key joins here.
- * "money-tracker-cols" is the Prism build's list layout, no longer written but still erased.
+ * "money-tracker-cols" is the Prism build's list layout and "money-tracker-v1" the data's key
+ * before accounts; neither is written any more, both are still erased.
  */
 /** The theme's own key: per device, outside the data and backups (`chooseTheme`). */
 export const THEME_KEY = "money-tracker-theme";
 
-export const APP_KEYS = [STORAGE_KEY, THEME_KEY, FX_KEY, "money-tracker-cols"];
+export const APP_KEYS = [STORAGE_KEY, THEME_KEY, FX_KEY, "money-tracker-cols", "money-tracker-v1"];
 
 /* localStorage holds about 5 MB per origin. Sizes are in characters, which is what browsers
    count against the quota. */
@@ -32,15 +33,13 @@ export function storageUse(): { app: number; all: number } {
   return { app, all };
 }
 
-/** "12 transactions · 2 splits · 4.1 KB · 4.9 MB available", and whether it is nearly full. */
+/** "3 accounts · 12 transactions · 2 splits · 4.1 KB · 4.9 MB available", and whether it is nearly full. */
 export function storageLine(state: AppState): { text: string; full: boolean } {
   try {
     const use = storageUse();
     const free = Math.max(0, STORAGE_QUOTA - use.all);
     return {
-      text:
-        `${plural(state.transactions.length, "transaction")} · ${plural(state.groups.length, "split")}` +
-        ` · ${fmtSize(use.app)} · ${fmtSize(free)} available`,
+      text: `${countsLine(state)} · ${fmtSize(use.app)} · ${fmtSize(free)} available`,
       full: use.all / STORAGE_QUOTA >= 0.7,
     };
   } catch (error) {

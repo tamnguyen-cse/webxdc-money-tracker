@@ -71,7 +71,7 @@ function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; 
   return (
     <div className="flex flex-col gap-2">
       {rows.map(([c, v]) => {
-        const colour = colourIn(ctx.data, "categories", c);
+        const colour = colourIn(ctx.data, c);
         return (
           <div key={c} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-2">
             <span className="min-w-0">

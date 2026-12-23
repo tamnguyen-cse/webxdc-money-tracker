@@ -1,6 +1,6 @@
 import { useCallback, useState } from "react";
 
-import { type AppState, loadState, saveState, upgrade } from "@/lib/model";
+import { type AppState, loadState, parseState, saveState } from "@/lib/model";
 
 declare global {
   interface Window {
@@ -18,7 +18,7 @@ function readStored(): Loaded {
     // Show what went wrong and never overwrite data this version cannot read.
     console.error(error);
     return {
-      data: upgrade({ transactions: [], groups: [] }),
+      data: parseState({ accounts: [], moves: [] }),
       error: error instanceof Error ? error.message : String(error),
     };
   }

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { account, state } from "@/lib/fixtures";
+import { account, move, state } from "@/lib/fixtures";
 import type { Group } from "@/lib/model";
 import {
   balances,
   recordSettle,
   removeExpense,
   removeGroup,
+  removePayment,
   settleUp,
   shareCents,
 } from "@/lib/splits";
@@ -89,10 +90,18 @@ describe("balances and settleUp", () => {
   });
 
   it("never touches accounts or moves", () => {
-    const s = state({ groups: [g], accounts: [account({ id: "bank" })] });
+    const s = state({
+      groups: [g],
+      accounts: [account({ id: "bank" })],
+      moves: [move({ id: "m", from: "bank", amount: 30 })],
+    });
+    const before = structuredClone([s.accounts, s.moves]);
     recordSettle(s, "g", { from: "a", to: "me", c: 3000 });
+    removePayment(s, "g", s.groups[0]?.payments[0]?.id ?? "");
+    expect(s.groups[0]?.payments).toEqual([]);
     removeExpense(s, "g", "e");
     removeGroup(s, "g");
-    expect([s.moves, s.transactions, s.groups]).toEqual([[], [], []]);
+    expect(s.groups).toEqual([]);
+    expect([s.accounts, s.moves]).toEqual(before);
   });
 });

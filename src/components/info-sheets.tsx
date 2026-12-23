@@ -1,6 +1,6 @@
 import { Sheet } from "@/components/sheet";
 import { BlockTitle, Pill, Row, Rows } from "@/components/ui";
-import { STORAGE_KEY, plural } from "@/lib/model";
+import { STORAGE_KEY, countsLine } from "@/lib/model";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { fmtSize, storageUse } from "@/lib/storage";
 import { inMessenger } from "@/lib/webxdc";
@@ -171,8 +171,7 @@ function AboutBody({ ctx }: { ctx: Ctx }) {
         <Row label="Version">{APP_VERSION}</Row>
         <Row label="Runs in">{inMessenger() ? "Delta Chat (mini app)" : "Web browser"}</Row>
         <Row label="Saved data">
-          {size} · {plural(ctx.data.transactions.length, "transaction")} ·{" "}
-          {plural(ctx.data.groups.length, "split")}
+          {size} · {countsLine(ctx.data)}
         </Row>
         <Row label="Storage key">
           <code className="text-sm">{STORAGE_KEY}</code>

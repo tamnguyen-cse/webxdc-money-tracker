@@ -37,7 +37,7 @@ textarea {
   font-size: max(16px, 1em);
 }
 
-/* The ten pill colours a category or account can take (Settings). */
+/* The ten pill colours a category or account can take. */
 :root {
   --tag-gray-bg: rgb(71 85 105 / 0.11);
   --tag-gray-tx: #475569;

@@ -20,7 +20,7 @@ import {
 } from "@/components/ui";
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { dealIdOf } from "@/lib/deals";
-import { UNCATEGORISED, moveSigned, moveTitle, moveType, origLine } from "@/lib/ledger";
+import { UNCATEGORISED, moveSigned, moveTitle, moveType, origCur, origLine } from "@/lib/ledger";
 import { type AppState, type Move, colourIn, uid } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
 import {
@@ -61,10 +61,6 @@ const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
 
-/* A deal's side of a deal's move, else the move's first account: what `orig` describes. */
-const origCur = (s: AppState, m: Move) =>
-  accountById(s, dealIdOf(s, m) || (m.from ?? m.to))?.currency ?? s.settings.currency;
-
 /** Which balances a delete changes, or "" when it touches no current or fund. */
 function balanceNote(s: AppState, m: Move): string {
   const names = [m.from, m.to].flatMap((id) => {
@@ -101,7 +97,7 @@ function CategoryRow({ s, m }: { s: AppState; m: Move }) {
   const name = m.category || UNCATEGORISED;
   return (
     <Row label="Category">
-      <Pill text={name} colour={colourIn(s, "categories", name)} />
+      <Pill text={name} colour={colourIn(s, name)} />
     </Row>
   );
 }

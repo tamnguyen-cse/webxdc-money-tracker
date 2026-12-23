@@ -1,11 +1,11 @@
 /* The options of the category and account pickers, for `Select`. */
 
 import { accountName, selectable } from "@/lib/accounts";
-import { type AppState, listNames } from "@/lib/model";
+import type { AppState } from "@/lib/model";
 
 /** "None", then the categories; one removed in Settings stays on the records that carry it. */
 export function categoryOptions(s: AppState, value: string) {
-  const names = [...new Set([...listNames(s, "categories"), value].filter(Boolean))];
+  const names = [...new Set([...s.settings.categories.map((c) => c.name), value].filter(Boolean))];
   return [{ value: "", label: "None" }, ...names.map((v) => ({ value: v, label: v }))];
 }
 

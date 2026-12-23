@@ -33,7 +33,6 @@ const loan: Loan = {
   kind: "borrowed",
   person: "Bob",
   currency: "EUR",
-  account: "",
   start: "2026-01-01",
   notes: "For the car",
   updated: "2026-01-01",
@@ -144,7 +143,7 @@ describe("writeDeal", () => {
     });
     expect(s.moves).toEqual([]);
     expect(dealById(s, "n")).not.toHaveProperty("name");
-    expect(dealById(s, "n")).toMatchObject({ kind: "borrowed", account: "", notes: "For the car" });
+    expect(dealById(s, "n")).toMatchObject({ kind: "borrowed", notes: "For the car" });
   });
 
   it("updates in place, keeping the colour, and archives and restores", () => {
