@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { type Group, upgrade } from "@/lib/model";
+import { account, state } from "@/lib/fixtures";
+import type { Group } from "@/lib/model";
 import {
   balances,
-  linkedTxn,
   recordSettle,
+  removeExpense,
   removeGroup,
   settleUp,
   shareCents,
-  syncExpenseTxn,
 } from "@/lib/splits";
 
 const group = (over: Partial<Group> = {}): Group => ({
@@ -81,46 +81,18 @@ describe("balances and settleUp", () => {
     const paid = { ...g, payments: [{ id: "p", date: "", from: "a", to: "me", amount: 30 }] };
     expect(balances(paid)).toEqual({ me: 3000, a: 0, b: -3000 });
   });
-});
 
-describe("linked transactions", () => {
-  const exp = {
-    id: "e",
-    title: "Taxi",
-    amount: 20,
-    date: "2026-12-02",
-    payer: "a",
-    category: "",
-    mode: "even" as const,
-    parts: { me: 1, a: 1 },
-    notes: "",
-  };
-
-  it("writes your share as an expense, converted into the main currency when someone else paid", () => {
-    const state = upgrade({
-      transactions: [],
-      groups: [group({ currency: "USD", expenses: [exp] })],
-    });
-    const g = state.groups[0] as Group;
-    syncExpenseTxn(state, { USD: 1.25 }, g, exp);
-    const t = linkedTxn(state, { group: "g", expense: "e" });
-    expect(t).toMatchObject({
-      name: "Taxi",
-      kind: "expense",
-      category: "Shared",
-      amount: 8,
-      cur: "EUR",
-    });
-    expect(t?.orig).toEqual({ cur: "USD", amount: 10, rate: 0.8 });
+  it("records a settle-up as a payment on the split", () => {
+    const s = state({ groups: [structuredClone(g)] });
+    recordSettle(s, "g", { from: "a", to: "me", c: 3000 });
+    expect(s.groups[0]?.payments).toMatchObject([{ from: "a", to: "me", amount: 30 }]);
   });
 
-  it("writes a settle-up you are in as a transfer, and removing the group removes it", () => {
-    const state = upgrade({ transactions: [], groups: [group({ expenses: [exp] })] });
-    recordSettle(state, null, "g", { from: "me", to: "a", c: 1000 });
-    expect(state.transactions).toHaveLength(1);
-    expect(state.transactions[0]).toMatchObject({ kind: "transfer", name: "Paid Ann back" });
-    removeGroup(state, "g");
-    expect(state.transactions).toEqual([]);
-    expect(state.groups).toEqual([]);
+  it("never touches accounts or moves", () => {
+    const s = state({ groups: [g], accounts: [account({ id: "bank" })] });
+    recordSettle(s, "g", { from: "a", to: "me", c: 3000 });
+    removeExpense(s, "g", "e");
+    removeGroup(s, "g");
+    expect([s.moves, s.transactions, s.groups]).toEqual([[], [], []]);
   });
 });

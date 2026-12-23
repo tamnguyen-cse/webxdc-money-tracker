@@ -2,8 +2,8 @@
  * Splits: shared bills, the Halvsies way. Each expense has one payer and a split: evenly among
  * the people in it, by shares, or by exact amounts. Balances are in minor units: + means the
  * group owes that person, − means they owe. Settle-up suggests the fewest payments that bring
- * everyone to zero (largest debtor pays largest creditor). Your share of each expense is
- * written to Transactions as an expense, and a settle-up payment you make or get as a transfer.
+ * everyone to zero (largest debtor pays largest creditor). Splits keep their own records and
+ * never touch accounts or moves.
  *
  * The write functions change the AppState they are given: call them on a copy.
  */
@@ -14,15 +14,11 @@ import {
   type Group,
   ME,
   type Payment,
-  type SplitRef,
-  type Txn,
-  listNames,
   plural,
   today,
   uid,
 } from "@/lib/model";
-import { type LinkedFields, linkedMoney, writeLinkedTxn } from "@/lib/linked";
-import { type Rates, minor, money, moneyMinor, unitOf } from "@/lib/money";
+import { minor, moneyMinor, unitOf } from "@/lib/money";
 
 const sum = (list: number[]) => list.reduce((a, b) => a + b, 0);
 
@@ -130,88 +126,8 @@ export function personUsed(g: Group | undefined, id: string): boolean {
   );
 }
 
-/* ---- the transactions a split writes ---- */
-
-export function linkedTxn(state: AppState, ref: SplitRef): Txn | undefined {
-  return state.transactions.find(
-    (t) =>
-      t.split?.group === ref.group &&
-      (ref.expense ? t.split.expense === ref.expense : t.split.payment === ref.payment),
-  );
-}
-
-const matches = (ref: SplitRef) => (t: Txn) =>
-  t.split?.group === ref.group &&
-  (ref.expense ? t.split.expense === ref.expense : t.split.payment === ref.payment);
-
-function writeLinked(state: AppState, ref: SplitRef, fields: LinkedFields | null): void {
-  writeLinkedTxn(state, matches(ref), { split: ref }, fields);
-}
-
-const splitMoney = (
-  state: AppState,
-  rates: Rates | null,
-  g: Group,
-  ref: SplitRef,
-  c: number,
-  account: string,
-) => linkedMoney(state, rates, g.currency, linkedTxn(state, ref), c, account);
-
-export function syncExpenseTxn(state: AppState, rates: Rates | null, g: Group, e: Expense) {
-  const ref = { group: g.id, expense: e.id };
-  const mine = shareCents(g, e)[ME] ?? 0;
-  const paid = e.payer === ME ? "you paid" : `${personName(g, e.payer)} paid`;
-  const account = e.payer === ME ? (listNames(state, "accounts")[0] ?? "") : "";
-  writeLinked(
-    state,
-    ref,
-    mine > 0
-      ? {
-          name: e.title,
-          kind: "expense",
-          date: e.date,
-          category: e.category || "Shared",
-          account,
-          notes: `Your share of ${money(e.amount, g.currency)} (${paid}) · split “${g.name}”`,
-          ...splitMoney(state, rates, g, ref, mine, account),
-        }
-      : null,
-  );
-}
-
-export function syncPaymentTxn(state: AppState, rates: Rates | null, g: Group, p: Payment) {
-  const ref = { group: g.id, payment: p.id };
-  const mine = p.from === ME || p.to === ME;
-  const other = personName(g, p.from === ME ? p.to : p.from);
-  const account = listNames(state, "accounts")[0] ?? "";
-  writeLinked(
-    state,
-    ref,
-    mine
-      ? {
-          name: p.from === ME ? `Paid ${other} back` : `${other} paid you back`,
-          kind: "transfer",
-          date: p.date,
-          category: "",
-          account,
-          notes: `Settle-up · split “${g.name}”`,
-          ...splitMoney(state, rates, g, ref, minor(p.amount, g.currency), account),
-        }
-      : null,
-  );
-}
-
-/** Re-writes every transaction of a group: after a rename, or a person's rename. */
-export function syncGroupTxns(state: AppState, rates: Rates | null, g: Group): void {
-  for (const e of g.expenses) syncExpenseTxn(state, rates, g, e);
-  for (const p of g.payments) syncPaymentTxn(state, rates, g, p);
-}
-
-export const groupTxns = (state: AppState, g: Group) =>
-  state.transactions.filter((t) => t.split?.group === g.id);
-
-/** The settle-up payment `s` recorded today, with its linked transaction. */
-export function recordSettle(state: AppState, rates: Rates | null, groupId: string, s: Settle) {
+/** The settle-up payment `s` recorded today. */
+export function recordSettle(state: AppState, groupId: string, s: Settle) {
   const g = state.groups.find((x) => x.id === groupId);
   if (!g) return;
   const p: Payment = {
@@ -223,14 +139,12 @@ export function recordSettle(state: AppState, rates: Rates | null, groupId: stri
   };
   g.payments.push(p);
   g.updated = today();
-  syncPaymentTxn(state, rates, g, p);
 }
 
 export function removePayment(state: AppState, groupId: string, paymentId: string): void {
   const g = state.groups.find((x) => x.id === groupId);
   if (!g) return;
   g.payments = g.payments.filter((x) => x.id !== paymentId);
-  writeLinked(state, { group: g.id, payment: paymentId }, null);
   g.updated = today();
 }
 
@@ -238,11 +152,9 @@ export function removeExpense(state: AppState, groupId: string, expenseId: strin
   const g = state.groups.find((x) => x.id === groupId);
   if (!g) return;
   g.expenses = g.expenses.filter((x) => x.id !== expenseId);
-  writeLinked(state, { group: g.id, expense: expenseId }, null);
   g.updated = today();
 }
 
 export function removeGroup(state: AppState, groupId: string): void {
   state.groups = state.groups.filter((x) => x.id !== groupId);
-  state.transactions = state.transactions.filter((t) => t.split?.group !== groupId);
 }

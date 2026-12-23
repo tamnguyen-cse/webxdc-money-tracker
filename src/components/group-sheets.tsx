@@ -12,7 +12,6 @@ import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import {
   balances,
   groupSpend,
-  groupTxns,
   myLine,
   personName,
   personUsed,
@@ -21,7 +20,6 @@ import {
   removePayment,
   settleUp,
   shareCents,
-  syncGroupTxns,
 } from "@/lib/splits";
 import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
@@ -57,14 +55,13 @@ function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
   const record = async (i: number) => {
     const s = plan[i];
     if (!s) return;
-    const mine = s.from === ME || s.to === ME;
     const yes = await ask(
       `Record that ${personName(g, s.from)} paid ${personName(g, s.to)} ${moneyMinor(s.c, g.currency)}?`,
-      mine ? "It is also logged in Transactions as a transfer." : "",
+      "",
       "Record",
     );
     if (!yes) return;
-    ctx.change((state) => recordSettle(state, ctx.rates, g.id, s));
+    ctx.change((state) => recordSettle(state, g.id, s));
   };
   return (
     <>
@@ -174,11 +171,9 @@ const groupPageId = (n: Nav): string | null =>
         ? n.group
         : null;
 
-/** Confirm deleting a split (and its linked transactions) and remove it from state. */
+/** Confirm deleting a split and remove it from state. */
 export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): Promise<void> {
-  const n = groupTxns(ctx.data, g).length;
-  const detail = n ? `Its ${plural(n, "linked transaction")} in Transactions go with it.` : "";
-  if (!(await confirmDelete(g.name, detail))) return;
+  if (!(await confirmDelete(g.name))) return;
   ctx.change((s) => removeGroup(s, g.id));
   onDone?.();
   ctx.notify("Split deleted");
@@ -353,7 +348,6 @@ export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
         people: draft.people.map((p) => ({ id: p.id, name: p.name.trim() })),
         updated: today(),
       });
-      syncGroupTxns(s, ctx.rates, g);
     });
     savedId.current = gid;
     ctx.notify(id ? "Split saved" : "Split added");
