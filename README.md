@@ -12,10 +12,11 @@ loans across currencies, in Liquid Glass UI.
   neither spending nor income. New spending and income start on your default account. An account
   below zero is shown as overspent, never blocked.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
-  settle up with the fewest payments. Choose the wallet or fund that covers a split and it shows
-  about what your share will leave there. Once everyone is settled up, Complete spends your share
-  from it as one transaction, broken down by category. A completed split is read-only; deleting
-  it keeps the transaction. Nothing else in a split changes your accounts.
+  settle up with the fewest payments. On a split's page, choose the wallet or fund that covers it:
+  that account, on its page and on its card in Daily, then shows about what your share will leave
+  there. Once everyone is settled up, Complete spends your share from it as one transaction,
+  broken down by category. A completed split is read-only; deleting it keeps the transaction.
+  Nothing else in a split changes your accounts.
 - **Finances:** Keep money you lent, borrowed or invested outside banks. Each amount names the
   account it left or entered, or none. The app works out interest, payment schedules and what is
   due or overdue, and can draft a reminder to send.

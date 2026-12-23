@@ -13,9 +13,9 @@ import {
 
 /**
  * A list's 48 px row on the band: search, the filter menu, and New. The adapter's `ListTools`
- * with one difference: New is left out on the Archive shelf. Search and New are clear glass
- * like the card; the menu's trigger stays filled, so the list it opens never shows the page
- * through its rows.
+ * with one difference: New is left out on the Archive or Completed shelf. Search and New are
+ * clear glass like the card; the menu's trigger stays filled, so the list it opens never shows
+ * the page through its rows.
  */
 export function ListTools({
   query,
@@ -30,7 +30,7 @@ export function ListTools({
   filters: ReactNode;
   filtered: boolean;
   newLabel: string;
-  /** Left out while the archive shows: nothing new goes there. */
+  /** Left out while the Archive or Completed shelf shows: nothing new goes there. */
   onNew: (() => void) | null;
 }) {
   return (

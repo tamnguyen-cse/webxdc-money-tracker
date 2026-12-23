@@ -70,7 +70,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, the `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
 | `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
 | `src/lib/model.ts` | Types, default categories, reading outside data (`parseState`), load and save (tested) |
-| `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()` |
+| `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()`, `group()`, `expense()` |
 | `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
 | `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
 | `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`; the account side of an entry being edited (tested) |

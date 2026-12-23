@@ -316,15 +316,15 @@ describe("a look at Income", () => {
   });
 });
 
+const through = (d: MoveDraft, ...kinds: MoveDraft["kind"][]) =>
+  kinds.reduce((next, kind) => patchDraft(s, next, { kind }, null), d);
+const saved = (kind: "spend" | "income", id: string) => {
+  const side = kind === "spend" ? { from: id } : { to: id };
+  return moveDraftOf(s, move({ id: "m", kind, amount: 5, name: "x", ...side }), null);
+};
+
 /* The editor asks before discarding only when this differs. */
 describe("switching type and back", () => {
-  const through = (d: MoveDraft, ...kinds: MoveDraft["kind"][]) =>
-    kinds.reduce((next, kind) => patchDraft(s, next, { kind }, null), d);
-  const saved = (kind: "spend" | "income", id: string) => {
-    const side = kind === "spend" ? { from: id } : { to: id };
-    return moveDraftOf(s, move({ id: "m", kind, amount: 5, name: "x", ...side }), null);
-  };
-
   it("leaves a saved income unchanged after a look at Move", () => {
     for (const id of ["bank", "usd"]) {
       const d = saved("income", id);

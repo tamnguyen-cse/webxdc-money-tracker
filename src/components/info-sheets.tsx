@@ -127,8 +127,8 @@ const HELP: [string, string][] = [
   ],
   [
     "Cover and complete a split",
-    "On the split’s page, choose Covered by to see about what your share will leave in that " +
-      "wallet or fund. When everyone is settled up, choose Complete from the ⋯ menu: your share " +
+    "On the split’s page, choose Covered by. That wallet or fund, on its own page and on its " +
+      "card in Daily, then shows about what your share will leave there. When everyone is settled up, choose Complete from the ⋯ menu: your share " +
       "is spent in one transaction, by category, and the split can’t be changed or reopened. " +
       "Deleting it keeps the transaction.",
   ],
