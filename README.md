@@ -12,7 +12,10 @@ loans across currencies, in Liquid Glass UI.
   neither spending nor income. New spending and income start on your default account. An account
   below zero is shown as overspent, never blocked.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
-  settle up with the fewest payments. Splits do not change your accounts.
+  settle up with the fewest payments. Choose the wallet or fund that covers a split and it shows
+  about what your share will leave there. Once everyone is settled up, Complete spends your share
+  from it as one transaction, broken down by category. A completed split is read-only; deleting
+  it keeps the transaction. Nothing else in a split changes your accounts.
 - **Finances:** Keep money you lent, borrowed or invested outside banks. Each amount names the
   account it left or entered, or none. The app works out interest, payment schedules and what is
   due or overdue, and can draft a reminder to send.
@@ -38,8 +41,10 @@ accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color, 
   terms: { earn, payback, rate?, fixed?, total?, period?, term?, style?, due?, compound? }
 moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge", date "YYYY-MM-DD",
           from?, to?, amount, toAmount? (across currencies), category?, name, notes, updated,
+          split?, parts?: [{ category, amount }]   — a completed split's transaction
           spread?, orig?: { cur, amount, rate }, expr?: { amount } }]
-groups: [{ id, name, notes, currency, updated, archived?,
+groups: [{ id, name, notes, currency, updated,
+           account? (covers it), completed? "YYYY-MM-DD",
            people: [{ id, name }]            — id "me" is you
            expenses: [{ id, title, amount, date, payer, category,
                         mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
