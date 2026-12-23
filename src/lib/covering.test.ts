@@ -118,15 +118,6 @@ describe("completeSplit", () => {
     expect(x.moves).toHaveLength(1);
   });
 
-  it("keeps a transaction already there, and completes the split", () => {
-    const x = s();
-    x.moves.push(move({ id: "split-g", from: "usd", amount: 7, split: "g" }));
-    const before = structuredClone(x.moves);
-    completeSplit(x, "g", done);
-    expect(x.moves).toEqual(before);
-    expect(x.groups[0]?.completed).toBe("2026-12-20");
-  });
-
   it("adds none when your share is zero", () => {
     const x = state({ groups: [group()] });
     completeSplit(x, "g", done);
@@ -167,5 +158,100 @@ describe("completeSplit", () => {
     completeSplit(x, "g", done);
     removeGroup(x, "g");
     expect(x.moves).toHaveLength(1);
+  });
+});
+
+/* Only you are in the expense you paid, so the split is settled and your share is all of it. */
+const mine = (amount: number) => expense({ id: "x", amount, category: "Food", parts: { me: 1 } });
+
+/* Completed with a €50 share, then in progress again with €80, as a later edit synced in does. */
+function reopened() {
+  const x = s();
+  Object.assign(x.groups[0]!, { expenses: [mine(50)], payments: [] });
+  completeSplit(x, "g", done);
+  delete x.groups[0]!.completed;
+  x.groups[0]!.expenses = [mine(80)];
+  return x;
+}
+const again = { date: "2026-12-21", amount: "" };
+
+describe("completing a split again", () => {
+  it("replaces its transaction with the new figures", () => {
+    const x = reopened();
+    completeSplit(x, "g", again);
+    expect(x.moves).toEqual([
+      expect.objectContaining({
+        id: "split-g",
+        from: "bank",
+        date: "2026-12-21",
+        amount: 80,
+        parts: [{ category: "Food", amount: 80 }],
+      }),
+    ]);
+    expect(x.groups[0]?.completed).toBe("2026-12-21");
+  });
+
+  it("keeps the transaction's name and notes", () => {
+    const x = reopened();
+    Object.assign(x.moves[0]!, { name: "Ski trip", notes: "Alps" });
+    completeSplit(x, "g", again);
+    expect(x.moves[0]).toMatchObject({ name: "Ski trip", notes: "Alps", amount: 80 });
+  });
+
+  it("adds orig for another currency and drops it on the way back", () => {
+    const x = reopened();
+    x.groups[0]!.account = "usd";
+    completeSplit(x, "g", { ...again, amount: "88" });
+    expect(x.moves).toHaveLength(1);
+    expect(x.moves[0]).toMatchObject({
+      from: "usd",
+      amount: 88,
+      orig: { cur: "EUR", amount: 80, rate: 1.1 },
+    });
+    delete x.groups[0]!.completed;
+    x.groups[0]!.account = "bank";
+    completeSplit(x, "g", again);
+    expect(x.moves).toHaveLength(1);
+    expect(x.moves[0]).toMatchObject({ from: "bank", amount: 80 });
+    expect(x.moves[0]).not.toHaveProperty("orig");
+  });
+
+  it("removes the transaction when your share is now zero", () => {
+    const x = reopened();
+    x.moves.push(move({ id: "other", from: "bank", amount: 3 }));
+    x.groups[0]!.expenses = [];
+    completeSplit(x, "g", again);
+    expect(x.moves.map((m) => m.id)).toEqual(["other"]);
+    expect(x.groups[0]?.completed).toBe("2026-12-21");
+  });
+});
+
+const bankAfter = (x: AppState, balance: number, rates: Rates | null = null) =>
+  splitEstimate(x, accountById(x, "bank")!, balance, rates);
+
+describe("splitEstimate while the split's transaction is still there", () => {
+  it("does not count the share twice", () => {
+    expect(bankAfter(reopened(), -5000)).toEqual({ after: -8000, missing: 0 });
+  });
+
+  it("gives it back when your share is now zero", () => {
+    const x = reopened();
+    x.groups[0]!.expenses = [];
+    expect(bankAfter(x, -5000)).toEqual({ after: 0, missing: 0 });
+  });
+
+  it("adds nothing back that the balance does not count", () => {
+    const later = reopened();
+    later.moves[0]!.date = "9999-01-01";
+    expect(bankAfter(later, -5000)).toEqual({ after: -13000, missing: 0 });
+    const elsewhere = reopened();
+    elsewhere.moves[0]!.from = "usd";
+    expect(bankAfter(elsewhere, -5000)).toEqual({ after: -13000, missing: 0 });
+  });
+
+  it("leaves a split with no rate out altogether", () => {
+    const x = reopened();
+    x.groups[0]!.currency = "JPY";
+    expect(bankAfter(x, -5000)).toEqual({ after: null, missing: 1 });
   });
 });

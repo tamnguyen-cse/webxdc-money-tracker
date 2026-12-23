@@ -142,7 +142,12 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **That transaction's amounts and parts are fixed, and so is the completed split.** Its
   `parts` are the breakdown of a split that can no longer change; an edited amount would stop
   matching them, and Summary books the parts, not the amount. It can only move to an account
-  in the same currency, or the figures would be re-read in another one.
+  in the same currency, or the figures would be re-read in another one. The one exception:
+  completing the split again replaces them (or removes the transaction, at a zero share),
+  keeping its name and notes. A split syncs as one record and the later edit wins, so one
+  completed on this device can be in progress again with the transaction still here; kept as it
+  was, it holds the old share and nothing can correct it. Until then the estimate adds it back,
+  or the share counts twice.
 - **A split's estimate is never stored or added to a total.** It is your share so far, not money
   that has moved; stored it goes stale at the next expense, and totalled it counts spending that
   completing books again.
