@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { balanceOf, balances, isEveryday } from "@/lib/accounts";
+import { assetState, assetsOf, isAsset } from "@/lib/assets";
 import { splitEstimate } from "@/lib/covering";
 import { looksLikeData, parseState } from "@/lib/model";
 
@@ -32,10 +33,22 @@ describe("the sample seed", () => {
 
   it("has one of each account, a default, and nothing overspent", () => {
     const types = new Set(s.accounts.map((a) => a.type));
-    expect([...types].sort()).toEqual(["debt", "fund", "investment", "loan", "wallet"]);
+    const every = ["asset", "debt", "fund", "investment", "loan", "wallet"];
+    expect([...types].sort()).toEqual(every);
     expect(ids.has(s.settings.defaultAccount ?? "")).toBe(true);
     const held = [...balances(s, "9999-12-31").values()];
     expect(held.every((v) => v > 0)).toBe(true);
+  });
+
+  it("has an owned asset with an estimate, and upkeep only names assets", () => {
+    const [asset] = assetsOf(s);
+    const state = assetState(s, asset!, "2026-12-24");
+    expect(state.status).toBe("owning");
+    expect(state.ifSold).not.toBeNull();
+    const named = s.moves.flatMap((m) => (m.asset ? [m.asset] : []));
+    expect(named.length).toBeGreaterThan(0);
+    const assets = new Set(s.accounts.filter(isAsset).map((a) => a.id));
+    expect(named.filter((id) => !assets.has(id))).toEqual([]);
   });
 
   it("has a split in progress that an account covers, with room to spare", () => {
