@@ -155,6 +155,12 @@ describe("debtWarning", () => {
   });
 });
 
+it("does not call a debt undated because a payment dated ahead will clear it", () => {
+  const s = build(debt("Shop", "EUR", 800, "2026-12-31"), repay("Shop", 800, "2026-12-30"));
+  expect(debtWarning(s, null, DAY)?.text).toContain("€800.00 due");
+  expect(undatedDebts(s, DAY)).toBe("");
+});
+
 it("names debts with no due date", () => {
   const s = build(
     debt("Alex", "EUR", 100),

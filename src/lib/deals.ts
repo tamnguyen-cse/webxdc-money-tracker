@@ -142,10 +142,20 @@ export function unpaidBase(loan: Loan): number {
   return left;
 }
 
+/**
+ * A pawn debt closed by its asset's loss and not paid off since, counting every entry: without
+ * the loss it would be owed again. One whose money has not arrived counts as unpaid.
+ */
+export function isUnredeemed(loan: Loan): boolean {
+  if (!isClosed(loan)) return false;
+  const last = loan.entries.reduce((d, e) => (e.date > d ? e.date : d), loan.start);
+  return !loanState(loan, last).paidOff;
+}
+
 /** "" or why this deal has to stay: its asset's loss is worked out from it. */
 export function dealDeleteProblem(s: AppState, id: string): string {
   const loan = dealById(s, id);
-  const asset = loan && isClosed(loan) && accountById(s, loan.pawnOf);
+  const asset = loan && isUnredeemed(loan) && accountById(s, loan.pawnOf);
   if (!asset) return "";
   return (
     `“${asset.name}” was not redeemed, and its loss is worked out from this debt. ` +

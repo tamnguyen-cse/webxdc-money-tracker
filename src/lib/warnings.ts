@@ -77,12 +77,15 @@ function heldInWallets(s: AppState, asOf: string): Amount[] {
 
 const moneyOf = (s: AppState, rates: Rates | null): Money => ({ main: s.settings.currency, rates });
 
-const openDebts = (s: AppState): Loan[] => openDeals(s).filter((l) => l.kind === "borrowed");
+const openDebts = (s: AppState, asOf: string): Loan[] =>
+  openDeals(s)
+    .filter((l) => l.kind === "borrowed")
+    .map((l) => upTo(l, asOf));
 
 /** Overdue plus the next 30 days on debts, against wallets; null when nothing is due. */
 export function debtWarning(s: AppState, rates: Rates | null, asOf: string): Warning | null {
   const money = moneyOf(s, rates);
-  const debts = openDebts(s).map((l) => upTo(l, asOf));
+  const debts = openDebts(s, asOf);
   const until = daysAfter(asOf, DAYS_AHEAD);
   const due = debts.map((l) => ({ cur: l.currency, minor: dueBy(l, until) }));
   if (!grouped(due).length) return null;
@@ -101,7 +104,7 @@ export function debtWarning(s: AppState, rates: Rates | null, asOf: string): War
 
 /** "No due date: Alex, Car repair." or "". */
 export function undatedDebts(s: AppState, asOf: string): string {
-  const names = openDebts(s)
+  const names = openDebts(s, asOf)
     .filter((l) => {
       const st = loanState(l, asOf);
       return owedNow(st) > 0 && !st.overdue && !st.next;

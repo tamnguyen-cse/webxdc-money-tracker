@@ -12,6 +12,7 @@ import {
   type EntrySide,
   dealOf,
   dealState,
+  isUnredeemed,
   lossOf,
   moveSides,
   removeDeal,
@@ -184,10 +185,15 @@ export function assetEntryProblem(
     const ended = end.kind === "sell" ? "sold" : "lost";
     return `Pick a date on or before ${end.date}, when it was ${ended}.`;
   }
+  if (e.date > asOf) return "Pick a date up to today.";
   const bought = buyOf(s, id)?.date;
   if (bought && e.date < bought) return `Pick a date on or after ${bought}, when you got it.`;
   if (e.kind === "lose") return "";
   if (!e.side.account) return "Choose the account that received it.";
+  /* A sale written over the loss would make the closed debt owed again. */
+  if (end?.kind === "lose" && pawnsOf(s, id).some(isUnredeemed)) {
+    return "It was not redeemed. Delete the loss first.";
+  }
   /* Sold here and pawned on another device: the sale can still be corrected. */
   return end?.kind === "sell" ? "" : pawnProblem(s, id, asOf);
 }
@@ -203,7 +209,7 @@ export function removeEnd(s: AppState, id: string): void {
  */
 export function removeAsset(s: AppState, id: string): void {
   for (const l of pawnsOf(s, id)) {
-    if (l.closed !== undefined) removeDeal(s, l.id);
+    if (isUnredeemed(l)) removeDeal(s, l.id);
     else delete accountById(s, l.id)?.pawnOf;
   }
   s.moves = s.moves.filter((m) => m.from !== id && m.to !== id);

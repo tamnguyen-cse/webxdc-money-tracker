@@ -198,6 +198,8 @@ it("loses the full price when the pawn was paid off on another device after the 
   repay(s, 800, "2026-06-05");
   expect(assetGain(s, "x")).toBe(-200000);
   expect([bank(s), get(s).owed]).toEqual([280000, 0]);
+  // not paid off by the day of the loss, so it was closed then
+  expect(dealById(s, "d")?.closed).toBe("2026-06-01");
 });
 it("keeps both amounts of a buy and a sale in other currencies", () => {
   const s = owned();
@@ -264,4 +266,40 @@ it("refuses to write an entry for an account that is not an asset", () => {
   expect(() => writeAssetEntry(owned(), "bank", entry("lose", "2026-06-01", 0, NONE))).toThrow(
     "bank",
   );
+});
+it("refuses to sell what was not redeemed until the loss is deleted", () => {
+  const s = owned();
+  pawn(s);
+  lose(s);
+  const sale = { kind: "sell" as const, date: "2026-06-01", side: at(1) };
+  expect(assetEntryProblem(s, "x", sale, DAY)).toBe("It was not redeemed. Delete the loss first.");
+  repay(s, 800, "2026-06-05");
+  expect(assetEntryProblem(s, "x", sale, DAY)).toBe("");
+});
+it("refuses a sale or a loss dated ahead, but not a buy", () => {
+  const s = owned();
+  const why = (kind: AssetEntry["kind"], date: string) =>
+    assetEntryProblem(s, "x", { kind, date, side: at(1) }, DAY);
+  const ahead = "Pick a date up to today.";
+  expect([why("sell", "2026-12-25"), why("lose", "2026-12-25")]).toEqual([ahead, ahead]);
+  expect([why("sell", DAY), why("lose", DAY), why("buy", "2026-12-25")]).toEqual(["", "", ""]);
+});
+it("leaves a pawn paid off after the loss as an ordinary debt", () => {
+  const s = owned();
+  pawn(s);
+  lose(s);
+  repay(s, 800, "2026-06-05");
+  expect(dealDeleteProblem(s, "d")).toBe("");
+  removeAsset(s, "x");
+  expect(s.accounts.map((a) => a.id)).toEqual(["bank", "d"]);
+  expect(s.accounts[1]).not.toHaveProperty("pawnOf");
+  expect(s.moves.map((m) => m.id)).toEqual(["start", "fix", "d1", "d2"]);
+});
+it("removes an unredeemed pawn whose money has not arrived yet", () => {
+  const s = owned();
+  pawn(s);
+  lose(s);
+  s.moves = s.moves.filter((m) => m.id !== "d1");
+  removeAsset(s, "x");
+  expect(s.accounts.map((a) => a.id)).toEqual(["bank"]);
 });
