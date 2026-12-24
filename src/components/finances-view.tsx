@@ -1,15 +1,18 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
+import { AssetRow } from "@/components/asset-row";
+import { FinancesWarnings } from "@/components/finances-warnings";
 import { HandCoinsIcon } from "@/components/icons";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
-import { runDeleteLoan } from "@/components/loan-view";
+import { KindPill, dealStatus, pawnWords, runDeleteLoan } from "@/components/loan-view";
 import { Hint, Pill } from "@/components/ui";
-import { dealsOf } from "@/lib/deals";
-import { type LoanTotals, loanTotals } from "@/lib/ledger";
-import { type LoanState, loanState, owedNow, shortDate } from "@/lib/loans";
-import { type Loan, type LoanKind, live, today } from "@/lib/model";
+import { assetsOf } from "@/lib/assets";
+import { dealState, dealsOf } from "@/lib/deals";
+import { type AssetTotals, type LoanTotals, assetTotals, loanTotals } from "@/lib/ledger";
+import { type LoanState, owedNow, shortDate } from "@/lib/loans";
+import { type AppState, type Loan, type LoanKind, live, plural, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
-import type { Ctx } from "@/lib/nav";
+import type { Ctx, Nav } from "@/lib/nav";
 import {
   CloseIcon,
   GlassMenuGroup,
@@ -20,25 +23,45 @@ import {
   TabHero,
 } from "@/ui";
 
-type Section = "loans" | "investments";
+type Section = "loans" | "investments" | "assets";
 type Which = "all" | "lent" | "borrowed";
 
-const KIND_LABEL: Record<LoanKind, string> = {
-  lent: "Lent",
-  borrowed: "Borrowed",
-  invested: "Invested",
+type SectionText = { tab: string; noun: string; kicker: string; empty: string };
+const SECTIONS: Record<Section, SectionText> = {
+  loans: {
+    tab: "Loans",
+    noun: "loan",
+    kicker: "Your loans",
+    empty: "No loans yet — add one with + for money you lent or borrowed.",
+  },
+  investments: {
+    tab: "Investments",
+    noun: "investment",
+    kicker: "Your investments",
+    empty: "No investments yet — add one with + for a deposit, a share or a bond.",
+  },
+  assets: {
+    tab: "Assets",
+    noun: "asset",
+    kicker: "Your assets",
+    empty: "No assets yet — add one with + for a motorbike, gold or land.",
+  },
 };
-const KIND_COLOUR = { lent: "green", borrowed: "orange", invested: "gray" } as const;
+const TABS = (Object.keys(SECTIONS) as Section[]).map((value) => ({
+  value,
+  label: SECTIONS[value].tab,
+}));
 
-/** The person when the deal has a name, and the next due date; else when it started. */
-function rowLine(loan: Loan, st: LoanState, asOf: string): string {
+/** The person when the deal has a name, its asset, the next due date; else when it started. */
+function rowLine(s: AppState, loan: Loan, st: LoanState, asOf: string): string {
   const next = st.next ? `next due ${shortDate(st.next.date, asOf)}` : "";
-  const line = [loan.name ? loan.person : "", next].filter(Boolean).join(" · ");
+  const line = [loan.name ? loan.person : "", pawnWords(s, loan), next].filter(Boolean).join(" · ");
   return line || `since ${shortDate(loan.start, asOf)}`;
 }
 
 function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
-  const st = loanState(loan, asOf);
+  const st = dealState(loan, asOf);
+  const status = dealStatus(loan, st);
   const owed = owedNow(st);
   const label = loan.name || loan.person;
   return (
@@ -55,11 +78,11 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
           </span>
         </span>
         <span className="flex flex-wrap gap-1.5">
-          <Pill text={KIND_LABEL[loan.kind]} colour={KIND_COLOUR[loan.kind]} />
+          <KindPill s={ctx.data} loan={loan} />
           {st.overdueCount > 0 && <Pill text="Overdue" colour="orange" />}
-          {st.paidOff && <Pill text="Paid off" colour="blue" />}
+          {status && <Pill {...status} />}
         </span>
-        <span className="text-sm text-neutral-500">{rowLine(loan, st, asOf)}</span>
+        <span className="text-sm text-neutral-500">{rowLine(ctx.data, loan, st, asOf)}</span>
       </button>
       <button
         type="button"
@@ -75,7 +98,7 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
 }
 
 function FinanceFilters({
-  investing,
+  byKind,
   which,
   onWhich,
   shelf,
@@ -83,7 +106,8 @@ function FinanceFilters({
   active,
   archived,
 }: {
-  investing: boolean;
+  /** Offers Lent and Borrowed. */
+  byKind: boolean;
   which: Which;
   onWhich: (v: Which) => void;
   shelf: boolean;
@@ -93,7 +117,7 @@ function FinanceFilters({
 }) {
   return (
     <>
-      {!investing && (
+      {byKind && (
         <GlassMenuGroup>
           <GlassMenuLabel>Kind</GlassMenuLabel>
           <GlassMenuRadioGroup value={which} onValueChange={(v: string) => onWhich(v as Which)}>
@@ -117,95 +141,147 @@ function FinanceFilters({
   );
 }
 
-function bandStats(t: LoanTotals, investing: boolean, nextPayout: string | undefined, cur: Cur) {
-  const dash = (v: number) => (v ? moneyMinor(v, cur) : "—");
-  if (investing)
-    return [
-      { value: dash(t.putIn), label: "put in" },
-      { value: dash(t.returns), label: "returns received" },
-      { value: dash(t.worth), label: "worth" },
-      { value: nextPayout ? shortDate(nextPayout, today()) : "—", label: "next payout" },
-    ];
+const dash = (v: number, cur: Cur) => (v ? moneyMinor(v, cur) : "—");
+
+function loanStats(t: LoanTotals, cur: Cur) {
+  const net = t.owedToYou || t.youOwe ? moneyMinor(t.owedToYou - t.youOwe, cur) : "—";
   return [
-    { value: dash(t.owedToYou), label: "owed to you" },
-    { value: dash(t.youOwe), label: "you owe" },
+    { value: dash(t.owedToYou, cur), label: "owed to you" },
+    { value: dash(t.youOwe, cur), label: "you owe" },
     { value: String(t.overdue), label: "overdue" },
-    {
-      value: t.owedToYou || t.youOwe ? moneyMinor(t.owedToYou - t.youOwe, cur) : "—",
-      label: "net",
-    },
+    { value: net, label: "net" },
   ];
 }
 
-function summaryLine(
-  total: number,
-  count: number,
-  archived: number,
-  missing: number,
-  investing: boolean,
-) {
-  if (!total) return "Money lent, borrowed or invested";
-  const noun = investing ? "investment" : "loan";
-  return `${count} ${noun}${count === 1 ? "" : "s"}${archived ? ` · ${archived} archived` : ""}${
-    missing ? ` · ${missing} left out (no exchange rate yet)` : ""
-  }`;
+function investmentStats(t: LoanTotals, nextPayout: string | undefined, cur: Cur, asOf: string) {
+  return [
+    { value: dash(t.putIn, cur), label: "put in" },
+    { value: dash(t.returns, cur), label: "returns received" },
+    { value: dash(t.worth, cur), label: "worth" },
+    { value: nextPayout ? shortDate(nextPayout, asOf) : "—", label: "next payout" },
+  ];
 }
 
-function emptyText(needle: string, q: string, shelf: boolean, investing: boolean) {
+const assetStats = (t: AssetTotals, cur: Cur) => [
+  { value: String(t.owned), label: "owned" },
+  { value: dash(t.paid, cur), label: "paid for them" },
+  { value: String(t.pawned), label: "pawned" },
+];
+
+type Counts = { count: number; archived: number; missing: number };
+
+/**
+ * The line under the title; `nothing` when Finances holds no record at all. The band cuts a long
+ * line short, so what an asset's figure leaves out comes before the archived ones.
+ */
+export function summaryLine(section: Section, nothing: boolean, c: Counts): string {
+  if (nothing) return "What you lend, owe, invest in and own";
+  const count = plural(c.count, SECTIONS[section].noun);
+  const archived = c.archived ? `${c.archived} archived` : "";
+  if (section === "assets") {
+    const have = c.missing === 1 ? "has" : "have";
+    const missing = c.missing ? `${plural(c.missing, "price")} ${have} no rate` : "";
+    return [count, missing, archived].filter(Boolean).join(" · ");
+  }
+  const missing = c.missing ? `${c.missing} left out (no exchange rate yet)` : "";
+  return [count, archived, missing].filter(Boolean).join(" · ");
+}
+
+function emptyText(needle: string, q: string, shelf: boolean, section: Section) {
   if (needle) return `Nothing matches “${q}”.`;
-  if (shelf) return "Nothing archived.";
-  return investing
-    ? "No investments yet — add one with + for a deposit, a share or a bond."
-    : "No loans yet — add one with + for money you lent or borrowed.";
+  return shelf ? "Nothing archived." : SECTIONS[section].empty;
 }
 
 function earliestNext(loans: Loan[], asOf: string): string | undefined {
   return live(loans)
-    .map((l) => loanState(l, asOf).next?.date)
+    .map((l) => dealState(l, asOf).next?.date)
     .filter((d): d is string => !!d)
     .sort()[0];
 }
 
-function kicker(shelf: boolean, investing: boolean): string {
-  if (shelf) return "Archive";
-  return investing ? "Your investments" : "Your loans";
+/** What + opens: a deal of the kind the section and the Kind filter show, or an asset. */
+function newRecord(section: Section, which: Which): Nav {
+  if (section === "assets") return { kind: "asset-edit", id: null };
+  const lending = which === "borrowed" ? "borrowed" : "lent";
+  const kind0: LoanKind = section === "investments" ? "invested" : lending;
+  return { kind: "loan-edit", id: null, fromView: false, kind0 };
 }
 
-/** The kind a new deal starts as: what the section and the Kind filter show. */
-function newKind(investing: boolean, which: Which): LoanKind {
-  if (investing) return "invested";
-  return which === "borrowed" ? "borrowed" : "lent";
+/** One record of a section, whichever kind: what the filters read and its row. */
+type Item = {
+  id: string;
+  archived?: string;
+  title: string;
+  words: string;
+  kind?: LoanKind;
+  row: () => ReactNode;
+};
+
+function dealItem(l: Loan, ctx: Ctx, asOf: string): Item {
+  return {
+    id: l.id,
+    archived: l.archived,
+    title: l.name || l.person,
+    words: `${l.person} ${l.name || ""}`,
+    kind: l.kind,
+    row: () => <LoanRow key={l.id} loan={l} ctx={ctx} asOf={asOf} />,
+  };
 }
 
-function visibleLoans(inSection: Loan[], f: { shelf: boolean; which: Which; needle: string }) {
-  return inSection
-    .filter((l) => !!l.archived === f.shelf)
-    .filter((l) => l.kind === "invested" || f.which === "all" || l.kind === f.which)
-    .filter((l) => !f.needle || `${l.person} ${l.name || ""}`.toLowerCase().includes(f.needle))
-    .sort((a, b) => (a.name || a.person).localeCompare(b.name || b.person));
+/** The section's records and its band: figures and how many had no rate. */
+function sectionOf(ctx: Ctx, section: Section, asOf: string) {
+  const { data, rates } = ctx;
+  const cur = data.settings.currency;
+  if (section === "assets") {
+    const t = assetTotals(data, rates, cur, asOf);
+    const items = assetsOf(data).map((a): Item => ({
+      id: a.id,
+      archived: a.archived,
+      title: a.name,
+      words: a.name,
+      row: () => <AssetRow key={a.id} asset={a} ctx={ctx} asOf={asOf} />,
+    }));
+    return { items, stats: assetStats(t, cur), missing: t.missing };
+  }
+  const investing = section === "investments";
+  const all = dealsOf(data);
+  const deals = all.filter((l) => (l.kind === "invested") === investing);
+  const t = loanTotals(all, rates, cur, asOf);
+  const stats = investing
+    ? investmentStats(t, earliestNext(deals, asOf), cur, asOf)
+    : loanStats(t, cur);
+  return { items: deals.map((l) => dealItem(l, ctx, asOf)), stats, missing: t.missing };
 }
+
+function visible(items: Item[], f: { shelf: boolean; which: Which; needle: string }): Item[] {
+  return items
+    .filter((x) => !!x.archived === f.shelf)
+    .filter((x) => f.which === "all" || x.kind === f.which)
+    .filter((x) => !f.needle || x.words.toLowerCase().includes(f.needle))
+    .sort((a, b) => a.title.localeCompare(b.title));
+}
+
+const isEmpty = (s: AppState): boolean => !dealsOf(s).length && !assetsOf(s).length;
 
 export function FinancesView({ ctx }: { ctx: Ctx }) {
   const [section, setSection] = useState<Section>("loans");
   const [q, setQ] = useState("");
-  const [which, setWhich] = useState<Which>("all");
+  const [kind, setKind] = useState<Which>("all");
   const [shelf, setShelf] = useState(false);
   const [shown, setShown] = useState(PAGE);
-  const { data, rates } = ctx;
-  const cur = data.settings.currency;
-  const asOf = today();
-  const deals = dealsOf(data);
-  const t = loanTotals(deals, rates, cur, asOf);
-  const investing = section === "investments";
+  const { items, stats, missing } = sectionOf(ctx, section, today());
+  const which = section === "loans" ? kind : "all";
   const needle = q.trim().toLowerCase();
-  const inSection = deals.filter((l) => (l.kind === "invested") === investing);
-  const archived = inSection.length - live(inSection).length;
-  const list = visibleLoans(inSection, { shelf, which, needle });
-
-  const nextPayout = investing ? earliestNext(inSection, asOf) : undefined;
-
-  const reset = () => setShown(PAGE);
-  const count = live(inSection).length;
+  const count = live(items).length;
+  const archived = items.length - count;
+  const list = visible(items, { shelf, which, needle });
+  /* Another list starts at its first page again. */
+  const relist =
+    <T,>(set: (v: T) => void) =>
+    (v: T) => {
+      set(v);
+      setShown(PAGE);
+    };
 
   return (
     <>
@@ -213,71 +289,45 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         tone="violet"
         icon={<HandCoinsIcon />}
         title="Finances"
-        summary={summaryLine(deals.length, count, archived, t.missing, investing)}
-        kicker={kicker(shelf, investing)}
-        stats={bandStats(t, investing, nextPayout, cur)}
+        summary={summaryLine(section, isEmpty(ctx.data), { count, archived, missing })}
+        kicker={shelf ? "Archive" : SECTIONS[section].kicker}
+        stats={stats}
       >
+        <FinancesWarnings ctx={ctx} />
         <GlassTabs
           aria-label="Finances section"
           value={section}
-          onValueChange={(v) => {
+          onValueChange={relist((v: string) => {
             setSection(v as Section);
             setShelf(false);
-            reset();
-          }}
-          options={[
-            { value: "loans", label: "Loans" },
-            { value: "investments", label: "Investments" },
-          ]}
+          })}
+          options={TABS}
         />
         <ListTools
           query={q}
-          onQuery={(v) => {
-            setQ(v);
-            reset();
-          }}
+          onQuery={relist(setQ)}
           filters={
             <FinanceFilters
-              investing={investing}
+              byKind={section === "loans"}
               which={which}
-              onWhich={(v) => {
-                setWhich(v);
-                reset();
-              }}
+              onWhich={relist(setKind)}
               shelf={shelf}
-              onShelf={(v) => {
-                setShelf(v);
-                reset();
-              }}
-              active={inSection.length - archived}
+              onShelf={relist(setShelf)}
+              active={count}
               archived={archived}
             />
           }
-          filtered={shelf || (!investing && which !== "all")}
-          newLabel={investing ? "New investment" : "New loan"}
-          onNew={
-            shelf
-              ? null
-              : () =>
-                  ctx.go({
-                    kind: "loan-edit",
-                    id: null,
-                    fromView: false,
-                    kind0: newKind(investing, which),
-                  })
-          }
+          filtered={shelf || which !== "all"}
+          newLabel={`New ${SECTIONS[section].noun}`}
+          onNew={shelf ? null : () => ctx.go(newRecord(section, which))}
         />
       </TabHero>
       {list.length === 0 ? (
         <div className="py-10 text-center">
-          <Hint>{emptyText(needle, q, shelf, investing)}</Hint>
+          <Hint>{emptyText(needle, q, shelf, section)}</Hint>
         </div>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {list.slice(0, shown).map((l) => (
-            <LoanRow key={l.id} loan={l} ctx={ctx} asOf={asOf} />
-          ))}
-        </ul>
+        <ul className="flex flex-col gap-2">{list.slice(0, shown).map((x) => x.row())}</ul>
       )}
       <ShowMore shown={shown} total={list.length} onMore={() => setShown((n) => n + PAGE)} />
     </>
