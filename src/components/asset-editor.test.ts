@@ -41,7 +41,7 @@ it("says what is missing, in order", () => {
   expect(why()).toBe("");
 });
 
-it("adds the asset and its buy together, with what left the account typed when no rate is known", () => {
+it("adds the asset and its buy together, with the paid amount typed when there is no rate", () => {
   const s = setup();
   const d = assetDraft(s, undefined, null);
   d.name = " Bike ";
