@@ -378,7 +378,7 @@ function DealFields({
             value={draft.currency}
             disabled={locked}
             onChange={(v) => set({ ...withCurrency(v as Cur), currencySet: true })}
-            options={curOptions}
+            options={curOptions(draft.currency)}
             className="w-44"
           />
         </Row>

@@ -6,14 +6,16 @@
  * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
  *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
  *   the two differ. `orig` is the amount as entered in another currency and the rate used; on a
- *   deal's move it describes the deal's side.
+ *   deal's move it describes the deal's side. A completed split's transaction carries the
+ *   split's id in `split` and its breakdown by category in `parts`.
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
- *   "me" is you, in every group. Splits keep their own records and write no moves.
+ *   "me" is you, in every group. `account` is the wallet or fund that covers one, `completed`
+ *   the date it became read-only.
  * settings: the main currency, the Category list, and the default account's id.
  * `expr` keeps the formula behind an amount ("12+8"); `archived` (ISO date) hides a record.
  */
 
-import { type Cur, isCur } from "@/lib/money";
+import { type Cur, isCode } from "@/lib/money";
 
 export const STORAGE_KEY = "money-tracker-v2";
 export const ME = "me";
@@ -62,7 +64,10 @@ export type Group = {
   expenses: Expense[];
   payments: Payment[];
   updated: string;
-  archived?: string;
+  /** The wallet or fund that covers it. */
+  account?: string;
+  /** The date it was completed; it is read-only from then on. */
+  completed?: string;
 };
 
 export type LoanKind = "lent" | "borrowed" | "invested";
@@ -133,6 +138,9 @@ export type Account = {
   terms?: Terms;
 };
 
+/** One category's part of a completed split's transaction, in whole units; "" is uncategorised. */
+export type SharePart = { category: string; amount: number };
+
 export type MoveKind = "spend" | "income" | "move" | "adjust" | "lend" | "repay" | "charge";
 export type Move = {
   id: string;
@@ -145,6 +153,10 @@ export type Move = {
   /** In the currency of `to`, set only when the two differ. */
   toAmount?: number;
   category?: string;
+  /** The id of the completed split it came from. */
+  split?: string;
+  /** Its breakdown by category, in place of `category`. */
+  parts?: SharePart[];
   name: string;
   notes: string;
   updated: string;
@@ -185,6 +197,8 @@ export const SYSTEM_CATEGORIES = ["Interest", "Fees"] as const;
 type Loose = Record<string, unknown>;
 const arr = (v: unknown): Loose[] => (Array.isArray(v) ? (v as Loose[]) : []);
 const obj = (v: unknown): Loose => (v && typeof v === "object" ? (v as Loose) : {});
+const isObject = (v: unknown): boolean => !!v && typeof v === "object" && !Array.isArray(v);
+const objects = (v: unknown): Loose[] => arr(v).filter(isObject);
 
 function cleanList(list: unknown): ListValue[] {
   return arr(list)
@@ -223,29 +237,37 @@ function cleanAccount(a: Loose, main: Cur): Loose {
     ...a,
     name,
     color: colourOf(a.color),
-    currency: isCur(a.currency) ? a.currency : main,
+    currency: isCode(a.currency) ? a.currency : main,
     purpose: String(a.purpose ?? ""),
   };
   if (!DEAL_TYPES.has(a.type)) return out;
   return { ...out, person: String(a.person ?? name), terms: cleanTerms(a.terms) };
 }
 
-const cleanMove = (m: Loose): Loose => ({
-  ...m,
-  date: String(m.date ?? ""),
-  name: String(m.name ?? ""),
-  notes: String(m.notes ?? ""),
-});
+const isPart = (p: unknown): boolean =>
+  typeof obj(p).category === "string" && Number.isFinite(obj(p).amount);
+
+/* A breakdown is kept whole or not at all: without it the move books its full amount. */
+function cleanMove(m: Loose): Loose {
+  const out: Loose = {
+    ...m,
+    date: String(m.date ?? ""),
+    name: String(m.name ?? ""),
+    notes: String(m.notes ?? ""),
+  };
+  if (!Array.isArray(out.parts) || !out.parts.every(isPart)) delete out.parts;
+  return out;
+}
 
 function cleanGroup(g: Loose, main: Cur): Loose {
-  const people = arr(g.people) as unknown as Person[];
+  const people = objects(g.people) as unknown as Person[];
   if (!people.some((p) => p.id === ME)) people.unshift({ id: ME, name: "You" });
   return {
     ...g,
     people,
-    expenses: arr(g.expenses),
-    payments: arr(g.payments),
-    currency: isCur(g.currency) ? g.currency : main,
+    expenses: objects(g.expenses),
+    payments: objects(g.payments),
+    currency: isCode(g.currency) ? g.currency : main,
   };
 }
 
@@ -253,7 +275,7 @@ function cleanGroup(g: Loose, main: Cur): Loose {
 export function parseState(input: unknown): AppState {
   const s = structuredClone(obj(input));
   const raw = obj(s.settings);
-  const currency: Cur = isCur(raw.currency) ? raw.currency : "EUR";
+  const currency: Cur = isCode(raw.currency) ? raw.currency : "EUR";
   const settings: Settings = {
     currency,
     categories: categoriesOf(raw.categories),

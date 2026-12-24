@@ -19,11 +19,13 @@
              amount (positive, in the currency of `from`, or of `to` with no `from`),
              toAmount? (what arrives in `to`, when the currencies differ),
              category?, name, notes, updated, spread?,
+             split?, parts?: [{ category, amount }],   — a completed split's transaction
              orig?: { cur, amount, rate }, expr? }]
      A movement is listed once. Balances are not stored: a starting balance is an "adjust".
      A loan or investment is `to` when it is lent to and `from` when it pays back; a debt
      is the other way round.
-   groups: [{ id, name, notes, currency, updated, archived?,   — amounts in `currency`
+   groups: [{ id, name, notes, currency, updated,   — amounts in `currency`
+              account? (the wallet or fund that covers it), completed? "YYYY-MM-DD",
               people: [{ id, name }]            — id "me" is you
               expenses: [{ id, title, amount, date, payer, category,
                            mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
@@ -51,6 +53,18 @@
     notes: "",
     updated: date,
     ...more,
+  });
+
+  const expense = (id, title, amount, date, payer, category) => ({
+    id,
+    title,
+    amount,
+    date,
+    payer,
+    category,
+    mode: "even",
+    parts: { me: 1, robin: 1 },
+    notes: "",
   });
 
   window.MT_SEED = {
@@ -140,7 +154,25 @@
         category: "Eating out",
       }),
     ],
-    groups: [],
+    groups: [
+      {
+        id: "sample-trip",
+        name: "Weekend trip",
+        notes: "",
+        currency: "EUR",
+        account: "sample-main",
+        updated: "2026-12-20",
+        people: [
+          { id: "me", name: "You" },
+          { id: "robin", name: "Robin" },
+        ],
+        expenses: [
+          expense("sample-cabin", "Cabin", 180, "2026-12-19", "me", "Fun"),
+          expense("sample-train", "Train tickets", 64, "2026-12-20", "robin", "Transport"),
+        ],
+        payments: [],
+      },
+    ],
     settings: { currency: "EUR", defaultAccount: "sample-main" },
   };
 })();

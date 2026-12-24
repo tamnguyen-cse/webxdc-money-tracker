@@ -24,6 +24,12 @@ export const CUR_CODES = Object.keys(CURRENCIES) as Cur[];
 export const isCur = (c: unknown): c is Cur =>
   typeof c === "string" && Object.prototype.hasOwnProperty.call(CURRENCIES, c);
 
+/** Three capital letters: a currency code, known here or not. An unknown one is kept as it is. */
+export const isCode = (c: unknown): c is Cur => typeof c === "string" && /^[A-Z]{3}$/.test(c);
+
+/** "EUR · Euro", or the code alone when it is unknown. */
+export const curLabel = (c: Cur): string => (isCur(c) ? `${c} · ${CURRENCIES[c]}` : c);
+
 const FORMATS = new Map<Cur, Intl.NumberFormat>();
 function formatFor(cur: Cur): Intl.NumberFormat {
   let f = FORMATS.get(cur);

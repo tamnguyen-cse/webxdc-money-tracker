@@ -2,6 +2,7 @@ import { ChartIcon } from "@/components/icons";
 import { useState } from "react";
 
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
+import { curOptions } from "@/components/money-fields";
 import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
 import { type Booking, bookings } from "@/lib/bookings";
 import { dealsOf } from "@/lib/deals";
@@ -10,16 +11,17 @@ import {
   bookingSpend,
   bookingTotals,
   last12,
+  leftOutElsewhere,
   moveMonths,
   moveSigned,
   moveTitle,
   noAccountNote,
 } from "@/lib/ledger";
 import { dueSoon, shortDate } from "@/lib/loans";
-import { MONTHS, colourIn, live, monthName, plural, today } from "@/lib/model";
-import { CUR_CODES, type Cur, isCur, moneyMinor } from "@/lib/money";
+import { MONTHS, colourIn, monthName, plural, today } from "@/lib/model";
+import { type Cur, isCur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
-import { myBalance, myLine } from "@/lib/splits";
+import { myBalance, myLine, openSplits } from "@/lib/splits";
 import { GlassSelect, TabHero } from "@/ui";
 
 /* Income and spending per month from what each move books (moving money between accounts books
@@ -184,7 +186,7 @@ function ByDay({ ctx, month }: { ctx: Ctx; month: string }) {
 }
 
 function OpenSplits({ ctx }: { ctx: Ctx }) {
-  const open = live(ctx.data.groups).filter((g) => myBalance(g));
+  const open = openSplits(ctx.data).filter((g) => myBalance(g));
   if (!open.length) return null;
   return (
     <Panel>
@@ -222,6 +224,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
   const net = t.income - t.expense;
   const noAccount = noAccountNote(inMonth(m), cur, rates);
   const span = last12(m);
+  const elsewhere = leftOutElsewhere(lines, span, m, cur, rates);
   const bars = span.map((x) => {
     const y = totals(x).expense;
     return { x: MONTHS[+x.slice(5, 7) - 1] ?? "", y, label: `${monthName(x)}: ${fmt(y)} spent` };
@@ -265,7 +268,10 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
             label={<span className="sr-only">Show in</span>}
             value={cur}
             onValueChange={(v) => v && setPickedCur(v)}
-            options={CUR_CODES.map((c) => ({ value: c, label: `In ${c}` }))}
+            options={curOptions(data.settings.currency).map(({ value }) => ({
+              value,
+              label: `In ${value}`,
+            }))}
             className="w-full gap-0"
           />
         </div>
@@ -285,6 +291,12 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
         <Panel>
           <SectionTitle>Spending · 12 months to {monthName(m)}</SectionTitle>
           <BarChart bars={bars} />
+          {elsewhere > 0 && (
+            <Hint warn>
+              {plural(elsewhere, "transaction")} in the other months left out: no exchange rate to{" "}
+              {cur} yet.
+            </Hint>
+          )}
           <MonthTable rows={table} fmt={fmt} />
         </Panel>
         <ByDay ctx={ctx} month={m} />

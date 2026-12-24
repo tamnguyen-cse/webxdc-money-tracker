@@ -1,18 +1,24 @@
 import { useRef, useState } from "react";
 
-import { ask, confirmArchive, confirmDelete } from "@/components/ask";
+import { ask, confirmDelete, tell } from "@/components/ask";
 import { curOptions } from "@/components/money-fields";
+import { accountOptions } from "@/components/pickers";
 import { type MoreAction, RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
 import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { accountName } from "@/lib/accounts";
+import { completeProblem } from "@/lib/covering";
 import { origLine } from "@/lib/ledger";
 import { type AppState, type Group, ME, type Person, plural, today, uid } from "@/lib/model";
-import { CURRENCIES, type Cur, money, moneyMinor } from "@/lib/money";
+import { type Cur, curLabel, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import {
+  allSettled,
   balances,
+  chooseCover,
   groupSpend,
   myLine,
+  openSplit,
   personName,
   personUsed,
   recordSettle,
@@ -51,7 +57,18 @@ function Balances({ g }: { g: Group }) {
 
 function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
   const plan = settleUp(balances(g));
-  if (!plan.length) return <Hint>Everyone is settled up.</Hint>;
+  if (!plan.length) {
+    if (!allSettled(g)) {
+      return <Hint warn>The shares don’t add up to the expenses. Check the expenses.</Hint>;
+    }
+    return (
+      <Hint>
+        {g.completed
+          ? "Everyone is settled up."
+          : "Everyone is settled up. When nothing more is coming, choose Complete from the ⋯ menu."}
+      </Hint>
+    );
+  }
   const record = async (i: number) => {
     const s = plan[i];
     if (!s) return;
@@ -72,7 +89,7 @@ function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
             label={`${personName(g, s.from)} pays ${personName(g, s.to)}`}
           >
             <span className="tabular-nums">{moneyMinor(s.c, g.currency)}</span>
-            {!g.archived && (
+            {!g.completed && (
               <button
                 type="button"
                 onClick={() => void record(i)}
@@ -100,7 +117,7 @@ function Expenses({ g, ctx }: { g: Group; ctx: Ctx }) {
           <button
             key={e.id}
             type="button"
-            disabled={!!g.archived}
+            disabled={!!g.completed}
             onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: e.id })}
             className="flex items-start justify-between gap-3 border-b border-black/5 px-3.5 py-2.5 text-left last:border-b-0 dark:border-white/10"
           >
@@ -143,7 +160,7 @@ function Payments({ g, ctx }: { g: Group; ctx: Ctx }) {
             label={`${personName(g, p.from)} paid ${personName(g, p.to)} · ${p.date}`}
           >
             <span className="tabular-nums">{money(p.amount, g.currency)}</span>
-            {!g.archived && (
+            {!g.completed && (
               <button
                 type="button"
                 aria-label="Remove payment"
@@ -160,10 +177,10 @@ function Payments({ g, ctx }: { g: Group; ctx: Ctx }) {
   );
 }
 
-/* The page stays under the editors it opens (the split's own, an expense's), so closing one
-   lands back on it. */
+/* The page stays under what it opens (the split's editor, an expense's, the Complete pane), so
+   closing one lands back on it. */
 const groupPageId = (n: Nav): string | null =>
-  n?.kind === "group"
+  n?.kind === "group" || n?.kind === "group-complete"
     ? n.id
     : n?.kind === "group-edit" && n.fromView
       ? n.id
@@ -173,43 +190,86 @@ const groupPageId = (n: Nav): string | null =>
 
 /** Confirm deleting a split and remove it from state. */
 export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): Promise<void> {
-  if (!(await confirmDelete(g.name))) return;
+  const kept = !!g.completed && ctx.data.moves.some((m) => m.split === g.id);
+  if (!(await confirmDelete(g.name, kept ? "Its transaction stays in Daily." : ""))) return;
   ctx.change((s) => removeGroup(s, g.id));
   onDone?.();
   ctx.notify("Split deleted");
+}
+
+/** A split's ⋯ menu: a completed one can only be deleted. */
+export function groupActions(g: Group, act: { complete(): void; remove(): void }): MoreAction[] {
+  const remove: MoreAction = { label: "Delete", run: act.remove, destructive: true };
+  return g.completed ? [remove] : [{ label: "Complete", run: act.complete }, remove];
+}
+
+/* A completed split's transaction can be moved to another account, so that one is the truth. */
+export const coveredBy = (data: AppState, g: Group): string | undefined =>
+  data.moves.find((m) => m.split === g.id)?.from ?? g.account;
+
+/* The wallet or fund that covers it: chosen at once while in progress, then its transaction's. */
+function CoveredBy({ g, ctx }: { g: Group; ctx: Ctx }) {
+  if (g.completed) {
+    const id = coveredBy(ctx.data, g);
+    return id ? <Row label="Covered by">{accountName(ctx.data, id)}</Row> : null;
+  }
+  return (
+    <Row label="Covered by">
+      <Select
+        label="Covered by"
+        value={g.account ?? ""}
+        onChange={(id) => ctx.change((s) => chooseCover(s, g.id, id))}
+        options={accountOptions(ctx.data, g.account ?? "", "None")}
+        className="w-44"
+      />
+    </Row>
+  );
+}
+
+function Summary({ g, ctx }: { g: Group; ctx: Ctx }) {
+  return (
+    <>
+      <Rows>
+        <Row label="You">
+          <b>{myLine(g)}</b>
+        </Row>
+        <CoveredBy g={g} ctx={ctx} />
+        <Row label="People">
+          {g.people.map((p) => (
+            <Pill key={p.id} text={p.name} colour={p.id === ME ? "blue" : "gray"} />
+          ))}
+        </Row>
+        <Row label="Spent">
+          {moneyMinor(groupSpend(g), g.currency)} · {plural(g.expenses.length, "expense")}
+        </Row>
+        <Row label="Currency">{curLabel(g.currency)}</Row>
+        <Row label="Updated">{g.updated}</Row>
+      </Rows>
+      {!g.completed && (
+        <Hint>
+          Your share is spent from this account when you complete the split. Until then the account
+          shows an estimate.
+        </Hint>
+      )}
+    </>
+  );
 }
 
 export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const g = groupById(ctx.data, groupPageId(nav));
   const close = () => ctx.go(null);
 
-  const archive = async () => {
-    if (!g || !(await confirmArchive(g.name))) return;
-    ctx.change((s) => {
-      const x = groupById(s, g.id);
-      if (x) x.archived = today();
-    });
-    close();
-    ctx.notify("Split archived");
+  const complete = async () => {
+    if (!g) return;
+    const problem = completeProblem(ctx.data, g);
+    if (problem) return tell(`“${g.name}” can’t be completed yet`, problem);
+    ctx.go({ kind: "group-complete", id: g.id });
   };
   const remove = async () => {
-    if (!g) return;
-    await runDeleteGroup(ctx, g, close);
-  };
-  const restore = () => {
-    if (!g) return;
-    ctx.change((s) => {
-      const x = groupById(s, g.id);
-      if (x) delete x.archived;
-    });
-    ctx.notify("Split restored");
+    if (g) await runDeleteGroup(ctx, g, close);
   };
 
-  const main = !g ? null : g.archived ? (
-    <GlassButton material="tinted" className={TINTED} onClick={restore}>
-      Restore
-    </GlassButton>
-  ) : (
+  const main = g && !g.completed && (
     <GlassButton
       material="tinted"
       className={TINTED}
@@ -218,14 +278,9 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       Edit
     </GlassButton>
   );
-  const more: MoreAction[] = !g
-    ? []
-    : g.archived
-      ? [{ label: "Delete Forever", run: () => void remove(), destructive: true }]
-      : [
-          { label: "Archive", run: () => void archive() },
-          { label: "Delete", run: () => void remove(), destructive: true },
-        ];
+  const more = g
+    ? groupActions(g, { complete: () => void complete(), remove: () => void remove() })
+    : [];
 
   return (
     <RecordPage
@@ -238,35 +293,19 @@ export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     >
       {g && (
         <>
-          {g.archived && (
+          {g.completed && (
             <Banner>
-              <Pill text={`Archived ${g.archived}`} colour="gray" /> Hidden from the list. Restore
-              it to add to it.
+              <Pill text={`Completed ${g.completed}`} colour="gray" /> It can’t be changed or
+              reopened.
             </Banner>
           )}
-          <Rows>
-            <Row label="You">
-              <b>{myLine(g)}</b>
-            </Row>
-            <Row label="People">
-              {g.people.map((p) => (
-                <Pill key={p.id} text={p.name} colour={p.id === ME ? "blue" : "gray"} />
-              ))}
-            </Row>
-            <Row label="Spent">
-              {moneyMinor(groupSpend(g), g.currency)} · {plural(g.expenses.length, "expense")}
-            </Row>
-            <Row label="Currency">
-              {g.currency} · {CURRENCIES[g.currency]}
-            </Row>
-            <Row label="Updated">{g.updated}</Row>
-          </Rows>
+          <Summary g={g} ctx={ctx} />
           <BlockTitle>Balances</BlockTitle>
           <Balances g={g} />
           <BlockTitle>Settle up</BlockTitle>
           <SettleUp g={g} ctx={ctx} />
           <BlockTitle>Expenses</BlockTitle>
-          {!g.archived && (
+          {!g.completed && (
             <button
               type="button"
               onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: null })}
@@ -336,8 +375,10 @@ export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     if (problem) throw new Error(problem);
     const gid = id ?? uid();
     ctx.change((s) => {
-      let g = groupById(s, gid);
+      let g = openSplit(s, gid);
       if (!g) {
+        // completed since the editor opened: it is read-only
+        if (groupById(s, gid)) return;
         g = { id: gid, expenses: [], payments: [] } as unknown as Group;
         s.groups.push(g);
       }
@@ -397,7 +438,7 @@ export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
             value={draft.currency}
             disabled={locked}
             onChange={(v) => set({ currency: v as Cur })}
-            options={curOptions}
+            options={curOptions(draft.currency)}
             className="w-44"
           />
         </Row>

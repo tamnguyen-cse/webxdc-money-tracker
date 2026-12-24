@@ -2,17 +2,25 @@ import { Row, Select, fieldClass } from "@/components/ui";
 import { type MoneyDraft, autoRate, convLine } from "@/lib/money-draft";
 import {
   CUR_CODES,
-  CURRENCIES,
   type Cur,
   type Rates,
   calc,
   calcClean,
   calcInvalid,
   commaRead,
+  curLabel,
   hasOp,
+  isCur,
 } from "@/lib/money";
 
-export const curOptions = CUR_CODES.map((c) => ({ value: c, label: `${c} · ${CURRENCIES[c]}` }));
+/* An unknown currency in use is listed too, or a select would show the first one instead. */
+const codesWith = (...used: Cur[]): Cur[] => [
+  ...CUR_CODES,
+  ...new Set(used.filter((c) => !isCur(c))),
+];
+
+export const curOptions = (value: Cur): { value: Cur; label: string }[] =>
+  codesWith(value).map((c) => ({ value: c, label: curLabel(c) }));
 
 /**
  * The amount rows of an editor: the amount (a formula such as 12.5+8 works), the currency it was
@@ -52,7 +60,7 @@ export function MoneyFields({
         <Select
           label="Currency of the amount"
           value={draft.inCur}
-          options={CUR_CODES.map((c) => ({ value: c, label: c }))}
+          options={codesWith(draft.inCur, cur).map((c) => ({ value: c, label: c }))}
           onChange={(v) =>
             onChange(autoRate({ ...draft, inCur: v as Cur, rateSet: false }, cur, rates))
           }

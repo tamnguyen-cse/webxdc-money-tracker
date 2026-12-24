@@ -1,5 +1,6 @@
 import { Pill } from "@/components/ui";
 import { balances, defaultAccountId, everydayAccounts } from "@/lib/accounts";
+import { splitEstimate } from "@/lib/covering";
 import { type Account, today } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
@@ -9,6 +10,9 @@ const CARD =
 
 function AccountCard({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: number }) {
   const isDefault = defaultAccountId(ctx.data) === a.id;
+  const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
+  /* Only a complete figure: the card has no room to say what was left out. */
+  const after = estimate && !estimate.missing ? estimate.after : null;
   return (
     <li className="flex shrink-0">
       <button
@@ -28,6 +32,11 @@ function AccountCard({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: numbe
         >
           {moneyMinor(balance, a.currency)}
         </span>
+        {after !== null && (
+          <span className="w-full text-xs break-words text-neutral-500 tabular-nums">
+            about {moneyMinor(after, a.currency)} after splits
+          </span>
+        )}
         {balance < 0 && !a.archived && (
           <span className="text-xs font-medium text-red-600 dark:text-red-400">Overspent</span>
         )}

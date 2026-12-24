@@ -24,6 +24,10 @@ export const MOVE_TONE: Record<MoveType, string> = {
 export function MoveRow({ ctx, m, account }: { ctx: Ctx; m: Move; account?: string }) {
   const spentOrEarned = m.kind === "spend" || m.kind === "income";
   const category = m.category || (spentOrEarned ? UNCATEGORISED : "");
+  /* A completed split's transaction shows one pill per part. */
+  const categories = m.parts?.length
+    ? m.parts.map((p) => p.category || UNCATEGORISED)
+    : [category].filter(Boolean);
   return (
     <li>
       <button
@@ -39,9 +43,11 @@ export function MoveRow({ ctx, m, account }: { ctx: Ctx; m: Move; account?: stri
             {moveSigned(ctx.data, m, account)}
           </span>
         </span>
-        {category && (
+        {categories.length > 0 && (
           <span className="flex flex-wrap gap-1.5">
-            <Pill text={category} colour={colourIn(ctx.data, category)} />
+            {categories.map((c) => (
+              <Pill key={c} text={c} colour={colourIn(ctx.data, c)} />
+            ))}
           </span>
         )}
         <span className="text-sm text-neutral-500">{moveMeta(ctx.data, m)}</span>

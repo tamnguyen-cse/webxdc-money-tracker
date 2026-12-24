@@ -37,7 +37,7 @@ import {
   unitOf,
 } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
-import { removeExpense, shareCents } from "@/lib/splits";
+import { openSplit, removeExpense, shareCents } from "@/lib/splits";
 import { GlassDialogClose } from "@/ui";
 
 const MODE_LABELS = [
@@ -215,7 +215,7 @@ export function ExpenseEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       Object.entries(partNumbers(g, draft)).filter(([, v]) => v > 0),
     );
     ctx.change((s: AppState) => {
-      const grp = s.groups.find((x) => x.id === g.id);
+      const grp = openSplit(s, g.id);
       if (!grp) return;
       let rec = grp.expenses.find((x) => x.id === eid);
       if (!rec) {
@@ -311,7 +311,7 @@ export function ExpenseEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
               />
             </Row>
           </Rows>
-          <Hint>Splits stay separate from your accounts.</Hint>
+          <Hint>Your share counts as spending once the split is completed.</Hint>
           <BlockTitle>Split</BlockTitle>
           <Segmented
             label="How to split it"

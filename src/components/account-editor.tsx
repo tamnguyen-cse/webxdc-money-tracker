@@ -173,7 +173,7 @@ function MoneyRows({ draft, set, isNew, locked }: FieldsProps) {
           value={draft.currency}
           disabled={locked}
           onChange={(v) => set({ currency: v as Cur })}
-          options={curOptions}
+          options={curOptions(draft.currency)}
           className="w-44"
         />
       </Row>

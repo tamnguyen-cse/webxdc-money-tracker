@@ -1,8 +1,9 @@
-import type { ReactElement } from "react";
+import { type ReactElement, createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { dealWord, pageActions } from "@/components/move-sheets";
-import { account, move, state } from "@/lib/fixtures";
+import { CategoryRow, SplitBanner, dealWord, pageActions } from "@/components/move-sheets";
+import { account, group, move, state } from "@/lib/fixtures";
 import type { DealType } from "@/lib/model";
 import type { Ctx } from "@/lib/nav";
 
@@ -48,5 +49,46 @@ describe("an entry's page", () => {
       "Debt",
       "Investment",
     ]);
+  });
+});
+
+describe("a split's parts on the page", () => {
+  const m = move({
+    id: "split-g",
+    from: "bank",
+    split: "g",
+    parts: [
+      { category: "Food", amount: 0.74 },
+      { category: "", amount: 0.49 },
+    ],
+  });
+  const rows = (accounts: ReturnType<typeof account>[]) =>
+    renderToStaticMarkup(createElement(CategoryRow, { s: state({ accounts }), m }));
+
+  it("shows each part with its amount", () => {
+    const out = rows([account({ id: "bank" })]);
+    for (const text of ["Food", "€0.74", "Uncategorised", "€0.49"]) expect(out).toContain(text);
+  });
+
+  it("shows each part without an amount while the account's currency is unknown", () => {
+    const out = rows([]);
+    expect(out).toContain("Food");
+    expect(out).toContain("Uncategorised");
+    expect(out).not.toMatch(/0\.(74|49)/);
+  });
+});
+
+const splitBanner = (groups: ReturnType<typeof group>[]) =>
+  renderToStaticMarkup(createElement(SplitBanner, { s: state({ groups }), id: "g" }));
+
+describe("the banner on a split's transaction", () => {
+  it("names the split", () => {
+    expect(splitBanner([group()])).toContain("From the split “Trip”. Its amounts are fixed.");
+  });
+
+  it("does not say a split it cannot find was deleted: it may not have synced yet", () => {
+    expect(splitBanner([])).toContain(
+      "From a split that is not on this device. Its amounts are fixed.",
+    );
   });
 });

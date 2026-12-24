@@ -26,8 +26,8 @@ where that skill is not installed.
 
 **Read `docs/brainstorms/accounts-redesign-requirements.md` before doing product work.** It is
 the source of truth for scope and the data model; the interest rules are in
-`docs/brainstorms/finances-tab-requirements.md`. Its Finances warnings, assets, pawning and
-covering a split are not built yet: do not add their types or fields unprompted.
+`docs/brainstorms/finances-tab-requirements.md`. Its Finances warnings, assets and pawning are
+not built yet: do not add their types or fields unprompted.
 
 ## Stack
 
@@ -54,6 +54,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/components/account-row.tsx` | The accounts strip at the top of Daily |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
+| `src/components/complete-split.tsx` | The pane that completes a split |
 | `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account and category options |
 | `src/components/finances-view.tsx` | The Finances tab: Loans and Investments, band, filters, list |
 | `src/components/loan-view.tsx` | A loan's or investment's page: what is owed, schedule, history, actions |
@@ -62,20 +63,21 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/components/loan-sheets.tsx` | What the loan page and panes share (lookup, labels, entry words) |
 | `src/components/*-sheet(s).tsx` | A record's page (`RecordPage`), its editor pane, an expense, About and Help |
 | `src/components/record-page.tsx` | A record's page over the tab: Edit (or the one main action) and a ⋯ menu |
-| `src/components/list-tools.tsx` | The band's tools row (the adapter's `ListTools`, with no + on the Archive shelf) and "Show more" |
+| `src/components/list-tools.tsx` | The band's tools row (the adapter's `ListTools`, with no + on the Archive or Completed shelf) and "Show more" |
 | `src/components/icons.tsx` | The app's own line icons, drawn with `Line` from `@/ui` |
 | `src/components/ask.tsx` | Every question and notice (`ask`, `choose`, `tell`, `confirmArchive`, `confirmDelete`): one glass alert |
 | `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at the Style block's pin |
 | `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, the `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
 | `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
 | `src/lib/model.ts` | Types, default categories, reading outside data (`parseState`), load and save (tested) |
-| `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()` |
+| `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()`, `group()`, `expense()` |
 | `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
 | `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
 | `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`; the account side of an entry being edited (tested) |
 | `src/lib/bookings.ts` | What each move counts as: the spending and income lines (tested) |
 | `src/lib/move-draft.ts` | The transaction editor's draft, its problems and the move it makes (tested) |
-| `src/lib/splits.ts` | Shares, balances, settle-up (tested) |
+| `src/lib/splits.ts` | Shares, balances, settle-up, your share by category, which splits are open and who covers them (tested) |
+| `src/lib/covering.ts` | A split and its account: the estimate, what stops Complete, completing (tested) |
 | `src/lib/loans.ts` | Interest engine: balances, schedules, repayment splits, due soon, terms checks (tested) |
 | `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan totals (tested) |
 | `src/lib/storage.ts` | The keys the app writes, the size line, Erase |
@@ -132,8 +134,29 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   or Open Investment, no Edit or Delete: the transaction editor does not know the deal's sides and
   would break the entry. For the same reason a deal's kind and currency are fixed once it has
   entries. An entry whose deal is gone has nowhere else to go, so its page offers Delete.
-- **Splits never write moves.** A share copied into the accounts is a second record that stays
-  behind when the split changes, and a settle-up would read as spending or income.
+- **Only completing a split writes a move, and only one; a settle-up never does.** A share
+  copied into the accounts while the split can still change stays behind when it does, and a
+  settle-up would read as spending or income.
+- **A completed split's transaction has the id `split-<split id>`.** Two devices that complete
+  the same split offline then sync to one transaction; a random id would spend the share twice.
+- **That transaction's amounts and parts are fixed, and so is the completed split.** Its
+  `parts` are the breakdown of a split that can no longer change; an edited amount would stop
+  matching them, and Summary books the parts, not the amount. It can only move to an account
+  in the same currency, or the figures would be re-read in another one. The one exception:
+  completing the split again replaces them (or removes the transaction, at a zero share),
+  keeping its name and notes. A split syncs as one record and the later edit wins, so one
+  completed on this device can be in progress again with the transaction still here; kept as it
+  was, it holds the old share and nothing can correct it. Until then the estimate adds it back,
+  or the share counts twice.
+- **A split's estimate is never stored or added to a total.** It is your share so far, not money
+  that has moved; stored it goes stale at the next expense, and totalled it counts spending that
+  completing books again.
+- **A split syncs as one record**, expenses, payments and covering account included. Two devices
+  that edit it offline keep one of the two edits, so nothing may rely on both arriving: keeping
+  an expense or payment as a record of its own would need a new collection, not a silent merge.
+- **A currency code this copy does not know is kept as it is** (`isCode`, not `isCur`, when
+  reading data). Replacing it with the main currency re-reads every amount, and the next save
+  writes that back.
 - **The Interest and Fees categories cannot be removed** (`SYSTEM_CATEGORIES`). A repayment
   books under those names, so without them it lands in a category the list does not have.
 - **Amounts are worked out in minor units** (`minor()`, `shareCents()`): cents, or whole yen and
@@ -168,7 +191,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - Lint: `unicorn/consistent-function-scoping` is off for `data/seed.js` alone: it is a classic
   script, so a helper moved out of its function would become a global of the page.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
-  Loan / Debt / Investment; on a loan, Record repayment / payment / return), every other action in
+  Loan / Debt / Investment; on a loan, Record repayment / payment / return; none on a completed
+  split, which can only be deleted), every other action in
   its ⋯ menu, each confirmed by an alert. List rows only open the page.
 - Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the

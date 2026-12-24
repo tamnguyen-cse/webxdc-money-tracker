@@ -17,13 +17,13 @@ const ABOUT = {
     "Daily: spending, income and moves between accounts — type 12.5+8 and it adds up — with " +
       "categories, a default account for daily spending, and ways out when one is overspent.",
     "Splits: share bills with people (even, by shares or exact amounts), see live balances, " +
-      "and settle up in the fewest payments.",
+      "and settle up in the fewest payments. Choose the account that covers one to see about " +
+      "what your share will leave there, then Complete it to spend your share in one transaction.",
     "Finances: keep what you lent, borrowed or invested outside banks, with interest and " +
       "payment schedules worked out for you.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
       "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
-    "Archive accounts, splits, loans and investments you no longer need, and bring them back " +
-      "any time.",
+    "Archive accounts, loans and investments you no longer need, and bring them back any time.",
     "Settings: pick your main currency, refresh exchange rates, and edit categories.",
   ],
 };
@@ -37,8 +37,11 @@ const CHANGES = [
     what:
       "Accounts have balances and pages of their own, and the Daily tab replaces " +
       "Transactions, with a default account and an alert when one is overspent. Money moved " +
-      "between accounts is no longer spending or income, each loan payment names its account, " +
-      "and splits no longer add to your transactions. Older data and backups are not read.",
+      "between accounts is no longer spending or income, and each loan payment names its " +
+      "account. A split can name the account that covers it, which shows about what your share " +
+      "will leave there; Complete then spends your share as one transaction by category, in " +
+      "place of adding to your transactions as you go and of archiving splits. Older data and " +
+      "backups are not read.",
   },
   {
     v: "2.2.0",
@@ -120,7 +123,15 @@ const HELP: [string, string][] = [
   [
     "Split a shared bill",
     "Splits → +: add people and the currency, then add expenses (even, by shares or exact). " +
-      "Press Record on a settle-up line once it is paid. Splits do not change your accounts.",
+      "Press Record on a settle-up line once it is paid; that does not change your accounts.",
+  ],
+  [
+    "Cover and complete a split",
+    "On the split’s page, choose Covered by. That wallet or fund, on its own page and on its " +
+      "card in Daily, then shows about what your share will leave there. When everyone is " +
+      "settled up, choose Complete from the ⋯ menu: your share is spent in one transaction, " +
+      "by category, and the split can’t be changed or reopened. Deleting it keeps the " +
+      "transaction.",
   ],
   [
     "Keep a loan or investment",
@@ -135,9 +146,8 @@ const HELP: [string, string][] = [
   ],
   [
     "Archive and back up",
-    "The ⋯ menu of an account, split, loan or investment archives it, hiding it without " +
-      "losing it; the filter menu shows the archive. Settings → Make a backup saves " +
-      "everything in one file.",
+    "The ⋯ menu of an account, loan or investment archives it, hiding it without losing it; " +
+      "the filter menu shows the archive. Settings → Make a backup saves everything in one file.",
   ],
 ];
 

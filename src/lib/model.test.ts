@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { bookings } from "@/lib/bookings";
 import { account, move, state } from "@/lib/fixtures";
 import {
   PERIODS,
@@ -15,6 +16,7 @@ import {
   today,
   readBackup,
 } from "@/lib/model";
+import { balances } from "@/lib/splits";
 
 const memoryStorage = (init: Record<string, string> = {}) => {
   const items = new Map(Object.entries(init));
@@ -102,11 +104,44 @@ describe("accounts and moves", () => {
     expect(s.moves).toEqual([]);
   });
 
+  it("keeps a currency code it does not know", () => {
+    const s = parseState({
+      accounts: [{ id: "a", type: "wallet", name: "Kr", currency: "SEK" }],
+      moves: [],
+      groups: [{ id: "g", currency: "SEK" }],
+      settings: { currency: "SEK" },
+    });
+    expect([s.accounts[0]?.currency, s.groups[0]?.currency, s.settings.currency]).toEqual([
+      "SEK",
+      "SEK",
+      "SEK",
+    ]);
+  });
+
+  it("keeps a split's account and completion, and a move's split and parts", () => {
+    const parts = [{ category: "Fun", amount: 5 }];
+    const s = parseState({
+      accounts: [],
+      moves: [{ id: "m", kind: "spend", amount: 5, split: "g", parts }],
+      groups: [{ id: "g", account: "bank", completed: "2026-12-20" }],
+    });
+    expect(s.moves[0]).toMatchObject({ split: "g", parts });
+    expect(s.groups[0]).toMatchObject({ account: "bank", completed: "2026-12-20" });
+  });
+
+  it("drops parts that are not a list", () => {
+    const s = parseState({
+      accounts: [],
+      moves: [{ id: "m", kind: "spend", amount: 5, parts: 3 }],
+    });
+    expect(s.moves[0]).not.toHaveProperty("parts");
+  });
+
   it("repairs an unknown currency and colour, and a deal without terms", () => {
     const s = parseState({
       moves: [],
       settings: { currency: "USD" },
-      accounts: [{ id: "l", type: "loan", name: "Ann", currency: "ZZZ", color: "teal" }],
+      accounts: [{ id: "l", type: "loan", name: "Ann", currency: "zz", color: "teal" }],
     });
     expect(s.accounts[0]).toMatchObject({
       currency: "USD",
@@ -238,5 +273,44 @@ describe("readBackup", () => {
       "The file is not a Money Tracker backup.",
       "Some of its records can't be read. Nothing was changed.",
     ]);
+  });
+});
+
+const amountOf = (parts: unknown) => {
+  const s = parseState({
+    accounts: [{ id: "bank", type: "wallet" }],
+    moves: [{ id: "m", kind: "spend", from: "bank", amount: 5, parts }],
+  });
+  expect(s.moves[0]).not.toHaveProperty("parts");
+  return bookings(s).map((b) => [b.category, b.minor]);
+};
+
+describe("malformed records", () => {
+  it.each([
+    ["a null part", [null]],
+    ["a part without fields", [{}]],
+    ["an amount that is not a number", [{ category: "Fun", amount: "5" }]],
+    ["an amount that is not finite", [{ category: "Fun", amount: Number.NaN }]],
+    ["one bad part among good ones", [{ category: "Fun", amount: 2 }, { amount: 3 }]],
+  ])("drops the whole breakdown for %s", (_, parts) => {
+    expect(amountOf(parts)).toEqual([["", 500]]);
+  });
+
+  it("drops a split's people, expenses and payments that are not objects", () => {
+    const s = parseState({
+      accounts: [],
+      moves: [],
+      groups: [
+        {
+          id: "g",
+          people: [null, { id: "a", name: "Ann" }, 3],
+          expenses: [null, "x", { id: "e", amount: 4, payer: "a", mode: "even", parts: { a: 1 } }],
+          payments: [null, []],
+        },
+      ],
+    });
+    const g = s.groups[0]!;
+    expect([g.people.length, g.expenses.length, g.payments.length]).toEqual([2, 1, 0]);
+    expect(balances(g)).toEqual({ me: 0, a: 0 });
   });
 });

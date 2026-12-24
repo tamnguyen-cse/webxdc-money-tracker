@@ -16,7 +16,8 @@ import {
   setBalance,
   sideMinor,
 } from "@/lib/accounts";
-import { account, move, state } from "@/lib/fixtures";
+import { account, group, move, state } from "@/lib/fixtures";
+import type { Cur } from "@/lib/money";
 
 const s = () =>
   state({
@@ -165,5 +166,29 @@ describe("account rules", () => {
     expect(selectable(x, "old").map((a) => a.id)).toContain("old");
     expect(everydayAccounts(x, true).map((a) => a.id)).toEqual(["old"]);
     expect(everydayAccounts(x).map((a) => a.id)).toEqual(["bank", "fund", "usd"]);
+  });
+});
+
+describe("an unknown currency", () => {
+  it("counts moves in a currency it does not know", () => {
+    const x = state({
+      accounts: [account({ id: "kr", currency: "SEK" as Cur })],
+      moves: [move({ id: "m", kind: "income", to: "kr", amount: 5 })],
+    });
+    expect(balanceOf(x, "kr", DAY)).toBe(500);
+  });
+});
+
+describe("an account that covers a split", () => {
+  it("keeps an account that covers a split in progress", () => {
+    const x = state({ accounts: [account({ id: "a" })], groups: [group({ account: "a" })] });
+    const why = "It covers the split “Trip”. Choose another account there first.";
+    expect([archiveProblem(x, "a"), deleteProblem(x, "a")]).toEqual([why, why]);
+    x.groups.push(group({ id: "h", name: "Flat", account: "a" }));
+    expect(archiveProblem(x, "a")).toBe(
+      "It covers 2 splits in progress. Choose another account there first.",
+    );
+    for (const g of x.groups) g.completed = "2026-12-20";
+    expect([archiveProblem(x, "a"), deleteProblem(x, "a")]).toEqual(["", ""]);
   });
 });

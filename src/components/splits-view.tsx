@@ -5,10 +5,10 @@ import { runDeleteGroup } from "@/components/group-sheets";
 import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
 import { Hint, Pill } from "@/components/ui";
 import { splitsOwing } from "@/lib/ledger";
-import { type Group, live, plural } from "@/lib/model";
+import { type Group, plural } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
-import { groupMeta, myBalance, peopleCount } from "@/lib/splits";
+import { groupMeta, myBalance, openSplits, peopleCount } from "@/lib/splits";
 import {
   CloseIcon,
   GlassMenuGroup,
@@ -30,7 +30,9 @@ function GroupRow({ g, ctx }: { g: Group; ctx: Ctx }) {
         <span className="truncate font-medium">{g.name}</span>
         <span className="flex flex-wrap gap-1.5">
           <Pill text={peopleCount(g.people.length)} colour="gray" />
-          {c ? (
+          {g.completed ? (
+            <Pill text="completed" colour="gray" />
+          ) : c ? (
             <Pill text={c > 0 ? "owed to you" : "you owe"} colour={c > 0 ? "green" : "orange"} />
           ) : (
             <Pill text="settled" colour="blue" />
@@ -62,12 +64,12 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
   const [shown, setShown] = useState(PAGE);
   const { data, rates } = ctx;
   const cur = data.settings.currency;
-  const active = live(data.groups);
+  const active = openSplits(data);
   const owing = splitsOwing(data, rates);
-  const archived = data.groups.length - active.length;
+  const completed = data.groups.length - active.length;
   const needle = q.trim().toLowerCase();
   const list = data.groups
-    .filter((g) => !!g.archived === shelf)
+    .filter((g) => !!g.completed === shelf)
     .filter(
       (g) =>
         !needle ||
@@ -81,16 +83,14 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
     <GlassMenuGroup>
       <GlassMenuLabel>Show</GlassMenuLabel>
       <GlassMenuRadioGroup
-        value={shelf ? "archive" : "active"}
+        value={shelf ? "completed" : "active"}
         onValueChange={(v: string) => {
-          setShelf(v === "archive");
+          setShelf(v === "completed");
           setShown(PAGE);
         }}
       >
-        <GlassMenuRadioItem value="active">Active ({active.length})</GlassMenuRadioItem>
-        <GlassMenuRadioItem value="archive">
-          Archive ({data.groups.length - active.length})
-        </GlassMenuRadioItem>
+        <GlassMenuRadioItem value="active">In progress ({active.length})</GlassMenuRadioItem>
+        <GlassMenuRadioItem value="completed">Completed ({completed})</GlassMenuRadioItem>
       </GlassMenuRadioGroup>
     </GlassMenuGroup>
   );
@@ -103,13 +103,13 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
         title="Splits"
         summary={
           data.groups.length
-            ? `${plural(active.length, "split")}${archived ? ` · ${archived} archived` : ""}`
+            ? `${plural(data.groups.length, "split")}${completed ? ` · ${completed} completed` : ""}`
             : "Share bills with people"
         }
-        kicker={shelf ? "Archive" : "Your balance"}
+        kicker={shelf ? "Completed" : "Your balance"}
         stats={[
           shelf
-            ? { value: String(archived), label: "archived" }
+            ? { value: String(completed), label: "completed" }
             : { value: owing.owed ? moneyMinor(owing.owed, cur) : "—", label: "owed to you" },
           { value: owing.owe ? moneyMinor(owing.owe, cur) : "—", label: "you owe" },
         ]}
@@ -132,8 +132,10 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
             {needle
               ? `Nothing matches “${q}”.`
               : shelf
-                ? "Nothing archived."
-                : "No splits yet — start one with + for a trip, a flat or a dinner."}
+                ? "Nothing completed yet."
+                : data.groups.length
+                  ? "No splits in progress."
+                  : "No splits yet — start one with + for a trip, a flat or a dinner."}
           </Hint>
         </div>
       ) : (

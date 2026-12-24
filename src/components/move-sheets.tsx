@@ -21,15 +21,24 @@ import {
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { dealIdOf } from "@/lib/deals";
 import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine, moveType } from "@/lib/ledger";
-import { type AppState, type DealType, type Move, colourIn, uid } from "@/lib/model";
+import {
+  type AppState,
+  type DealType,
+  type Move,
+  type SharePart,
+  colourIn,
+  uid,
+} from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
 import {
   type MoveDraft,
   amountCur,
   arrivingCur,
+  contentOf,
   draftMove,
   hasUnarrived,
   isEditable,
+  goneProblem,
   moveDraftOf,
   moveDraftProblem,
   newMoveDraft,
@@ -107,8 +116,24 @@ export function pageActions(ctx: Ctx, m: Move, account: string | undefined, remo
   };
 }
 
-function CategoryRow({ s, m }: { s: AppState; m: Move }) {
+/* Without the account its currency is not known, so the amount is left out. */
+function PartRow({ s, part, cur }: { s: AppState; part: SharePart; cur: Cur | undefined }) {
+  const name = part.category || UNCATEGORISED;
+  return (
+    <Row label="Category">
+      <Pill text={name} colour={colourIn(s, name)} />
+      {cur && <span className="tabular-nums">{money(part.amount, cur)}</span>}
+    </Row>
+  );
+}
+
+/* A completed split's transaction has one row per part. */
+export function CategoryRow({ s, m }: { s: AppState; m: Move }) {
   if (m.kind !== "spend" && m.kind !== "income") return null;
+  if (m.parts?.length) {
+    const cur = accountById(s, m.from ?? m.to)?.currency;
+    return m.parts.map((part) => <PartRow key={part.category} s={s} part={part} cur={cur} />);
+  }
   const name = m.category || UNCATEGORISED;
   return (
     <Row label="Category">
@@ -136,11 +161,20 @@ function DealBanner({ type }: { type: DealType }) {
   );
 }
 
+export function SplitBanner({ s, id }: { s: AppState; id: string }) {
+  const split = s.groups.find((g) => g.id === id);
+  const from = split
+    ? `From the split “${split.name}”.`
+    : "From a split that is not on this device.";
+  return <Banner>{from} Its amounts are fixed.</Banner>;
+}
+
 function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string }) {
   const deal = dealTypeOf(s, m);
   return (
     <>
       {deal && <DealBanner type={deal} />}
+      {m.split && <SplitBanner s={s} id={m.split} />}
       {!deal && m.kind !== "adjust" && hasUnarrived(s, m) && (
         <Banner>Its account hasn't arrived on this device yet, so it can't be edited here.</Banner>
       )}
@@ -213,19 +247,24 @@ type AccountSelectProps = {
   value: string;
   /** The accounts of the record being edited, offered even when archived. */
   own: (string | undefined)[];
+  /** Offer only the accounts in this currency. */
+  only?: Cur | undefined;
   onChange: (id: string) => void;
 };
 
-function AccountSelect({ s, label, value, own, onChange }: AccountSelectProps) {
+function AccountSelect({ s, label, value, own, only, onChange }: AccountSelectProps) {
   const options = accountOptions(s, value);
   for (const id of own) {
     if (id && !options.some((o) => o.value === id)) {
       options.push({ value: id, label: accountName(s, id) });
     }
   }
+  const offered = options.filter(
+    (o) => !only || !o.value || accountById(s, o.value)?.currency === only,
+  );
   return (
     <Row label={label}>
-      <Select label={label} value={value} onChange={onChange} options={options} />
+      <Select label={label} value={value} onChange={onChange} options={offered} />
     </Row>
   );
 }
@@ -259,6 +298,7 @@ function AccountRows({ ctx, draft, set }: FieldsProps) {
       label={label}
       value={draft[side]}
       own={own}
+      only={draft.saved?.fixed ? draft.saved.cur : undefined}
       onChange={(id) => set({ [side]: id })}
     />
   );
@@ -272,10 +312,41 @@ function AccountRows({ ctx, draft, set }: FieldsProps) {
   );
 }
 
-function MoveFields({ ctx, draft, set }: FieldsProps) {
+/* The amount block, or for fixed amounts the record's own as text. */
+function AmountRows({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
+  const saved = draft.saved;
+  if (saved?.fixed) {
+    return (
+      <Row label="Amount">
+        <span className="tabular-nums">{record && money(record.amount, saved.cur)}</span>
+      </Row>
+    );
+  }
+  return (
+    <MoneyFields
+      draft={draft.money}
+      cur={amountCur(ctx.data, draft)}
+      rates={ctx.rates}
+      onChange={(next) => set({ money: next })}
+    />
+  );
+}
+
+function AmountHint({ s, draft }: { s: AppState; draft: MoveDraft }) {
+  if (draft.saved?.fixed) return <Hint>This came from a split, so its amounts are fixed.</Hint>;
+  const account = accountById(s, draft.kind === "income" ? draft.to : draft.from);
+  return (
+    <Hint>
+      Kept in {amountCur(s, draft)}
+      {account ? `, the currency of ${account.name}` : ", the main currency"}.
+    </Hint>
+  );
+}
+
+function MoveFields({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
   const s = ctx.data;
   const moving = draft.kind === "move";
-  const account = accountById(s, draft.kind === "income" ? draft.to : draft.from);
+  const fixed = !!draft.saved?.fixed;
   return (
     <>
       <input
@@ -285,19 +356,16 @@ function MoveFields({ ctx, draft, set }: FieldsProps) {
         onChange={(event) => set({ name: event.target.value })}
         className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
       />
-      <Segmented
-        label="Type"
-        value={draft.kind}
-        onChange={(kind) => set({ kind })}
-        options={TYPES}
-      />
-      <Rows>
-        <MoneyFields
-          draft={draft.money}
-          cur={amountCur(s, draft)}
-          rates={ctx.rates}
-          onChange={(next) => set({ money: next })}
+      {!fixed && (
+        <Segmented
+          label="Type"
+          value={draft.kind}
+          onChange={(kind) => set({ kind })}
+          options={TYPES}
         />
+      )}
+      <Rows>
+        <AmountRows ctx={ctx} draft={draft} set={set} record={record} />
         <AccountRows ctx={ctx} draft={draft} set={set} />
         <Row label="Date">
           <input
@@ -308,7 +376,7 @@ function MoveFields({ ctx, draft, set }: FieldsProps) {
             className={fieldClass}
           />
         </Row>
-        {!moving && (
+        {!moving && !fixed && (
           <Row label="Category">
             <Select
               label="Category"
@@ -319,10 +387,7 @@ function MoveFields({ ctx, draft, set }: FieldsProps) {
           </Row>
         )}
       </Rows>
-      <Hint>
-        Kept in {amountCur(s, draft)}
-        {account ? `, the currency of ${account.name}` : ", the main currency"}.
-      </Hint>
+      <AmountHint s={s} draft={draft} />
       <BlockTitle>Notes</BlockTitle>
       <textarea
         aria-label="Notes"
@@ -343,9 +408,6 @@ function startDraft(ctx: Ctx, nav: EditNav | null): MoveDraft {
   return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav?.preset, ctx.rates);
 }
 
-/* Having typed an amount is not a change; what the draft holds is. */
-const contentOf = (d: MoveDraft) => JSON.stringify({ ...d, amountEdited: false });
-
 /* The draft starts again each time the editor is opened. */
 function useMoveDraft(ctx: Ctx, value: EditNav | null) {
   const [forNav, setForNav] = useState(value);
@@ -365,7 +427,7 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "move-edit" ? n : null));
   const { draft, set, dirty, tried, setTried } = useMoveDraft(ctx, value);
   const id = value?.id ?? null;
-  const problem = moveDraftProblem(ctx.data, draft);
+  const problem = goneProblem(ctx.data, draft, id) || moveDraftProblem(ctx.data, draft);
 
   const save = () => {
     setTried(true);
@@ -402,7 +464,7 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
         </>
       }
     >
-      <MoveFields ctx={ctx} draft={draft} set={set} />
+      <MoveFields ctx={ctx} draft={draft} set={set} record={moveById(ctx.data, id)} />
       {tried && problem && (
         <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
           {problem}
