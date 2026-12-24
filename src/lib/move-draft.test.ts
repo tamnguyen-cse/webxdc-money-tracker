@@ -348,15 +348,17 @@ describe("switching type and back", () => {
   });
 });
 
+const edit = (d: MoveDraft, patch: Partial<MoveDraft>, rates: Rates | null = null) =>
+  patchDraft(s, d, patch, rates);
+
+const upkeep = (asset: string, from = "bank") => ({
+  ...edit(newMoveDraft(s, { kind: "spend", from, asset }, null), {
+    money: { text: "50", inCur: "EUR", rate: "", rateSet: false },
+  }),
+  name: "Service",
+});
+
 describe("upkeep of an asset", () => {
-  const edit = (d: MoveDraft, patch: Partial<MoveDraft>, rates: Rates | null = null) =>
-    patchDraft(s, d, patch, rates);
-  const upkeep = (asset: string, from = "bank") => ({
-    ...edit(newMoveDraft(s, { kind: "spend", from, asset }, null), {
-      money: { text: "50", inCur: "EUR", rate: "", rateSet: false },
-    }),
-    name: "Service",
-  });
   const clean = move({
     id: "m",
     from: "bank",
