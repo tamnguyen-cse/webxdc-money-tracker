@@ -45,6 +45,12 @@ export const buyOf = (s: AppState, id: string): Move | undefined =>
 export const endOf = (s: AppState, id: string): Move | undefined =>
   s.moves.find((m) => m.kind === "sell" && m.from === id) ?? lossOf(s, id);
 
+/** The asset a buy, sale or loss belongs to; undefined for any other move, upkeep included. */
+export function assetIdOf(m: Move): string | undefined {
+  if (m.kind === "buy") return m.to;
+  return m.kind === "sell" || m.kind === "lose" ? m.from : undefined;
+}
+
 const pawnsOf = (s: AppState, id: string): Loan[] =>
   s.accounts.filter((a) => a.type === "debt" && a.pawnOf === id).map((a) => dealOf(s, a));
 

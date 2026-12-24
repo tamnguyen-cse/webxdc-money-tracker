@@ -1,24 +1,28 @@
 import { describe, expect, it } from "vitest";
 
+import { type AssetEntry, writeAssetEntry } from "@/lib/assets";
 import { type Booking, bookings } from "@/lib/bookings";
-import { writeEntry } from "@/lib/deals";
+import { type EntrySide, dealsOf, writeDeal, writeEntry } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import {
   NO_FILTER,
   UNCATEGORISED,
+  assetTotals,
   bookingSpend,
   bookingTotals,
   dailyBookings,
   dailyMoves,
   leftOutElsewhere,
+  loanTotals,
   moveMeta,
   moveMonths,
+  moveOrigLine,
   moveSigned,
   moveTitle,
   moveType,
   noAccountNote,
 } from "@/lib/ledger";
-import type { AppState, DealType, LoanEntry, Move } from "@/lib/model";
+import type { AppState, DealType, LoanEntry, Loan, Move } from "@/lib/model";
 
 const lend: LoanEntry = { id: "e1", date: "2026-10-01", kind: "lend", amount: 2000, notes: "" };
 const repay: LoanEntry = { id: "e2", date: "2026-11-01", kind: "repay", amount: 520, notes: "" };
@@ -232,13 +236,13 @@ describe("noAccountNote", () => {
   const note = (list: (typeof income | typeof expense)[]) => noAccountNote(list, "EUR", null);
 
   it("sums only the lines of no account", () => {
-    expect(note([income, income, used])).toBe("Includes €10.00 that went to or from no account.");
-    expect(note([expense])).toBe("Includes €3.00 that went to or from no account.");
+    expect(note([income, income, used])).toBe("Includes €10.00 that is on no account.");
+    expect(note([expense])).toBe("Includes €3.00 that is on no account.");
   });
 
   it("names income and spending when both exist", () => {
     expect(note([income, expense])).toBe(
-      "Includes €5.00 of income and €3.00 of spending that went to or from no account.",
+      "Includes €5.00 of income and €3.00 of spending that is on no account.",
     );
   });
 
@@ -311,5 +315,130 @@ describe("leftOutElsewhere", () => {
       elsewhereLine("c", "2026-11-01", "EUR"),
     ];
     expect(count(list)).toBe(0);
+  });
+});
+
+const DAY = "2026-12-24";
+const NONE: EntrySide = { account: "", amount: 0 };
+const at = (amount: number): EntrySide => ({ account: "bank", amount });
+const entry = (kind: AssetEntry["kind"], amount: number, side = at(amount)): AssetEntry => ({
+  kind,
+  date: kind === "buy" ? "2026-02-01" : "2026-06-01",
+  amount,
+  side,
+  notes: "",
+});
+const pawn = (id: string, pawnOf: string): Loan => ({
+  id,
+  kind: "borrowed",
+  person: "Shop",
+  currency: "EUR",
+  start: "2026-04-01",
+  notes: "",
+  updated: "",
+  terms: { earn: "none", payback: "due", due: "2026-05-01" },
+  entries: [],
+  pawnOf,
+});
+
+/* Bike bought for €2,000 and repaired. */
+function bought(): AppState {
+  const s = state({
+    accounts: [
+      account({ id: "bank" }),
+      account({ id: "x", type: "asset", name: "Bike" }),
+      account({ id: "yen", type: "asset", name: "Camera", currency: "JPY" }),
+    ],
+    moves: [move({ id: "fix", from: "bank", amount: 200, asset: "x", name: "Repair" })],
+  });
+  writeAssetEntry(s, "x", entry("buy", 2000));
+  return s;
+}
+function sold(): AppState {
+  const s = bought();
+  writeAssetEntry(s, "x", entry("sell", 1700));
+  return s;
+}
+/* Pawned for €800 and not redeemed. */
+function lost(): AppState {
+  const s = bought();
+  writeDeal(s, pawn("d", "x"));
+  writeEntry(s, "d", { ...lend, date: "2026-04-01", amount: 800 }, at(800));
+  writeAssetEntry(s, "x", entry("lose", 0, NONE));
+  return s;
+}
+
+describe("an asset's moves", () => {
+  it("names an asset's moves", () => {
+    const s = sold();
+    const titles = [
+      moveTitle(s, byId(s, "buy-x")),
+      moveTitle(s, byId(s, "end-x")),
+      moveTitle(lost(), byId(lost(), "end-x")),
+    ];
+    expect(titles).toEqual(["Bought Bike", "Sold Bike", "Lost Bike"]);
+    expect(moveTitle(s, move({ id: "m", kind: "sell", from: "gone", to: "bank" }))).toBe(
+      "Sold an asset",
+    );
+  });
+
+  it("shows what moved, and for a loss what was lost", () => {
+    const s = sold();
+    const gone = lost();
+    const loss = byId(gone, "end-x");
+    expect([
+      moveSigned(s, byId(s, "buy-x")),
+      moveSigned(s, byId(s, "end-x")),
+      moveSigned(gone, loss),
+    ]).toEqual(["−€2,000.00", "+€1,700.00", "−€1,200.00"]);
+    gone.moves = gone.moves.filter((m) => m.kind !== "buy");
+    expect(moveSigned(gone, loss)).toBe("—");
+  });
+
+  it("reads a buy entered in another currency on the asset's side", () => {
+    const orig = { cur: "USD" as const, amount: 100, rate: 0.9 };
+    const s = bought();
+    expect(moveOrigLine(s, move({ id: "m", kind: "buy", from: "bank", to: "yen", orig }))).toBe(
+      "paid $100.00 at 1 USD = 0.9 JPY",
+    );
+  });
+
+  it("finds upkeep by its asset, and leaves a loss out of Daily", () => {
+    expect(ids(dailyMoves(sold(), { ...NO_FILTER, q: "bike" }))).toContain("fix");
+    expect(ids(dailyMoves(lost(), NO_FILTER))).not.toContain("end-x");
+  });
+});
+
+describe("the Finances band", () => {
+  it("counts assets in use, and leaves out a price with no rate", () => {
+    const s = bought();
+    s.accounts = s.accounts.filter((a) => a.id !== "yen");
+    s.accounts.push(
+      account({ id: "ring", type: "asset" }),
+      account({ id: "land", type: "asset", currency: "VND" }),
+      account({ id: "phone", type: "asset" }),
+      account({ id: "old", type: "asset", archived: DAY }),
+    );
+    writeAssetEntry(s, "ring", entry("buy", 500, NONE));
+    writeAssetEntry(s, "land", entry("buy", 40_000_000, NONE));
+    writeAssetEntry(s, "phone", entry("buy", 900, NONE));
+    writeAssetEntry(s, "phone", entry("sell", 300));
+    writeAssetEntry(s, "old", entry("buy", 70, NONE));
+    writeDeal(s, pawn("d", "ring"));
+    writeEntry(s, "d", { ...lend, amount: 100 }, at(100));
+    expect(assetTotals(s, null, "EUR", DAY)).toEqual({
+      owned: 3,
+      pawned: 1,
+      paid: 250000,
+      missing: 1,
+    });
+  });
+
+  it("leaves a closed pawn debt out of the band", () => {
+    expect(loanTotals(dealsOf(lost()), null, "EUR", DAY)).toMatchObject({
+      youOwe: 0,
+      overdue: 0,
+      missing: 0,
+    });
   });
 });
