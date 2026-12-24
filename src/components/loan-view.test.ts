@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dealCrumb, dealStatus, moreActions, pawnWords } from "@/components/loan-view";
+import { dealCrumb, dealStatus, moreActions, pawnWords, statusNote } from "@/components/loan-view";
 import { dealById, dealState } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import type { AppState } from "@/lib/model";
@@ -30,6 +30,7 @@ const loanIn = (s: AppState) => {
   return loan;
 };
 const status = (s: AppState) => dealStatus(loanIn(s), dealState(loanIn(s), DAY))?.text;
+const note = (s: AppState) => statusNote(loanIn(s), dealState(loanIn(s), DAY));
 const noop = async () => {};
 const labels = (s: AppState) => {
   const act = { archive: noop, restore: noop, remove: noop, remind: noop };
@@ -48,6 +49,27 @@ describe("a pawn debt", () => {
   it("offers no way to change a closed one", () => {
     expect(labels(open)).toContain("Edit terms");
     expect(labels(lost)).toEqual(["Open Bike", "Archive", "Delete"]);
+  });
+
+  it("cannot be borrowed on again once it is paid off", () => {
+    const back = { ...open, moves: [buy, lent, paid] };
+    expect(labels(back)).toEqual(["Edit terms", "Open Bike", "Archive", "Delete"]);
+    const plain = { ...back, accounts: [bank, { ...pawn, pawnOf: undefined }] };
+    expect(labels(open).slice(0, 2)).toEqual(["Borrow more", "Add charge"]);
+    expect(labels(plain).slice(0, 2)).toEqual(["Borrow more", "Add charge"]);
+  });
+
+  it("still says it was not redeemed once archived", () => {
+    const shelved = { ...pawn, archived: "2026-08-01" };
+    expect(note({ ...lost, accounts: [bike, shelved] })).toEqual({
+      pills: [
+        { text: "Archived 2026-08-01", colour: "gray" },
+        { text: "Not redeemed", colour: "red" },
+      ],
+      text: "Hidden from the list.",
+    });
+    expect(note({ ...open, accounts: [bike, shelved] })?.pills).toHaveLength(1);
+    expect(note(open)).toBe(null);
   });
 
   it("shortens a long asset name in the menu", () => {

@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 
 import { ask } from "@/components/ask";
+import { closedProblem } from "@/components/loan-entry-sheet";
 import { AccountRows } from "@/components/loan-sheets";
 import {
   type TermsDraft,
@@ -104,7 +105,7 @@ function newLoanDraft(state: AppState, v: EditNav | null, rates: Ctx["rates"]): 
   };
 }
 
-function loanDraft(
+export function loanDraft(
   state: AppState,
   l: Loan | undefined,
   v: EditNav | null,
@@ -135,7 +136,7 @@ function firstLend(entries: LoanEntry[]): number {
 }
 
 /** The loan the draft makes from `original` (or a new one), without its new first entry. */
-function draftLoan(d: LoanDraft, id: string, original: Loan | undefined): Loan {
+export function draftLoan(d: LoanDraft, id: string, original: Loan | undefined): Loan {
   const loan: Loan = {
     id,
     kind: d.kind,
@@ -152,6 +153,10 @@ function draftLoan(d: LoanDraft, id: string, original: Loan | undefined): Loan {
   if (original?.archived) loan.archived = original.archived;
   return loan;
 }
+
+/** Its kind and currency are fixed: the asset sets them, or its entries are kept in them. */
+export const dealLocked = (d: LoanDraft, original: Loan | undefined): boolean =>
+  !!d.pawnOf || !!original?.entries.length;
 
 function dealProblem(d: LoanDraft, original: Loan | undefined, m: MoneyResult): string {
   if (!d.person.trim()) return "Say who the deal is with.";
@@ -180,7 +185,8 @@ export function pawnDraftProblem(
   if (!assetById(s, d.pawnOf)) return "The asset is no longer on this device.";
   const end = endOf(s, d.pawnOf);
   if (end) return `It was ${end.kind === "sell" ? "sold" : "lost"}, so it can’t be pawned.`;
-  return pawnProblem(s, d.pawnOf, asOf) || date;
+  const ahead = d.start > asOf ? "Pick a date up to today." : "";
+  return pawnProblem(s, d.pawnOf, asOf) || date || ahead;
 }
 
 /** What the first amount's account side is worked out from. */
@@ -191,7 +197,14 @@ const sideInput = (d: LoanDraft, rates: Ctx["rates"]): SideInput => ({
 });
 
 /** "" or why the draft cannot be saved; the loan's history is checked under the new terms. */
-function loanProblem(ctx: Ctx, d: LoanDraft, original: Loan | undefined, m: MoneyResult): string {
+export function loanProblem(
+  ctx: Ctx,
+  d: LoanDraft,
+  original: Loan | undefined,
+  m: MoneyResult,
+): string {
+  const closed = original ? closedProblem(original) : "";
+  if (closed) return closed;
   const pawn = pawnDraftProblem(ctx.data, d, original?.start, today());
   const deal = dealProblem(d, original, m) || pawn;
   if (deal) return deal;
@@ -286,6 +299,8 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     await confirmRecalculate(draft, original);
     const id = original?.id ?? uid();
     commit(ctx, draft, id, original);
+    /* The pane shows until it has gone, and what it just wrote can make its draft a problem. */
+    setTried(false);
     savedId.current = id;
     ctx.notify(original ? "Saved" : draft.pawnOf ? "Asset pawned" : `${noun} added`);
   };
@@ -344,7 +359,7 @@ function DealFields({
   set: (patch: Partial<LoanDraft>) => void;
 }) {
   const pawned = !!draft.pawnOf;
-  const locked = pawned || (!!original && original.entries.length > 0);
+  const locked = dealLocked(draft, original);
   const lockedHint = pawned ? PAWN_HINT : LOCKED_HINT;
   // an amount typed in the deal's currency follows it; one typed in another keeps its own
   const withCurrency = (currency: Cur): Partial<LoanDraft> => {

@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { confirmArchive, confirmDelete, tell } from "@/components/ask";
 import { ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
@@ -309,10 +309,14 @@ export function moreActions(ctx: Ctx, loan: Loan, st: LoanState, act: Actions): 
   if (loan.closed !== undefined) return [...asset, archive, del];
   const entry = (kind: LoanEntryKind) => () =>
     ctx.go({ kind: "loan-entry", loan: loan.id, entry: kind, id: null });
-  const more: MoreAction[] = [
-    { label: MORE_LABEL[loan.kind], run: entry("lend") },
-    { label: "Add charge", run: entry("charge") },
-  ];
+  const more: MoreAction[] = [];
+  /* Owing on it again would pawn an asset that came back: one since sold, or pawned anew. */
+  if (!(loan.pawnOf && st.paidOff)) {
+    more.push(
+      { label: MORE_LABEL[loan.kind], run: entry("lend") },
+      { label: "Add charge", run: entry("charge") },
+    );
+  }
   if (st.overdueCount > 0 && loan.kind !== "borrowed") {
     more.push({ label: "Share reminder", run: () => void act.remind() });
   }
@@ -348,25 +352,37 @@ function MainAction({ ctx, loan, act }: { ctx: Ctx; loan: Loan; act: Actions }) 
   );
 }
 
-/* What stands in the way of recording money on it, or that nothing is left to record. */
-function StatusNote({ loan, st }: { loan: Loan; st: LoanState }): ReactNode {
-  const closed = loan.closed !== undefined;
-  if (loan.archived) {
-    return (
-      <Banner>
-        <Pill text={`Archived ${loan.archived}`} colour="gray" /> Hidden from the list.
-        {closed ? "" : " Restore it to record money."}
-      </Banner>
-    );
-  }
+type Note = { pills: { text: string; colour: Colour }[]; text: string };
+
+/** What stands in the way of recording money on it, or that nothing is left to record. */
+export function statusNote(loan: Loan, st: LoanState): Note | null {
   const status = dealStatus(loan, st);
+  if (loan.archived) {
+    const shelved = { text: `Archived ${loan.archived}`, colour: "gray" as const };
+    const restore = loan.closed === undefined ? " Restore it to record money." : "";
+    return {
+      pills: status && isUnredeemed(loan) ? [shelved, status] : [shelved],
+      text: `Hidden from the list.${restore}`,
+    };
+  }
   if (!status) return null;
+  const text = isUnredeemed(loan)
+    ? "Its asset was lost, so nothing more is owed."
+    : "Nothing is owed. Archive it from ⋯ when you are done with it.";
+  return { pills: [status], text };
+}
+
+function StatusNote({ loan, st }: { loan: Loan; st: LoanState }): ReactNode {
+  const note = statusNote(loan, st);
+  if (!note) return null;
   return (
     <Banner>
-      <Pill {...status} />{" "}
-      {isUnredeemed(loan)
-        ? "Its asset was lost, so nothing more is owed."
-        : "Nothing is owed. Archive it from ⋯ when you are done with it."}
+      {note.pills.map((p) => (
+        <Fragment key={p.text}>
+          <Pill {...p} />{" "}
+        </Fragment>
+      ))}
+      {note.text}
     </Banner>
   );
 }

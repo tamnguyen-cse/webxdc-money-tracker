@@ -22,7 +22,7 @@ export function assetFigure(s: AppState, a: Account, asOf: string): string {
   return (ended && value > 0 ? "+" : "") + moneyMinor(value, a.currency);
 }
 
-function pawnWords(s: AppState, id: string, asOf: string): string {
+function pawnDue(s: AppState, id: string, asOf: string): string {
   const states = openPawns(s, id, asOf).map((l) => dealState(l, asOf));
   if (states.some((st) => st.overdueCount > 0)) return "pawn overdue";
   const next = states.flatMap((st) => (st.next ? [st.next.date] : [])).sort()[0];
@@ -37,7 +37,7 @@ export function assetLine(s: AppState, a: Account, asOf: string): string {
   const parts = [
     end?.date ? `${status} ${shortDate(end.date, asOf)}` : "",
     ifSold === null ? "" : `about ${moneyMinor(ifSold, a.currency)} if sold now`,
-    pawnWords(s, a.id, asOf),
+    pawnDue(s, a.id, asOf),
   ];
   const line = parts.filter(Boolean).join(" · ");
   return line || (bought && !end ? `since ${shortDate(bought, asOf)}` : "");

@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 
-import { closedEditor, pawnDraftProblem } from "@/components/loan-editor";
+import {
+  closedEditor,
+  dealLocked,
+  draftLoan,
+  loanDraft,
+  loanProblem,
+  pawnDraftProblem,
+} from "@/components/loan-editor";
+import { dealById } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
+import type { AppState } from "@/lib/model";
+import { moneyResult } from "@/lib/money-draft";
+import type { Ctx } from "@/lib/nav";
 
 const borrow = {
   kind: "loan-edit",
@@ -81,6 +92,14 @@ describe("pawnDraftProblem", () => {
     );
   });
 
+  it("refuses a new pawn dated ahead, but not on an ordinary deal", () => {
+    expect(pawnDraftProblem(owned, draft("2026-06-02"), undefined, day)).toBe(
+      "Pick a date up to today.",
+    );
+    expect(pawnDraftProblem(owned, draft(day), undefined, day)).toBe("");
+    expect(pawnDraftProblem(owned, { start: "2099-01-01" }, undefined, day)).toBe("");
+  });
+
   it("refuses a second pawn, and an asset that is gone or ended", () => {
     const sale = move({ id: "end-x", kind: "sell", from: "x", amount: 5, date: "2026-04-01" });
     const loss = move({ id: "end-x", kind: "lose", from: "x", amount: 0, date: "2026-04-01" });
@@ -101,5 +120,49 @@ describe("pawnDraftProblem", () => {
 
   it("says nothing of a deal that is no pawn", () => {
     expect(pawnDraftProblem(owned, { start: "2020-01-01" }, undefined, day)).toBe("");
+  });
+});
+
+const editProblem = (data: AppState) => {
+  const saved = dealById(data, "p");
+  const d = loanDraft(data, saved, null, null);
+  const ctx = { data, rates: null } as unknown as Ctx;
+  return loanProblem(ctx, d, saved, moneyResult(d.money, d.currency));
+};
+
+describe("a pawn's draft", () => {
+  const land = account({ id: "x", type: "asset", name: "Land", currency: "VND" });
+  const bank = account({ id: "w", currency: "EUR" });
+  const pawn = account({ id: "p", type: "debt", currency: "VND", pawnOf: "x", person: "Ali" });
+  const s = state({
+    accounts: [bank, land, { ...pawn, start: "2026-03-01" }],
+    settings: { currency: "EUR", categories: [], defaultAccount: "w" },
+  });
+  const kept = { kind: "borrowed", currency: "VND", pawnOf: "x" };
+
+  it("is a debt in the asset's currency, whatever the account's", () => {
+    const nav = { kind: "loan-edit", id: null, fromView: false, pawnOf: "x", asset: "x" } as const;
+    const d = loanDraft(s, undefined, nav, null);
+    expect(d).toMatchObject({ ...kept, currencySet: true, name: "Pawn of Land" });
+    expect(d.side.account).toBe("w");
+    expect(dealLocked(d, undefined)).toBe(true);
+    expect(draftLoan(d, "new", undefined)).toMatchObject(kept);
+  });
+
+  it("stays one when edited before it has entries", () => {
+    const saved = dealById(s, "p");
+    const d = loanDraft(s, saved, null, null);
+    expect(saved?.entries).toEqual([]);
+    expect(dealLocked(d, saved)).toBe(true);
+    expect(draftLoan(d, "p", saved)).toMatchObject(kept);
+  });
+
+  it("cannot be saved once its asset was not redeemed", () => {
+    const lent = move({ id: "l", kind: "lend", from: "p", amount: 800, date: "2026-03-01" });
+    const loss = move({ id: "end-x", kind: "lose", from: "x", amount: 0, date: "2026-06-01" });
+    expect(editProblem({ ...s, moves: [lent] })).toBe("");
+    expect(editProblem({ ...s, moves: [lent, loss] })).toBe(
+      "This debt was closed when its asset was not redeemed.",
+    );
   });
 });
