@@ -27,7 +27,8 @@ import { minor, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, assetPageId, carried } from "@/lib/nav";
 import { GlassButton, TINTED } from "@/ui";
 
-const STATUS: Record<AssetStatus, { text: string; colour: Colour }> = {
+/** How each status reads, on the page and in the list. */
+export const ASSET_STATUS: Record<AssetStatus, { text: string; colour: Colour }> = {
   owning: { text: "Owning", colour: "green" },
   pawned: { text: "Pawned", colour: "orange" },
   sold: { text: "Sold", colour: "blue" },
@@ -152,7 +153,7 @@ type FiguresProps = { a: Account; st: AssetState; pawns: Loan[]; asOf: string };
 
 function Figures({ a, st, pawns, asOf }: FiguresProps) {
   const m = (c: number) => moneyMinor(c, a.currency);
-  const status = STATUS[st.status];
+  const status = ASSET_STATUS[st.status];
   const ended = st.status === "sold" || st.status === "lost";
   /* Without the money it was pawned for, nothing would read as owed. */
   const known = pawns.length > 0 && pawns.every(hasMoney);
