@@ -3,6 +3,10 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { AccountEditor, SetBalancePane } from "@/components/account-editor";
 import { AccountView } from "@/components/account-view";
 import { AskHost } from "@/components/ask";
+import { AssetEditor } from "@/components/asset-editor";
+import { AssetEntryEditor } from "@/components/asset-entry-sheet";
+import { AssetPricePane } from "@/components/asset-price";
+import { AssetView } from "@/components/asset-view";
 import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
@@ -213,13 +217,17 @@ export function App() {
         </section>
       </main>
 
-      {/* Pages before panes, so a pane opens over its page; the account page first, as a
-          transaction's page opens over it. */}
+      {/* Pages before panes, so a pane opens over its page; the account page first, then the
+          asset's, as a transaction's or a deal's page opens over them. */}
       <AccountView ctx={ctx} nav={nav} />
+      <AssetView ctx={ctx} nav={nav} />
       <MoveView ctx={ctx} nav={nav} />
       <GroupView ctx={ctx} nav={nav} />
       <LoanView ctx={ctx} nav={nav} />
       <AccountEditor ctx={ctx} nav={nav} />
+      <AssetEditor ctx={ctx} nav={nav} />
+      <AssetEntryEditor ctx={ctx} nav={nav} />
+      <AssetPricePane ctx={ctx} nav={nav} />
       <SetBalancePane ctx={ctx} nav={nav} />
       <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />

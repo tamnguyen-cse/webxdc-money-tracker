@@ -5,7 +5,7 @@ import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
 import { curOptions } from "@/components/money-fields";
 import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
 import { type Booking, bookings } from "@/lib/bookings";
-import { dealsOf } from "@/lib/deals";
+import { openDeals } from "@/lib/deals";
 import {
   type Totals,
   bookingSpend,
@@ -96,7 +96,7 @@ function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; 
 
 function DueSoon({ ctx }: { ctx: Ctx }) {
   const asOf = today();
-  const rows = dueSoon(dealsOf(ctx.data), asOf);
+  const rows = dueSoon(openDeals(ctx.data), asOf);
   if (!rows.length) return null;
   return (
     <Panel>

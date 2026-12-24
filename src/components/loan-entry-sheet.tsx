@@ -175,7 +175,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   );
   const text = entryText(loan, kind, !!original);
   const paidOff = useRef(false);
-  const at = carried(ctx, value?.account);
+  const at = carried(ctx, value ?? {});
 
   const save = () => {
     setTried(true);

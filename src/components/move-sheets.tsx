@@ -45,7 +45,7 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, fromAccount, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, useLatest } from "@/lib/nav";
 import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
@@ -214,7 +214,7 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
   const account = page?.account;
-  const close = () => ctx.go(fromAccount(null, account));
+  const close = () => ctx.go(fromPage(null, { account }));
   const title = m ? moveTitle(ctx.data, m) || "Transaction" : "";
 
   const remove = async () => {
@@ -449,7 +449,7 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     const account = value?.account;
     const page = value?.fromView ? moveById(ctx.data, id) : undefined;
     if (page) ctx.go({ kind: "move", id: page.id, account });
-    else ctx.go(fromAccount(null, account));
+    else ctx.go(fromPage(null, { account }));
   };
 
   return (

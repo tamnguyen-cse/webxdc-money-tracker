@@ -27,7 +27,7 @@ import {
   today,
 } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, carried } from "@/lib/nav";
+import { type Ctx, type Nav, type Under, carried } from "@/lib/nav";
 import { inMessenger, shareText } from "@/lib/webxdc";
 import { GlassButton, TINTED } from "@/ui";
 
@@ -350,7 +350,7 @@ function LoanPage({ ctx, loan, crumb }: { ctx: Ctx; loan: Loan; crumb: string })
 export function LoanView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const loan = dealById(ctx.data, loanPageId(nav));
   const onDeal = nav?.kind === "loan" || nav?.kind === "loan-edit" || nav?.kind === "loan-entry";
-  const account = onDeal ? nav.account : undefined;
-  const crumb = account ? accountName(ctx.data, account) : "Finances";
-  return loan ? <LoanPage ctx={carried(ctx, account)} loan={loan} crumb={crumb} /> : null;
+  const under: Under = onDeal ? nav : {};
+  const crumb = under.account ? accountName(ctx.data, under.account) : "Finances";
+  return loan ? <LoanPage ctx={carried(ctx, under)} loan={loan} crumb={crumb} /> : null;
 }

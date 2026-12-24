@@ -43,7 +43,7 @@ import {
   moneyResult,
 } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, fromAccount, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, useLatest } from "@/lib/nav";
 import { GlassDialogClose } from "@/ui";
 
 type LoanDraft = {
@@ -233,7 +233,7 @@ export function closedEditor(
 ): Nav {
   if (saved && !original) return { kind: "loan", id: saved };
   if (value?.fromView && original) {
-    return fromAccount({ kind: "loan", id: original }, value.account);
+    return fromPage({ kind: "loan", id: original }, value);
   }
   return value?.preset ? { kind: "account", id: value.preset.account } : null;
 }

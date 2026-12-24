@@ -3,31 +3,37 @@ import { useState } from "react";
 import type { AppState, LoanEntryKind, LoanKind } from "@/lib/model";
 import type { Rates } from "@/lib/money";
 
-/** What a new transaction starts as. `from` and `to` are account ids. */
-export type MovePreset = { kind: "spend" | "income" | "move"; from?: string; to?: string };
+/** What a new transaction starts as. `from`, `to` and `asset` (for upkeep) are account ids. */
+export type MovePreset = {
+  kind: "spend" | "income" | "move";
+  from?: string;
+  to?: string;
+  asset?: string;
+};
 
 /**
  * Which pane is open. A record opens read-only first; its editor goes back to the view it was
- * opened from (`fromView`), and an expense's editor back to its split. A move's or a deal's
- * `account` is the account page it was opened from, which stays under it and is returned to.
+ * opened from (`fromView`), and an expense's editor back to its split. `account` and `asset` on a
+ * move or a deal, and `account` on an asset, are the pages it was opened from (see `Under`).
  */
 export type Nav =
   | { kind: "account"; id: string }
   | { kind: "account-edit"; id: string | null; fromView: boolean }
   | { kind: "set-balance"; id: string }
-  | { kind: "move"; id: string; account?: string }
+  | { kind: "move"; id: string; account?: string; asset?: string }
   | {
       kind: "move-edit";
       id: string | null;
       fromView: boolean;
       preset?: MovePreset;
       account?: string;
+      asset?: string;
     }
   | { kind: "group"; id: string }
   | { kind: "group-edit"; id: string | null; fromView: boolean }
   | { kind: "expense-edit"; group: string; id: string | null }
   | { kind: "group-complete"; id: string }
-  | { kind: "loan"; id: string; account?: string }
+  | { kind: "loan"; id: string; account?: string; asset?: string }
   | {
       kind: "loan-edit";
       id: string | null;
@@ -35,7 +41,10 @@ export type Nav =
       kind0?: LoanKind;
       /** A new deal's first amount, in whole units, and the account that receives or pays it. */
       preset?: { account: string; amount: number };
+      /** The asset a new debt is pawned for. */
+      pawnOf?: string;
       account?: string;
+      asset?: string;
     }
   | {
       kind: "loan-entry";
@@ -43,7 +52,12 @@ export type Nav =
       entry: LoanEntryKind;
       id: string | null;
       account?: string;
+      asset?: string;
     }
+  | { kind: "asset"; id: string; account?: string }
+  | { kind: "asset-edit"; id: string | null; account?: string }
+  | { kind: "asset-entry"; id: string; entry: "buy" | "sell" | "lose"; account?: string }
+  | { kind: "asset-price"; id: string; account?: string }
   | { kind: "about" }
   | { kind: "help" }
   | null;
@@ -58,22 +72,61 @@ export type Ctx = {
   notify: (text: string) => void;
 };
 
+/** The pages a record was opened from. They stay under it, and leaving it returns to them. */
+export type Under = { account?: string; asset?: string };
+
 /**
- * Where `next` leads when the deal on screen was opened from an account page: the deal's page
- * and panes keep `account`, and leaving the deal returns to that account's page.
+ * Where `next` leads when the record on screen was opened from another page: a transaction and a
+ * deal keep both pages, an asset the account's. Leaving (null) returns to the asset's page, else
+ * to the account's.
  */
-export function fromAccount(next: Nav, account: string | undefined): Nav {
-  if (!account) return next;
-  if (!next) return { kind: "account", id: account };
-  const deal = next.kind === "loan" || next.kind === "loan-edit" || next.kind === "loan-entry";
-  return deal ? { ...next, account } : next;
+export function fromPage(next: Nav, under: Under): Nav {
+  const account = under.account ? { account: under.account } : {};
+  if (!next) {
+    if (under.asset) return { kind: "asset", id: under.asset, ...account };
+    return under.account ? { kind: "account", id: under.account } : null;
+  }
+  switch (next.kind) {
+    case "move":
+    case "move-edit":
+    case "loan":
+    case "loan-edit":
+    case "loan-entry":
+      return { ...next, ...account, ...(under.asset ? { asset: under.asset } : {}) };
+    case "asset":
+    case "asset-edit":
+    case "asset-entry":
+    case "asset-price":
+      return { ...next, ...account };
+    default:
+      return next;
+  }
 }
 
-/** `ctx` whose navigation keeps the account page a deal was opened from. */
-export const carried = (ctx: Ctx, account: string | undefined): Ctx => ({
+/** `ctx` whose navigation keeps the pages a record was opened from. */
+export const carried = (ctx: Ctx, under: Under): Ctx => ({
   ...ctx,
-  go: (next) => ctx.go(fromAccount(next, account)),
+  go: (next) => ctx.go(fromPage(next, under)),
 });
+
+/** The asset whose page shows, under its own panes and what was opened from it. */
+export function assetPageId(nav: Nav): string | null {
+  switch (nav?.kind) {
+    case "asset":
+    case "asset-edit":
+    case "asset-entry":
+    case "asset-price":
+      return nav.id;
+    case "move":
+    case "move-edit":
+    case "loan":
+    case "loan-edit":
+    case "loan-entry":
+      return nav.asset ?? null;
+    default:
+      return null;
+  }
+}
 
 /**
  * The last value `pick` found in `nav`, kept while its pane closes, so the pane keeps its

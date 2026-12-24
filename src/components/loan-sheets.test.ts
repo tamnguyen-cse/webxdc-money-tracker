@@ -40,4 +40,13 @@ describe("sideOptions of an entry with no account chosen", () => {
       { value: "", label: "Not from an account" },
     ]);
   });
+
+  it("offers no empty choice when an account is needed", () => {
+    const first = (value: string) => sideOptions(s, value, undefined, null).slice(0, 2);
+    const bank = { value: "eur", label: "Bank" };
+    expect(first(NOT_CHOSEN)).toEqual([{ value: NOT_CHOSEN, label: "Choose an account" }, bank]);
+    expect(first("")).toEqual([{ value: "", label: "Choose an account" }, bank]);
+    expect(first("eur")[0]).toEqual(bank);
+    expect(sideOptions(s, "", undefined, "Already owned")[0]?.label).toBe("Already owned");
+  });
 });
