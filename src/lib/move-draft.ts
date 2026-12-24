@@ -167,7 +167,7 @@ export function patchDraft(
   if (patch.money) next.amountEdited = true;
   if (next.kind !== d.kind) next = sided(next);
   next.money = receivedMoney(s, d, next.kind) ?? keptMoney(s, d, next, rates);
-  if (arrivingCur(s, next) !== arrivingCur(s, d)) next.arrivesSet = false;
+  if (next.kind !== d.kind || arrivingCur(s, next) !== arrivingCur(s, d)) next.arrivesSet = false;
   return followArrives(s, next, rates);
 }
 
@@ -232,9 +232,13 @@ export function moveDraftOf(s: AppState, m: Move, rates: Rates | null): MoveDraf
   return followArrives(s, { ...d, saved: savedOf(s, m, d) }, rates);
 }
 
-function accountProblem(d: MoveDraft): string {
-  if (d.kind !== "move") return (d.kind === "spend" ? d.from : d.to) ? "" : "Choose an account.";
-  if (!d.from || !d.to) return "Choose both accounts.";
+/* An account that is not here counts as not chosen: without its currency the second amount would
+   be dropped and the first read in another currency. */
+function accountProblem(s: AppState, d: MoveDraft): string {
+  const from = accountById(s, d.from);
+  const to = accountById(s, d.to);
+  if (d.kind !== "move") return (d.kind === "spend" ? from : to) ? "" : "Choose an account.";
+  if (!from || !to) return "Choose both accounts.";
   return d.from === d.to ? "Choose two different accounts." : "";
 }
 
@@ -254,7 +258,7 @@ function arrivingProblem(s: AppState, d: MoveDraft): string {
 
 export function moveDraftProblem(s: AppState, d: MoveDraft): string {
   if (d.kind !== "move" && !d.name.trim()) return "Say what it was first (the title).";
-  const problem = accountProblem(d) || amountProblem(s, d);
+  const problem = accountProblem(s, d) || amountProblem(s, d);
   if (problem) return problem;
   return d.date ? arrivingProblem(s, d) : "Pick a date.";
 }

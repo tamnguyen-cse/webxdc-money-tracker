@@ -4,7 +4,13 @@ import { confirmDelete } from "@/components/ask";
 import { CrossField } from "@/components/cross-field";
 import { MoneyFields } from "@/components/money-fields";
 import { moveTone } from "@/components/move-row";
-import { accountOptions, assetName, assetOptions, categoryOptions } from "@/components/pickers";
+import {
+  accountOptions,
+  assetName,
+  assetOptions,
+  categoryOptions,
+  withOwn,
+} from "@/components/pickers";
 import { RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
 import {
@@ -293,20 +299,16 @@ type AccountSelectProps = {
   value: string;
   /** The accounts of the record being edited, offered even when archived. */
   own: (string | undefined)[];
-  /** Offer only the accounts in this currency. */
+  /** Offer only the accounts in this currency, beside the one chosen, which may be gone. */
   only?: Cur | undefined;
   onChange: (id: string) => void;
 };
 
 function AccountSelect({ s, label, value, own, only, onChange }: AccountSelectProps) {
-  const options = accountOptions(s, value);
-  for (const id of own) {
-    if (id && !options.some((o) => o.value === id)) {
-      options.push({ value: id, label: accountName(s, id) });
-    }
-  }
+  let options = accountOptions(s, value);
+  for (const id of own) options = withOwn(options, id, accountName(s, id));
   const offered = options.filter(
-    (o) => !only || !o.value || accountById(s, o.value)?.currency === only,
+    (o) => !only || !o.value || o.value === value || accountById(s, o.value)?.currency === only,
   );
   return (
     <Row label={label}>
@@ -339,11 +341,8 @@ function ArrivesField({ label, draft, cur, set }: ArrivesProps) {
 /* The asset spending is upkeep of, once there is one to choose. */
 function AssetRows({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
   const s = ctx.data;
-  const options = assetOptions(s, draft.asset);
-  const own = record?.asset;
-  if (own && !options.some((o) => o.value === own)) {
-    options.push({ value: own, label: assetName(s, own) });
-  }
+  const own = record?.asset ?? "";
+  const options = withOwn(assetOptions(s, draft.asset), own, assetName(s, own));
   if (draft.kind !== "spend" || draft.saved?.fixed || options.length < 2) return null;
   const cur = arrivingCur(s, draft);
   const label = `In ${assetName(s, draft.asset)}`;

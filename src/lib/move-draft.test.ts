@@ -13,7 +13,7 @@ import {
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
-import { today } from "@/lib/model";
+import { type Move, today } from "@/lib/model";
 import type { Rates } from "@/lib/money";
 
 const s = state({
@@ -505,5 +505,55 @@ describe("a look at Spending", () => {
     );
     const spend = through(d, "income", "spend", "move", "spend");
     expect(spend).toMatchObject({ from: "bank", money: { text: "80", inCur: "EUR" } });
+  });
+});
+
+const without = (id: string, moves: Move[]) => ({
+  ...s,
+  accounts: s.accounts.filter((a) => a.id !== id),
+  moves,
+});
+
+const reopened = (m: Move, gone: string) => {
+  const d = { ...moveDraftOf({ ...s, moves: [m] }, m, null), notes: "edited" };
+  return moveDraftProblem(without(gone, [m]), d);
+};
+
+describe("an account that went away while the editor was open", () => {
+  it("asks for another one for upkeep, spending and income", () => {
+    const spent = move({ id: "m", from: "bank", amount: 50, name: "x" });
+    expect(reopened({ ...spent, asset: "gold", toAmount: 8000 }, "bank")).toBe(
+      "Choose an account.",
+    );
+    expect(reopened(spent, "bank")).toBe("Choose an account.");
+    const got = move({ id: "m", kind: "income", to: "usd", amount: 5, name: "x" });
+    expect(reopened(got, "usd")).toBe("Choose an account.");
+  });
+
+  it("asks for both accounts of a move, whichever side went", () => {
+    const m = move({ id: "m", kind: "move", from: "bank", to: "yen", amount: 50, toAmount: 8000 });
+    expect(reopened(m, "bank")).toBe("Choose both accounts.");
+    expect(reopened(m, "yen")).toBe("Choose both accounts.");
+    expect(reopened(m, "usd")).toBe("");
+  });
+
+  it("asks for another one for a completed split's transaction", () => {
+    const m = move({ id: "split-g", from: "bank", amount: 5, name: "Trip", split: "g" });
+    expect(reopened(m, "bank")).toBe("Choose an account.");
+  });
+});
+
+describe("a second amount typed for another type", () => {
+  it("never carries over", () => {
+    const sending = pay(newMoveDraft(s, { kind: "move", to: "yen" }, null), "50");
+    const sent = edit(sending, { arrives: "9000", arrivesSet: true });
+    const spend = edit(edit(sent, { kind: "spend" }), { asset: "gold" });
+    expect(spend).toMatchObject({ arrives: "", arrivesSet: false });
+    const own = edit(spend, { arrives: "7000", arrivesSet: true });
+    const back = edit(own, { kind: "move" });
+    expect(back).toMatchObject({ arrives: "9000", arrivesSet: true });
+    const again = edit(back, { kind: "spend" });
+    expect(again).toMatchObject({ asset: "gold", arrives: "", arrivesSet: false });
+    expect(moveDraftProblem(s, { ...again, name: "x" })).toBe("Type the amount in JPY.");
   });
 });
