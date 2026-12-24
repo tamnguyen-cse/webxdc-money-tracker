@@ -68,11 +68,13 @@ export function deleteDetail(s: AppState, asset: Account): string {
   const goes = own.length
     ? `Its ${own.join(" and ")} ${own.length > 1 ? "go" : "goes"} with it`
     : "";
+  const unredeemed = pawnDebts(s, asset.id).filter(isUnredeemed).length;
   const first = [goes, change].filter(Boolean).join(", and ");
   return [
     first && `${first[0]?.toUpperCase()}${first.slice(1)}.`,
     upkeepOf(s, asset.id, ALL_DATES).length ? "Its upkeep stays as spending." : "",
-    pawnDebts(s, asset.id).some(isUnredeemed) ? "Its unredeemed pawn debt goes too." : "",
+    unredeemed === 1 ? "Its unredeemed pawn debt goes too." : "",
+    unredeemed > 1 ? "Its unredeemed pawn debts go too." : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -192,7 +194,7 @@ function Figures({ a, st, pawns, asOf }: FiguresProps) {
 
 function Notes({ ctx, a, st, pawns }: { ctx: Ctx; a: Account; st: AssetState; pawns: Loan[] }) {
   const open = pawns[0];
-  const unredeemed = pawnDebts(ctx.data, a.id).some(isUnredeemed);
+  const unredeemed = pawnDebts(ctx.data, a.id).filter(isUnredeemed).length;
   return (
     <>
       {a.archived && (
@@ -213,8 +215,11 @@ function Notes({ ctx, a, st, pawns }: { ctx: Ctx; a: Account; st: AssetState; pa
           </button>
         </Banner>
       )}
-      {st.status === "lost" && unredeemed && (
-        <Banner>Not redeemed. Its debt is closed and nothing more is owed.</Banner>
+      {st.status === "lost" && unredeemed > 0 && (
+        <Banner>
+          Not redeemed. {unredeemed > 1 ? "Its debts are" : "Its debt is"} closed and nothing more
+          is owed.
+        </Banner>
       )}
     </>
   );

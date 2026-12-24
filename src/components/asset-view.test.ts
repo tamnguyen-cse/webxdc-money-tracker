@@ -92,6 +92,13 @@ describe("deleteDetail", () => {
         "Its unredeemed pawn debt goes too.",
     );
   });
+  it("counts two unredeemed pawn debts", () => {
+    const s = owned();
+    pawn(s);
+    s.accounts.push({ ...s.accounts.find((a) => a.id === "d")!, id: "e" });
+    lose(s);
+    expect(detail(s)).toMatch(/Its unredeemed pawn debts go too\.$/);
+  });
   it("is empty when the asset has no records here", () => {
     const s = owned();
     s.moves = [];

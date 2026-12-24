@@ -171,6 +171,25 @@ export function assetSide(m: Move): EntrySide {
 export const pawnProblem = (s: AppState, id: string, asOf: string): string =>
   openPawns(s, id, asOf).length ? "It has an open pawn debt. Pay that off first." : "";
 
+/* A sale or loss before the pawn would book in the wrong month. */
+function endDateProblem(s: AppState, id: string, date: string, asOf: string): string {
+  if (date > asOf) return "Pick a date up to today.";
+  const bought = buyOf(s, id)?.date;
+  if (bought && date < bought) return `Pick a date on or after ${bought}, when you got it.`;
+  const pawned = pawnsOf(s, id).reduce((last, l) => (l.start > last ? l.start : last), "");
+  return date < pawned ? `Pick a date on or after ${pawned}, when it was pawned.` : "";
+}
+
+/* One end is never written over the other kind: a sale over a loss would also make a debt that
+   the loss closed owed again. */
+function otherEndProblem(s: AppState, id: string, kind: "sell" | "lose"): string {
+  const end = endOf(s, id);
+  if (!end || end.kind === kind) return "";
+  if (end.kind === "sell") return "It is already sold. Delete the sale first.";
+  if (pawnsOf(s, id).some(isUnredeemed)) return "It was not redeemed. Delete the loss first.";
+  return "It is already lost. Delete the loss first.";
+}
+
 /** "" or why a buy, sale or loss cannot be saved. */
 export function assetEntryProblem(
   s: AppState,
@@ -185,15 +204,9 @@ export function assetEntryProblem(
     const ended = end.kind === "sell" ? "sold" : "lost";
     return `Pick a date on or before ${end.date}, when it was ${ended}.`;
   }
-  if (e.date > asOf) return "Pick a date up to today.";
-  const bought = buyOf(s, id)?.date;
-  if (bought && e.date < bought) return `Pick a date on or after ${bought}, when you got it.`;
-  if (e.kind === "lose") return "";
+  const problem = endDateProblem(s, id, e.date, asOf) || otherEndProblem(s, id, e.kind);
+  if (problem || e.kind === "lose") return problem;
   if (!e.side.account) return "Choose the account that received it.";
-  /* A sale written over the loss would make the closed debt owed again. */
-  if (end?.kind === "lose" && pawnsOf(s, id).some(isUnredeemed)) {
-    return "It was not redeemed. Delete the loss first.";
-  }
   /* Sold here and pawned on another device: the sale can still be corrected. */
   return end?.kind === "sell" ? "" : pawnProblem(s, id, asOf);
 }

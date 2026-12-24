@@ -274,7 +274,36 @@ it("refuses to sell what was not redeemed until the loss is deleted", () => {
   const sale = { kind: "sell" as const, date: "2026-06-01", side: at(1) };
   expect(assetEntryProblem(s, "x", sale, DAY)).toBe("It was not redeemed. Delete the loss first.");
   repay(s, 800, "2026-06-05");
-  expect(assetEntryProblem(s, "x", sale, DAY)).toBe("");
+  expect(assetEntryProblem(s, "x", sale, DAY)).toBe("It is already lost. Delete the loss first.");
+});
+it("refuses an end of the other kind over the one it has", () => {
+  const s = owned();
+  const why = (kind: AssetEntry["kind"]) =>
+    assetEntryProblem(s, "x", { kind, date: "2026-06-01", side: at(1) }, DAY);
+  writeAssetEntry(s, "x", entry("sell", "2026-06-01", 1700));
+  expect(why("lose")).toBe("It is already sold. Delete the sale first.");
+  expect(why("sell")).toBe("");
+  removeEnd(s, "x");
+  lose(s);
+  expect(why("sell")).toBe("It is already lost. Delete the loss first.");
+  expect(why("lose")).toBe("");
+});
+it("refuses an end before its latest pawn", () => {
+  const s = owned();
+  pawn(s);
+  s.accounts.push({
+    ...assetById(s, "x")!,
+    id: "d0",
+    type: "debt",
+    start: "2026-03-01",
+    pawnOf: "x",
+  });
+  const why = (kind: AssetEntry["kind"], date: string) =>
+    assetEntryProblem(s, "x", { kind, date, side: at(1) }, DAY);
+  const early = "Pick a date on or after 2026-04-01, when it was pawned.";
+  expect([why("lose", "2026-03-31"), why("sell", "2026-03-31")]).toEqual([early, early]);
+  expect(why("lose", "2026-01-31")).toBe("Pick a date on or after 2026-02-01, when you got it.");
+  expect(why("lose", "2026-04-01")).toBe("");
 });
 it("refuses a sale or a loss dated ahead, but not a buy", () => {
   const s = owned();

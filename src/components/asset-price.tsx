@@ -18,11 +18,12 @@ const priceDraft = (a: Account | undefined): PriceDraft => ({
 });
 
 /** "" or why the price cannot be saved; an empty one removes it, so it needs no date. */
-export function priceProblem(d: PriceDraft, cur: Cur): string {
+export function priceProblem(d: PriceDraft, cur: Cur, asOf: string): string {
   if (!d.text.trim()) return "";
   if (calcInvalid(d.text)) return "The amount can't be worked out — fix the formula.";
   if (!(roundCur(readCalc(d.text).n, cur) > 0)) return "Enter a price above zero.";
-  return d.date ? "" : "Pick a date.";
+  if (!d.date) return "Pick a date.";
+  return d.date > asOf ? "Pick a date up to today." : "";
 }
 
 /** Replaces the asset's market price with a draft that has no problem, or removes it. */
@@ -50,7 +51,7 @@ export function AssetPricePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     setDraft(next);
     setTried(false);
   }
-  const problem = a ? priceProblem(draft, a.currency) : "";
+  const problem = a ? priceProblem(draft, a.currency, today()) : "";
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
 
   const save = () => {

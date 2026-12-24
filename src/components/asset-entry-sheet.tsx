@@ -48,8 +48,8 @@ const EDIT_TITLE: Record<EntryKind, string> = {
 };
 const NAME: Record<EntryKind, string> = { buy: "buy", sell: "sale", lose: "loss" };
 
-const hasUnredeemed = (s: AppState, id: string): boolean =>
-  dealsOf(s).some((l) => l.pawnOf === id && isUnredeemed(l));
+const unredeemed = (s: AppState, id: string): number =>
+  dealsOf(s).filter((l) => l.pawnOf === id && isUnredeemed(l)).length;
 
 function written(s: AppState, id: string, e: AssetEntry): AppState {
   const after = structuredClone(s);
@@ -67,9 +67,12 @@ export function outcomeLine(s: AppState, id: string, e: AssetEntry): string {
   return `${moneyMinor(Math.abs(gain), a.currency)} counts as ${category}.`;
 }
 
-/** True when saving this loss leaves a pawn debt closed and unpaid. */
-export const closesDebt = (s: AppState, id: string, e: AssetEntry): boolean =>
-  e.kind === "lose" && hasUnredeemed(written(s, id, e), id);
+/** What saving this loss does to an unpaid pawn debt; "" when it closes none. */
+export function closingLine(s: AppState, id: string, e: AssetEntry): string {
+  const closed = e.kind === "lose" ? unredeemed(written(s, id, e), id) : 0;
+  if (!closed) return "";
+  return `${closed > 1 ? "Its debts are" : "Its debt is"} closed with nothing more owed.`;
+}
 
 /** What the alert says before its sale or loss is deleted. */
 export function entryDeleteDetail(s: AppState, id: string, asOf: string): string {
@@ -80,7 +83,9 @@ export function entryDeleteDetail(s: AppState, id: string, asOf: string): string
   const moved = change ? ` ${change[0]?.toUpperCase()}${change.slice(1)}.` : "";
   const pawned = assetStatus(after, id, asOf) === "pawned";
   /* A debt that a sale left open was owed all along. */
-  const again = pawned && hasUnredeemed(s, id) ? ", and its debt is owed again" : "";
+  const closed = pawned ? unredeemed(s, id) : 0;
+  const debts = closed > 1 ? "debts are" : "debt is";
+  const again = closed ? `, and its ${debts} owed again` : "";
   return `You can’t undo this.${moved} It goes back to ${pawned ? "Pawned" : "Owning"}${again}.`;
 }
 
@@ -98,7 +103,8 @@ const ownAmount = (m: Move): number => (m.kind === "buy" ? (m.toAmount ?? m.amou
 const savedSide = (m: Move | undefined): SavedSide | undefined =>
   m && { ...assetSide(m), entryAmount: ownAmount(m) };
 
-function entryDraft(ctx: Ctx, a: Account, m: Move | undefined): EntryDraft {
+/** The pane's draft: the saved entry, or a new one dated today. */
+export function entryDraft(ctx: Ctx, a: Account, m: Move | undefined): EntryDraft {
   const saved = savedSide(m);
   if (!m || !saved) {
     return {
@@ -128,7 +134,8 @@ const sideInput = (ctx: Ctx, a: Account, d: EntryDraft, m: Move | undefined): Si
 /** The entry the draft makes, null while its amount is not one, and why it cannot be saved. */
 type Made = { entry: AssetEntry | null; problem: string };
 
-function makeEntry(
+/** The entry the draft makes in place of `original`, if there is one. */
+export function makeEntry(
   ctx: Ctx,
   a: Account,
   kind: EntryKind,
@@ -169,6 +176,7 @@ function useEntryDraft(ctx: Ctx, value: EntryNav | null) {
   const original = savedEntry(ctx.data, value);
   const kind = value?.entry ?? "sell";
   const fresh = () => ({
+    editing: !!original,
     draft: asset ? entryDraft(ctx, asset, original) : null,
     text: entryText(
       kind,
@@ -191,7 +199,8 @@ function useEntryDraft(ctx: Ctx, value: EntryNav | null) {
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened.draft);
   const set = (patch: Partial<EntryDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const made = asset && draft ? makeEntry(ctx, asset, kind, draft, original) : null;
-  return { asset, original, kind, draft, set, dirty, tried, setTried, made, text: opened.text };
+  const { editing, text } = opened;
+  return { asset, original, editing, kind, draft, set, dirty, tried, setTried, made, text };
 }
 
 function EntryFields({
@@ -254,18 +263,15 @@ function EntryFields({
 }
 
 function Outcome({ s, id, entry }: { s: AppState; id: string; entry: AssetEntry }) {
-  const debt = closesDebt(s, id, entry) ? "Its debt is closed with nothing more owed." : "";
-  const text = [outcomeLine(s, id, entry), debt].filter(Boolean).join(" ");
+  const text = [outcomeLine(s, id, entry), closingLine(s, id, entry)].filter(Boolean).join(" ");
   return text ? <Hint>{text}</Hint> : null;
 }
 
 /** Sells an asset, marks it lost or not redeemed, or edits its buy, its sale or its loss. */
 export function AssetEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "asset-entry" ? n : null));
-  const { asset, original, kind, draft, set, dirty, tried, setTried, made, text } = useEntryDraft(
-    ctx,
-    value,
-  );
+  const { asset, original, editing, kind, draft, set, dirty, tried, setTried, made, text } =
+    useEntryDraft(ctx, value);
   const back = () =>
     ctx.go(fromPage(asset ? { kind: "asset", id: asset.id } : null, { account: value?.account }));
 
@@ -309,7 +315,8 @@ export function AssetEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       )}
       {asset && made?.entry && <Outcome s={ctx.data} id={asset.id} entry={made.entry} />}
       {tried && made?.problem && <Problem text={made.problem} />}
-      {original && kind !== "buy" && (
+      {/* a new entry is saved while the pane closes, so `original` alone would show it then */}
+      {editing && original && kind !== "buy" && (
         <DangerButton onClick={() => void remove()}>Delete</DangerButton>
       )}
     </Sheet>
