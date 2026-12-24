@@ -90,8 +90,10 @@ export function setBalance(
   });
 }
 
+/** True once an amount somewhere is in its currency: a move, upkeep, or a pawn debt of it. */
 export const currencyLocked = (s: AppState, id: string): boolean =>
-  s.moves.some((m) => m.from === id || m.to === id);
+  s.moves.some((m) => m.from === id || m.to === id || m.asset === id) ||
+  s.accounts.some((a) => a.pawnOf === id);
 
 /* "" or why an account that covers a split in progress has to stay. */
 function coverProblem(s: AppState, id: string): string {

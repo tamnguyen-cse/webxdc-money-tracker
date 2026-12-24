@@ -56,6 +56,9 @@ const TYPE_LABEL: Record<Move["kind"], string> = {
   lend: "Loan entry",
   repay: "Loan entry",
   charge: "Loan entry",
+  buy: "Bought",
+  sell: "Sold",
+  lose: "Lost",
 };
 
 const DEAL_WORDS: Record<DealType, string> = {
