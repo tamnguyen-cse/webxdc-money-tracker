@@ -28,7 +28,8 @@ loans and things you own across currencies, in Liquid Glass UI.
   marks the asset lost and closes the debt.
 - **Warnings:** Above the Finances switch: debts overdue or due in the next 30 days against the
   money in your wallets (not funds), and a person who owes you something overdue, or at least
-  half of what two or more people owe you. Currencies with no exchange rate are not compared.
+  half of what two or more people owe you. Currencies with no exchange rate are not
+  compared with each other.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,
   daily calendar, loan payments due soon, and open splits.
 - **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange

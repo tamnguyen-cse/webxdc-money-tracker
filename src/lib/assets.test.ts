@@ -332,3 +332,40 @@ it("removes an unredeemed pawn whose money has not arrived yet", () => {
   removeAsset(s, "x");
   expect(s.accounts.map((a) => a.id)).toEqual(["bank"]);
 });
+it("refuses an end before its pawn was paid off", () => {
+  const s = owned();
+  pawn(s);
+  repay(s, 800, "2026-05-01");
+  const why = (kind: AssetEntry["kind"], date: string) =>
+    assetEntryProblem(s, "x", { kind, date, side: at(1) }, DAY);
+  const early = "Pick a date on or after 2026-05-01, when its pawn was paid off.";
+  expect([why("lose", "2026-04-30"), why("sell", "2026-04-30")]).toEqual([early, early]);
+  expect([why("lose", "2026-05-01"), why("sell", "2026-05-01")]).toEqual(["", ""]);
+  // pawned a second time: the later pawn decides
+  s.accounts.push({ ...s.accounts.find((a) => a.id === "d")!, id: "d9", start: "2026-06-01" });
+  expect(why("lose", "2026-05-20")).toBe("Pick a date on or after 2026-06-01, when it was pawned.");
+  expect(why("lose", "2026-06-01")).toBe("");
+});
+it("marks an open pawn not redeemed on a day before a part payment", () => {
+  const s = owned();
+  pawn(s);
+  repay(s, 300, "2026-05-01");
+  const loss = { kind: "lose" as const, date: "2026-04-15", side: NONE };
+  expect(assetEntryProblem(s, "x", loss, DAY)).toBe("");
+  // paid in full, but only from a day still ahead
+  repay(s, 800, "2026-12-30");
+  expect(assetEntryProblem(s, "x", loss, DAY)).toBe("");
+});
+it("refuses a buy after its earliest pawn", () => {
+  const s = owned();
+  pawn(s);
+  s.accounts.push(
+    { ...s.accounts.find((a) => a.id === "d")!, id: "d0", start: "2026-03-01" },
+    { ...s.accounts.find((a) => a.id === "d")!, id: "undated", start: "" },
+  );
+  const why = (date: string) => assetEntryProblem(s, "x", { kind: "buy", date, side: at(1) }, DAY);
+  const late = "Pick a date on or before 2026-03-01, when it was pawned.";
+  expect([why("2026-03-02"), why("2026-03-01")]).toEqual([late, ""]);
+  lose(s);
+  expect(why("2026-07-01")).toBe(late);
+});

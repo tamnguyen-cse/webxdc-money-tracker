@@ -395,9 +395,39 @@ describe("upkeep of an asset", () => {
     expect(draftMove(x, income, "m")).not.toHaveProperty("toAmount");
   });
 
-  it("cannot edit upkeep whose asset has not arrived", () => {
-    expect(isEditable(s, move({ id: "m", from: "bank", asset: "gone" }))).toBe(false);
-    expect(isEditable(s, clean)).toBe(true);
+  it("edits upkeep whose asset is gone, but not whose account is", () => {
+    expect(isEditable(s, { ...clean, asset: "gone" })).toBe(true);
+    expect(isEditable(s, { ...clean, from: "ghost", asset: "gone" })).toBe(false);
+    expect(isEditable(s, { ...clean, from: "ghost" })).toBe(false);
+  });
+
+  it("asks for a gone asset again, and never keeps its second amount for another", () => {
+    const orphan = { ...clean, asset: "gone" };
+    const x = { ...s, moves: [orphan] };
+    const rates = { JPY: 200, USD: 1.25 };
+    const d = moveDraftOf(x, orphan, rates);
+    expect(moveDraftProblem(x, d)).toBe("Choose the asset again.");
+    const chosen = (asset: string, r: Rates | null) => {
+      const next = patchDraft(x, d, { asset }, r);
+      return moveDraftProblem(x, next) || draftMove(x, next, "m");
+    };
+    for (const asset of ["", "bike"]) {
+      expect(chosen(asset, null)).toMatchObject({ amount: 50 });
+      expect(chosen(asset, null)).not.toHaveProperty("toAmount");
+    }
+    expect(chosen("", null)).not.toHaveProperty("asset");
+    expect(chosen("watch", null)).toBe("Type the amount in USD.");
+    expect(chosen("watch", rates)).toMatchObject({ asset: "watch", toAmount: 62.5 });
+    expect(chosen("gone", rates)).toBe("Choose the asset again.");
+  });
+
+  it("asks for the second amount when the asset arrives while the editor is open", () => {
+    const d = moveDraftOf(
+      { ...s, accounts: s.accounts.filter((a) => a.id !== "gold") },
+      clean,
+      null,
+    );
+    expect(moveDraftProblem(s, d)).toBe("Type the amount in JPY.");
   });
 
   it("will not save on an asset that went while it was being edited", () => {

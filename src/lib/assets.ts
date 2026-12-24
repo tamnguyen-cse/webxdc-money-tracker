@@ -52,7 +52,8 @@ export function assetIdOf(m: Move): string | undefined {
   return m.kind === "sell" || m.kind === "lose" ? m.from : undefined;
 }
 
-const pawnsOf = (s: AppState, id: string): Loan[] =>
+/** Its pawn debts, paid off, closed and archived ones included. */
+export const pawnsOf = (s: AppState, id: string): Loan[] =>
   s.accounts.filter((a) => a.type === "debt" && a.pawnOf === id).map((a) => dealOf(s, a));
 
 /** Its pawn debts neither paid off nor closed, archived ones included. */
@@ -171,13 +172,39 @@ export function assetSide(m: Move): EntrySide {
 export const pawnProblem = (s: AppState, id: string, asOf: string): string =>
   openPawns(s, id, asOf).length ? "It has an open pawn debt. Pay that off first." : "";
 
-/* A sale or loss before the pawn would book in the wrong month. */
+type Dated = { date: string; what: string };
+
+/* When a pawn began, and when it was paid off if it is by `asOf`. */
+function pawnDates(l: Loan, asOf: string): Dated[] {
+  const began = { date: l.start, what: "it was pawned" };
+  if (!loanState(l, asOf).paidOff) return [began];
+  const paid = l.entries.filter((e) => e.kind === "repay" && e.date <= asOf).map((e) => e.date);
+  return [began, ...paid.map((date) => ({ date, what: "its pawn was paid off" }))];
+}
+
+/* A sale or loss before the pawn would book in the wrong month, and a loss before the pawn was
+   paid off would close a debt that is already repaid. */
 function endDateProblem(s: AppState, id: string, date: string, asOf: string): string {
   if (date > asOf) return "Pick a date up to today.";
   const bought = buyOf(s, id)?.date;
   if (bought && date < bought) return `Pick a date on or after ${bought}, when you got it.`;
-  const pawned = pawnsOf(s, id).reduce((last, l) => (l.start > last ? l.start : last), "");
-  return date < pawned ? `Pick a date on or after ${pawned}, when it was pawned.` : "";
+  const last = pawnsOf(s, id)
+    .flatMap((l) => pawnDates(l, asOf))
+    .reduce<Dated>((a, b) => (b.date > a.date ? b : a), { date: "", what: "" });
+  return date < last.date ? `Pick a date on or after ${last.date}, when ${last.what}.` : "";
+}
+
+function buyDateProblem(s: AppState, id: string, date: string): string {
+  const end = endOf(s, id);
+  const later: Dated[] = pawnsOf(s, id).map((l) => ({ date: l.start, what: "it was pawned" }));
+  if (end)
+    later.push({ date: end.date, what: end.kind === "sell" ? "it was sold" : "it was lost" });
+  const first = later
+    .filter((d) => d.date)
+    .reduce<Dated | null>((a, b) => (a && a.date <= b.date ? a : b), null);
+  return first && date > first.date
+    ? `Pick a date on or before ${first.date}, when ${first.what}.`
+    : "";
 }
 
 /* One end is never written over the other kind: a sale over a loss would also make a debt that
@@ -198,17 +225,12 @@ export function assetEntryProblem(
   asOf: string,
 ): string {
   if (!e.date) return "Pick a date.";
-  const end = endOf(s, id);
-  if (e.kind === "buy") {
-    if (!end?.date || e.date <= end.date) return "";
-    const ended = end.kind === "sell" ? "sold" : "lost";
-    return `Pick a date on or before ${end.date}, when it was ${ended}.`;
-  }
-  const problem = endDateProblem(s, id, e.date, asOf) || otherEndProblem(s, id, e.kind);
+  if (e.kind === "buy") return buyDateProblem(s, id, e.date);
+  const problem = otherEndProblem(s, id, e.kind) || endDateProblem(s, id, e.date, asOf);
   if (problem || e.kind === "lose") return problem;
   if (!e.side.account) return "Choose the account that received it.";
   /* Sold here and pawned on another device: the sale can still be corrected. */
-  return end?.kind === "sell" ? "" : pawnProblem(s, id, asOf);
+  return endOf(s, id)?.kind === "sell" ? "" : pawnProblem(s, id, asOf);
 }
 
 /** Takes back its sale or loss, both if hand-edited data holds both. */

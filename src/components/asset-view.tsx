@@ -15,11 +15,12 @@ import {
   endOf,
   openPawns,
   pawnProblem,
+  pawnsOf,
   removeAsset,
   upkeepOf,
 } from "@/lib/assets";
 import { balanceChange } from "@/lib/deal-draft";
-import { dealsOf, isUnredeemed } from "@/lib/deals";
+import { isUnredeemed } from "@/lib/deals";
 import { moveSigned } from "@/lib/ledger";
 import { loanState, shortDate } from "@/lib/loans";
 import { type Account, type AppState, type Colour, type Loan, type Move, today } from "@/lib/model";
@@ -39,8 +40,6 @@ export const ASSET_STATUS: Record<AssetStatus, { text: string; colour: Colour }>
 const ALL_DATES = "9999-12-31";
 
 const dateText = (date: string, asOf: string): string => (date ? shortDate(date, asOf) : "no date");
-
-const pawnDebts = (s: AppState, id: string): Loan[] => dealsOf(s).filter((l) => l.pawnOf === id);
 
 const hasMoney = (l: Loan): boolean => l.entries.some((e) => e.kind === "lend");
 
@@ -68,7 +67,7 @@ export function deleteDetail(s: AppState, asset: Account): string {
   const goes = own.length
     ? `Its ${own.join(" and ")} ${own.length > 1 ? "go" : "goes"} with it`
     : "";
-  const unredeemed = pawnDebts(s, asset.id).filter(isUnredeemed).length;
+  const unredeemed = pawnsOf(s, asset.id).filter(isUnredeemed).length;
   const first = [goes, change].filter(Boolean).join(", and ");
   return [
     first && `${first[0]?.toUpperCase()}${first.slice(1)}.`,
@@ -137,7 +136,7 @@ export function historyOf(s: AppState, a: Account, asOf: string): HistoryRow[] {
   } else if (end) {
     rows.push(row(end, "lose", "Lost", ""));
   }
-  rows.push(...pawnDebts(s, a.id).map((l) => pawnRow(l, asOf)));
+  rows.push(...pawnsOf(s, a.id).map((l) => pawnRow(l, asOf)));
   if (buy) rows.push(row(buy, "buy", "Bought", paid));
   // the order above holds within a day
   return rows.sort((x, y) => y.date.localeCompare(x.date));
@@ -194,7 +193,7 @@ function Figures({ a, st, pawns, asOf }: FiguresProps) {
 
 function Notes({ ctx, a, st, pawns }: { ctx: Ctx; a: Account; st: AssetState; pawns: Loan[] }) {
   const open = pawns[0];
-  const unredeemed = pawnDebts(ctx.data, a.id).filter(isUnredeemed).length;
+  const unredeemed = pawnsOf(ctx.data, a.id).filter(isUnredeemed).length;
   return (
     <>
       {a.archived && (

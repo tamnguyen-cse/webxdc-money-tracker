@@ -180,10 +180,13 @@ describe("an asset's figures on the page", () => {
     expect(page([{ ...upkeep, asset: "bike", toAmount: undefined }])).not.toContain("In EUR");
   });
 
-  it("says that upkeep's asset has not arrived", () => {
+  it("says that upkeep's asset is gone, and that a missing account stops an edit", () => {
     const out = page([upkeep], owned.slice(0, 2));
-    expect(out).toContain("Its asset hasn't arrived on this device yet".replace("'", "&#x27;"));
+    expect(out).toContain("Its asset isn’t on this device: it was deleted, or hasn’t arrived yet.");
     expect(out).toContain("Asset Removed asset");
+    expect(page([upkeep], [])).toContain(
+      "Its account hasn't arrived on this device yet".replace("'", "&#x27;"),
+    );
   });
 
   it("shows what a sale booked", () => {

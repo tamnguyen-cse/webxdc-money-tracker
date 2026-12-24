@@ -120,6 +120,22 @@ describe("debtWarning", () => {
     });
   });
 
+  it("needs no rate when each currency is covered by wallets in it", () => {
+    const covered = [held("EUR", 300), held("VND", 5_000_000), held("JPY", 25_000), ...debts];
+    expect(debtWarning(build(...covered), null, DAY)).toEqual({
+      text:
+        "₫5,000,000 and ¥20,000 due in the next 30 days, " +
+        "€300.00, ₫5,000,000 and ¥25,000 in your wallets.",
+      warn: false,
+    });
+    const note = "There is no exchange rate to compare them yet.";
+    const short = [held("VND", 5_000_000), held("JPY", 19_999), ...debts];
+    for (const adds of [short, [...covered, held("EUR", -1)]]) {
+      const w = debtWarning(build(...adds), null, DAY);
+      expect([w?.text.endsWith(note), w?.warn]).toEqual([true, false]);
+    }
+  });
+
   it("warns without a rate when the wallets are empty or overspent", () => {
     expect(debtWarning(build(...debts), null, DAY)).toEqual({
       text: "₫5,000,000 and ¥20,000 due in the next 30 days, nothing in your wallets.",

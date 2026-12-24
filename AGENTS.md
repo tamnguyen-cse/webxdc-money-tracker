@@ -154,9 +154,10 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **The market price never reaches a balance or a total**, and what is worked out from it says
   "about". It is a guess the user typed; added up, it reads as money they have.
 - **A sale, a loss, a new pawn and a market price are not dated after today; a sale or loss is
-  not before the buy or the start of its latest pawn.** The status changes at once while the
-  money waits for its date, so the two disagree; a date before the buy or the pawn books the
-  gain or loss in the wrong month.
+  not before the buy, the start of its latest pawn, or the last repayment of one paid off; a buy
+  is not after its earliest pawn or its end** (`assetEntryProblem`). The status changes at once
+  while the money waits for its date, so the two disagree; a date before the buy or the pawn
+  books the gain or loss in the wrong month, and a loss before the payoff closes a repaid debt.
 - **Debts are compared with wallets only, and unlike currencies are never compared**
   (`warnings.ts`). Funds are set aside and money owed to you may not come; counting either, or
   adding currencies without a rate, says there is enough when there is not.

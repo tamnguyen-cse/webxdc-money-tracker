@@ -198,8 +198,16 @@ function GainRow({ s, m }: { s: AppState; m: Move }) {
 }
 
 function UnarrivedBanner({ s, m }: { s: AppState; m: Move }) {
-  const missing = (id?: string) => id !== undefined && !accountById(s, id);
-  const what = missing(assetIdOf(m) ?? m.asset) ? "asset" : "account";
+  if (isEditable(s, m)) {
+    return (
+      <Banner>
+        Its asset isn’t on this device: it was deleted, or hasn’t arrived yet. To edit this, choose
+        the asset again.
+      </Banner>
+    );
+  }
+  const asset = assetIdOf(m);
+  const what = asset !== undefined && !accountById(s, asset) ? "asset" : "account";
   return <Banner>Its {what} hasn't arrived on this device yet, so it can't be edited here.</Banner>;
 }
 

@@ -15,6 +15,7 @@ import {
   assetStatus,
   buyOf,
   endOf,
+  pawnsOf,
   removeEnd,
   writeAssetEntry,
 } from "@/lib/assets";
@@ -28,7 +29,7 @@ import {
   sideResult,
   startAccount,
 } from "@/lib/deal-draft";
-import { type EntrySide, dealsOf, isUnredeemed } from "@/lib/deals";
+import { type EntrySide, isUnredeemed } from "@/lib/deals";
 import { type Account, type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { moneyMinor } from "@/lib/money";
@@ -48,8 +49,7 @@ const EDIT_TITLE: Record<EntryKind, string> = {
 };
 const NAME: Record<EntryKind, string> = { buy: "buy", sell: "sale", lose: "loss" };
 
-const unredeemed = (s: AppState, id: string): number =>
-  dealsOf(s).filter((l) => l.pawnOf === id && isUnredeemed(l)).length;
+const unredeemed = (s: AppState, id: string): number => pawnsOf(s, id).filter(isUnredeemed).length;
 
 function written(s: AppState, id: string, e: AssetEntry): AppState {
   const after = structuredClone(s);

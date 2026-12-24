@@ -263,13 +263,21 @@ export function moveDraftProblem(s: AppState, d: MoveDraft): string {
   return d.date ? arrivingProblem(s, d) : "Pick a date.";
 }
 
-/** A record naming an account or asset that has not arrived by sync: its currency is not known. */
-export const hasUnarrived = (s: AppState, m: Move): boolean =>
-  [m.from, m.to, m.asset].some((id) => id !== undefined && !accountById(s, id));
+const isMissing = (s: AppState, id: string | undefined): boolean =>
+  id !== undefined && !accountById(s, id);
 
-/** Whether the transaction editor can take this record. */
+/** A record naming an account or asset that is not here: its currency is not known. */
+export const hasUnarrived = (s: AppState, m: Move): boolean =>
+  [m.from, m.to, m.asset].some((id) => isMissing(s, id));
+
+/**
+ * Whether the transaction editor can take this record. Upkeep whose asset alone is missing opens,
+ * to choose it again: an asset deleted on another device never arrives.
+ */
 export const isEditable = (s: AppState, m: Move): boolean =>
-  (m.kind === "spend" || m.kind === "income" || m.kind === "move") && !hasUnarrived(s, m);
+  (m.kind === "spend" || m.kind === "income" || m.kind === "move") &&
+  !isMissing(s, m.from) &&
+  !isMissing(s, m.to);
 
 /* The record being saved again, without what the draft decides; the rest is kept. */
 function keptFields(old: Move | undefined): Partial<Move> {

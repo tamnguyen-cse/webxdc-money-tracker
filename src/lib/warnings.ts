@@ -75,6 +75,11 @@ function heldInWallets(s: AppState, asOf: string): Amount[] {
     .map((a) => ({ cur: a.currency, minor: all.get(a.id) ?? 0 }));
 }
 
+/* Every currency due is held in that same currency, and no wallet is overspent. */
+const coveredAsHeld = (due: Amount[], wallets: Amount[]): boolean =>
+  wallets.every((w) => w.minor >= 0) &&
+  grouped(due).every((d) => grouped(wallets).some((w) => w.cur === d.cur && w.minor >= d.minor));
+
 const moneyOf = (s: AppState, rates: Rates | null): Money => ({ main: s.settings.currency, rates });
 
 const openDebts = (s: AppState, asOf: string): Loan[] =>
@@ -97,6 +102,7 @@ export function debtWarning(s: AppState, rates: Rates | null, asOf: string): War
   const what = `${amountText(due, money, cur ?? undefined)} ${dueWords(due, overdue)}`;
   const text = `${what}, ${has} in your wallets.`;
   if (cur) return { text, warn: sumIn(due, cur, money) > sumIn(wallets, cur, money) };
+  if (coveredAsHeld(due, wallets)) return { text, warn: false };
   /* With no money in any currency there is nothing to compare: it cannot be enough. */
   if (held.every((a) => a.minor < 0)) return { text, warn: true };
   return { text: `${text} There is no exchange rate to compare them yet.`, warn: false };
