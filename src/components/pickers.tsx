@@ -1,6 +1,7 @@
-/* The options of the category and account pickers, for `Select`. */
+/* The options of the category, account and asset pickers, for `Select`. */
 
 import { accountName, selectable } from "@/lib/accounts";
+import { assetById, assetsOf } from "@/lib/assets";
 import type { AppState } from "@/lib/model";
 
 /** "None", then the categories; one removed in Settings stays on the records that carry it. */
@@ -21,4 +22,19 @@ export function accountOptions(s: AppState, value: string, none?: string) {
   }
   const empty = none ?? (value ? undefined : "Choose an account");
   return empty === undefined ? options : [{ value: "", label: empty }, ...options];
+}
+
+/** An asset's name on the spending that was its upkeep. */
+export const assetName = (s: AppState, id: string): string =>
+  assetById(s, id)?.name ?? "Removed asset";
+
+/** "None", then the assets not archived, and the record's own `value` when it is not among them. */
+export function assetOptions(s: AppState, value: string): { value: string; label: string }[] {
+  const options = assetsOf(s)
+    .filter((a) => !a.archived)
+    .map((a) => ({ value: a.id, label: a.name }));
+  if (value && !options.some((o) => o.value === value)) {
+    options.push({ value, label: assetName(s, value) });
+  }
+  return [{ value: "", label: "None" }, ...options];
 }
