@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { closedEditor } from "@/components/loan-editor";
+import { closedEditor, pawnDraftProblem } from "@/components/loan-editor";
+import { account, move, state } from "@/lib/fixtures";
 
 const borrow = {
   kind: "loan-edit",
@@ -28,5 +29,77 @@ describe("closedEditor", () => {
     expect(closedEditor({ kind: "loan-edit", id: null, fromView: false }, null, undefined)).toBe(
       null,
     );
+  });
+
+  it("returns to the asset from a pawn, saved or cancelled", () => {
+    const pawn = {
+      kind: "loan-edit",
+      id: null,
+      fromView: false,
+      kind0: "borrowed",
+      pawnOf: "x",
+      asset: "x",
+    } as const;
+    const page = { kind: "asset", id: "x" };
+    expect([closedEditor(pawn, "d", undefined), closedEditor(pawn, null, undefined)]).toEqual([
+      page,
+      page,
+    ]);
+  });
+
+  it("keeps the account page under the asset a pawn returns to", () => {
+    const pawn = {
+      kind: "loan-edit",
+      id: null,
+      fromView: false,
+      pawnOf: "x",
+      asset: "x",
+      account: "a",
+    } as const;
+    expect(closedEditor(pawn, "d", undefined)).toEqual({ kind: "asset", id: "x", account: "a" });
+  });
+});
+
+const draft = (start: string) => ({ pawnOf: "x", start });
+
+describe("pawnDraftProblem", () => {
+  const bike = account({ id: "x", type: "asset", name: "Bike" });
+  const buy = move({ id: "buy-x", kind: "buy", to: "x", amount: 2000, date: "2026-02-01" });
+  const pawn = account({ id: "p", type: "debt", pawnOf: "x", start: "2026-03-01" });
+  const lent = move({ id: "l", kind: "lend", from: "p", amount: 800, date: "2026-03-01" });
+  const owned = state({ accounts: [bike], moves: [buy] });
+  const pawned = state({ accounts: [bike, pawn], moves: [buy, lent] });
+  const day = "2026-06-01";
+
+  it("lets an owned asset be pawned from the day it was bought", () => {
+    expect(pawnDraftProblem(owned, draft("2026-02-01"), undefined, day)).toBe("");
+  });
+
+  it("refuses a start before the buy", () => {
+    expect(pawnDraftProblem(owned, draft("2026-01-31"), undefined, day)).toBe(
+      "Pick a date on or after 2026-02-01, when you got it.",
+    );
+  });
+
+  it("refuses a second pawn, and an asset that is gone or ended", () => {
+    const sale = move({ id: "end-x", kind: "sell", from: "x", amount: 5, date: "2026-04-01" });
+    const loss = move({ id: "end-x", kind: "lose", from: "x", amount: 0, date: "2026-04-01" });
+    const refused = (s: typeof owned) => pawnDraftProblem(s, draft("2026-05-01"), undefined, day);
+    expect(refused(pawned)).toBe("It has an open pawn debt. Pay that off first.");
+    expect(refused({ ...owned, moves: [buy, sale] })).toBe("It was sold, so it can’t be pawned.");
+    expect(refused({ ...owned, moves: [buy, loss] })).toBe("It was lost, so it can’t be pawned.");
+    expect(refused(state())).toBe("The asset is no longer on this device.");
+  });
+
+  it("checks a saved pawn only when its start moves", () => {
+    const late = { ...pawned, moves: [{ ...buy, date: "2026-04-01" }, lent] };
+    expect(pawnDraftProblem(late, draft("2026-03-01"), "2026-03-01", day)).toBe("");
+    expect(pawnDraftProblem(late, draft("2026-02-15"), "2026-03-01", day)).toBe(
+      "Pick a date on or after 2026-04-01, when you got it.",
+    );
+  });
+
+  it("says nothing of a deal that is no pawn", () => {
+    expect(pawnDraftProblem(owned, { start: "2020-01-01" }, undefined, day)).toBe("");
   });
 });

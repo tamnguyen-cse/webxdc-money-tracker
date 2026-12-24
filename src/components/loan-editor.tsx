@@ -21,6 +21,7 @@ import {
   fieldClass,
 } from "@/components/ui";
 import { accountById } from "@/lib/accounts";
+import { assetById, buyOf, endOf, pawnProblem } from "@/lib/assets";
 import { type SideDraft, type SideInput, sideResult, startAccount } from "@/lib/deal-draft";
 import { dealById, defaultColour, writeDeal, writeEntry } from "@/lib/deals";
 import { historyProblem, termsProblem } from "@/lib/loans";
@@ -60,11 +61,14 @@ type LoanDraft = {
   /** The first amount lent; only a new loan has it. */
   money: MoneyDraft;
   terms: TermsDraft;
+  /** The asset a debt is pawned for: it sets the kind and the currency. */
+  pawnOf?: string | undefined;
   /** Null until picked: the deal keeps its own, or a new one its type's. */
   color: Colour | null;
 };
 type EditNav = Extract<Nav, { kind: "loan-edit" }>;
 
+const NAME_MAX = 60;
 const KINDS: { value: LoanKind; label: string }[] = [
   { value: "lent", label: "Lent" },
   { value: "borrowed", label: "Borrowed" },
@@ -76,18 +80,21 @@ const PERSON_HINT: Record<LoanKind, string> = {
   invested: "Whose venture is it?",
 };
 const LOCKED_HINT = "The kind and currency are fixed once the deal has entries.";
+const PAWN_HINT = "A pawn debt stays in the currency of its asset.";
 const NOUN: Record<LoanKind, string> = { lent: "Loan", borrowed: "Loan", invested: "Investment" };
 
 function newLoanDraft(state: AppState, v: EditNav | null, rates: Ctx["rates"]): LoanDraft {
   const preset = v?.preset;
   const account = preset?.account ?? startAccount(state);
-  const currency = accountById(state, account)?.currency ?? state.settings.currency;
+  const asset = assetById(state, v?.pawnOf);
+  const currency = (asset ?? accountById(state, account))?.currency ?? state.settings.currency;
   return {
-    kind: v?.kind0 ?? "lent",
+    kind: v?.pawnOf ? "borrowed" : (v?.kind0 ?? "lent"),
     person: "",
-    name: "",
+    name: asset ? `Pawn of ${asset.name}`.slice(0, NAME_MAX) : "",
     currency,
-    currencySet: false,
+    currencySet: !!asset,
+    pawnOf: v?.pawnOf,
     side: { account, typed: null },
     start: today(),
     notes: "",
@@ -110,6 +117,7 @@ function loanDraft(
     name: l.name ?? "",
     currency: l.currency,
     currencySet: true,
+    pawnOf: l.pawnOf,
     side: { account: "", typed: null },
     start: l.start,
     notes: l.notes,
@@ -140,6 +148,7 @@ function draftLoan(d: LoanDraft, id: string, original: Loan | undefined): Loan {
     entries: original ? original.entries : [],
   };
   if (d.name.trim()) loan.name = d.name.trim();
+  if (d.pawnOf) loan.pawnOf = d.pawnOf;
   if (original?.archived) loan.archived = original.archived;
   return loan;
 }
@@ -153,6 +162,27 @@ function dealProblem(d: LoanDraft, original: Loan | undefined, m: MoneyResult): 
   return "";
 }
 
+/**
+ * "" or why the asset cannot be pawned like this. A saved pawn (`savedStart`) is checked only when
+ * its start moves, so one whose asset has changed since can still be edited.
+ */
+export function pawnDraftProblem(
+  s: AppState,
+  d: Pick<LoanDraft, "pawnOf" | "start">,
+  savedStart: string | undefined,
+  asOf: string,
+): string {
+  if (!d.pawnOf || d.start === savedStart) return "";
+  const bought = buyOf(s, d.pawnOf)?.date;
+  const early = bought && d.start < bought;
+  const date = early ? `Pick a date on or after ${bought}, when you got it.` : "";
+  if (savedStart !== undefined) return date;
+  if (!assetById(s, d.pawnOf)) return "The asset is no longer on this device.";
+  const end = endOf(s, d.pawnOf);
+  if (end) return `It was ${end.kind === "sell" ? "sold" : "lost"}, so it can’t be pawned.`;
+  return pawnProblem(s, d.pawnOf, asOf) || date;
+}
+
 /** What the first amount's account side is worked out from. */
 const sideInput = (d: LoanDraft, rates: Ctx["rates"]): SideInput => ({
   money: d.money,
@@ -162,7 +192,8 @@ const sideInput = (d: LoanDraft, rates: Ctx["rates"]): SideInput => ({
 
 /** "" or why the draft cannot be saved; the loan's history is checked under the new terms. */
 function loanProblem(ctx: Ctx, d: LoanDraft, original: Loan | undefined, m: MoneyResult): string {
-  const deal = dealProblem(d, original, m);
+  const pawn = pawnDraftProblem(ctx.data, d, original?.start, today());
+  const deal = dealProblem(d, original, m) || pawn;
   if (deal) return deal;
   const side = original ? "" : sideResult(ctx.data, d.side, sideInput(d, ctx.rates)).problem;
   if (side) return side;
@@ -224,13 +255,15 @@ function useLoanDraft(ctx: Ctx, value: EditNav | null) {
 
 /**
  * Where the closed editor leads; `saved` is the id Save wrote, or null on Cancel. A new deal
- * opens on its page, an edit goes back to the page it came from, and Borrow to its account's.
+ * opens on its page, an edit goes back to the page it came from, Borrow to its account's, and a
+ * pawn to its asset's, saved or not.
  */
 export function closedEditor(
   value: EditNav | null,
   saved: string | null,
   original: string | undefined,
 ): Nav {
+  if (value?.pawnOf) return fromPage(null, { account: value.account, asset: value.pawnOf });
   if (saved && !original) return { kind: "loan", id: saved };
   if (value?.fromView && original) {
     return fromPage({ kind: "loan", id: original }, value);
@@ -244,6 +277,7 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { original, draft, set, dirty, tried, setTried, problem } = useLoanDraft(ctx, value);
   const savedId = useRef<string | null>(null);
   const noun = NOUN[draft.kind];
+  const newTitle = draft.pawnOf ? "Pawn Asset" : `New ${noun}`;
 
   const save = async () => {
     setTried(true);
@@ -253,7 +287,7 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     const id = original?.id ?? uid();
     commit(ctx, draft, id, original);
     savedId.current = id;
-    ctx.notify(original ? "Saved" : `${noun} added`);
+    ctx.notify(original ? "Saved" : draft.pawnOf ? "Asset pawned" : `${noun} added`);
   };
 
   const onClose = (v: string) =>
@@ -262,7 +296,7 @@ export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return (
     <Sheet
       open={open}
-      title={original ? `Edit ${noun}` : `New ${noun}`}
+      title={original ? `Edit ${noun}` : newTitle}
       dirty={dirty}
       onClose={onClose}
       footer={
@@ -309,7 +343,9 @@ function DealFields({
   original: Loan | undefined;
   set: (patch: Partial<LoanDraft>) => void;
 }) {
-  const locked = !!original && original.entries.length > 0;
+  const pawned = !!draft.pawnOf;
+  const locked = pawned || (!!original && original.entries.length > 0);
+  const lockedHint = pawned ? PAWN_HINT : LOCKED_HINT;
   // an amount typed in the deal's currency follows it; one typed in another keeps its own
   const withCurrency = (currency: Cur): Partial<LoanDraft> => {
     const m = draft.money;
@@ -323,16 +359,18 @@ function DealFields({
   };
   return (
     <>
-      <Segmented
-        label="Kind"
-        value={draft.kind}
-        options={KINDS}
-        disabled={locked}
-        onChange={(kind) => set({ kind })}
-      />
+      {!pawned && (
+        <Segmented
+          label="Kind"
+          value={draft.kind}
+          options={KINDS}
+          disabled={locked}
+          onChange={(kind) => set({ kind })}
+        />
+      )}
       <input
         aria-label="Person"
-        placeholder={PERSON_HINT[draft.kind]}
+        placeholder={pawned ? "Who holds it?" : PERSON_HINT[draft.kind]}
         maxLength={40}
         value={draft.person}
         onChange={(event) => set({ person: event.target.value })}
@@ -341,7 +379,7 @@ function DealFields({
       <input
         aria-label="Name"
         placeholder="Name this deal (optional)"
-        maxLength={60}
+        maxLength={NAME_MAX}
         value={draft.name}
         onChange={(event) => set({ name: event.target.value })}
         className={`${fieldClass} w-full shrink-0`}
@@ -383,7 +421,7 @@ function DealFields({
           />
         </Row>
       </Rows>
-      <Hint>{locked ? LOCKED_HINT : "Amounts and interest are kept in this currency."}</Hint>
+      <Hint>{locked ? lockedHint : "Amounts and interest are kept in this currency."}</Hint>
       <ColourChoice
         value={
           draft.color ?? accountById(ctx.data, original?.id)?.color ?? defaultColour(draft.kind)
