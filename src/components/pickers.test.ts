@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountOptions } from "@/components/pickers";
+import { accountOptions, assetOptions } from "@/components/pickers";
 import { account, state } from "@/lib/fixtures";
 
 const s = state({
@@ -30,5 +30,32 @@ describe("accountOptions", () => {
 
   it("keeps an account that has not arrived by sync", () => {
     expect(accountOptions(s, "gone")).toEqual([bank, { value: "gone", label: "Removed account" }]);
+  });
+});
+
+describe("assetOptions", () => {
+  const owned = state({
+    accounts: [
+      account({ id: "bank" }),
+      account({ id: "bike", type: "asset" }),
+      account({ id: "phone", type: "asset", archived: "2026-12-01" }),
+    ],
+  });
+  const none = { value: "", label: "None" };
+  const bike = { value: "bike", label: "bike" };
+
+  it("offers none and the assets in use", () => {
+    expect(assetOptions(owned, "")).toEqual([none, bike]);
+    expect(assetOptions(owned, "bike")).toEqual([none, bike]);
+    expect(assetOptions(s, "")).toEqual([none]);
+  });
+
+  it("keeps the record's own, archived or not here", () => {
+    expect(assetOptions(owned, "phone")).toEqual([none, bike, { value: "phone", label: "phone" }]);
+    expect(assetOptions(owned, "gone")).toEqual([
+      none,
+      bike,
+      { value: "gone", label: "Removed asset" },
+    ]);
   });
 });

@@ -3,8 +3,14 @@ import { useState } from "react";
 import { confirmDelete } from "@/components/ask";
 import { CrossField } from "@/components/cross-field";
 import { MoneyFields } from "@/components/money-fields";
-import { MOVE_TONE } from "@/components/move-row";
-import { accountOptions, categoryOptions } from "@/components/pickers";
+import { moveTone } from "@/components/move-row";
+import {
+  accountOptions,
+  assetName,
+  assetOptions,
+  categoryOptions,
+  withOwn,
+} from "@/components/pickers";
 import { RecordPage } from "@/components/record-page";
 import { Sheet } from "@/components/sheet";
 import {
@@ -19,8 +25,10 @@ import {
   fieldClass,
 } from "@/components/ui";
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
+import { assetById, assetIdOf } from "@/lib/assets";
+import { moveBookings } from "@/lib/bookings";
 import { dealIdOf } from "@/lib/deals";
-import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine, moveType } from "@/lib/ledger";
+import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine } from "@/lib/ledger";
 import {
   type AppState,
   type DealType,
@@ -45,7 +53,7 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, fromPage, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, type Under, fromPage, useLatest } from "@/lib/nav";
 import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
@@ -97,22 +105,29 @@ function balanceNote(s: AppState, m: Move): string {
   return `The balance${many ? "s" : ""} of ${names.join(" and ")} change${many ? "" : "s"}.`;
 }
 
-/* The page's one action in sight and its menu. A deal owns its moves; an entry whose deal is
-   gone, a balance correction, or a record naming an account that has not arrived, can only be
-   deleted. */
-export function pageActions(ctx: Ctx, m: Move, account: string | undefined, remove: () => void) {
+/** The page a transaction returns to, as `fromPage` does. */
+export function crumbOf(s: AppState, under: Under): string {
+  if (under.asset) return assetName(s, under.asset);
+  return under.account ? accountName(s, under.account) : "Daily";
+}
+
+/* The page's one action in sight and its menu. A deal owns its moves, and an asset its buy, sale
+   or loss. One whose deal or asset is gone, a balance correction, or a record naming an account
+   that has not arrived, can only be deleted. */
+export function pageActions(ctx: Ctx, m: Move, under: Under, remove: () => void) {
   const deal = dealIdOf(ctx.data, m);
   const type = dealTypeOf(ctx.data, m);
   const button = (label: string, to: Nav) => (
-    <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(to)}>
+    <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(fromPage(to, under))}>
       {label}
     </GlassButton>
   );
   if (type) {
-    const open: Nav = { kind: "loan", id: deal, account };
-    return { main: button(`Open ${dealWord(type)}`, open), more: [] };
+    return { main: button(`Open ${dealWord(type)}`, { kind: "loan", id: deal }), more: [] };
   }
-  const edit: Nav = { kind: "move-edit", id: m.id, fromView: true, account };
+  const asset = assetById(ctx.data, assetIdOf(m));
+  if (asset) return { main: button("Open Asset", { kind: "asset", id: asset.id }), more: [] };
+  const edit: Nav = { kind: "move-edit", id: m.id, fromView: true };
   return {
     main: isEditable(ctx.data, m) ? button("Edit", edit) : null,
     more: [{ label: "Delete", run: remove, destructive: true }],
@@ -155,6 +170,39 @@ function ArrivesRow({ s, m }: { s: AppState; m: Move }) {
   );
 }
 
+/* Upkeep's asset and, in another currency, its amount there. */
+function UpkeepRows({ s, m }: { s: AppState; m: Move }) {
+  if (!m.asset) return null;
+  const cur = assetById(s, m.asset)?.currency;
+  return (
+    <>
+      <Row label="Asset">{assetName(s, m.asset)}</Row>
+      {cur && m.toAmount !== undefined && (
+        <Row label={`In ${cur}`}>
+          <span className="tabular-nums">{money(m.toAmount, cur)}</span>
+        </Row>
+      )}
+    </>
+  );
+}
+
+/* What a sale counts as in the totals: its amount is the whole price. */
+function GainRow({ s, m }: { s: AppState; m: Move }) {
+  const booked = m.kind === "sell" ? moveBookings(s, m)[0] : undefined;
+  if (!booked) return null;
+  return (
+    <Row label={booked.category}>
+      <span className="tabular-nums">{moneyMinor(booked.minor, booked.cur)}</span>
+    </Row>
+  );
+}
+
+function UnarrivedBanner({ s, m }: { s: AppState; m: Move }) {
+  const missing = (id?: string) => id !== undefined && !accountById(s, id);
+  const what = missing(assetIdOf(m) ?? m.asset) ? "asset" : "account";
+  return <Banner>Its {what} hasn't arrived on this device yet, so it can't be edited here.</Banner>;
+}
+
 function DealBanner({ type }: { type: DealType }) {
   const article = type === "investment" ? "an" : "a";
   return (
@@ -172,22 +220,22 @@ export function SplitBanner({ s, id }: { s: AppState; id: string }) {
   return <Banner>{from} Its amounts are fixed.</Banner>;
 }
 
-function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string }) {
+export function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string }) {
   const deal = dealTypeOf(s, m);
+  const asset = assetById(s, assetIdOf(m));
+  const owned = !!deal || !!asset;
   return (
     <>
+      {asset && <Banner>From an asset. Change it there and this follows.</Banner>}
       {deal && <DealBanner type={deal} />}
       {m.split && <SplitBanner s={s} id={m.split} />}
-      {!deal && m.kind !== "adjust" && hasUnarrived(s, m) && (
-        <Banner>Its account hasn't arrived on this device yet, so it can't be edited here.</Banner>
-      )}
+      {!owned && m.kind !== "adjust" && hasUnarrived(s, m) && <UnarrivedBanner s={s} m={m} />}
       <Rows>
         <Row label="Amount">
-          <b className={`text-lg tabular-nums ${MOVE_TONE[moveType(s, m)]}`}>
-            {moveSigned(s, m, account)}
-          </b>
+          <b className={`text-lg tabular-nums ${moveTone(s, m)}`}>{moveSigned(s, m, account)}</b>
         </Row>
         <ArrivesRow s={s} m={m} />
+        <GainRow s={s} m={m} />
         {m.orig && (
           <Row label="As entered">
             <span className="text-sm">{moveOrigLine(s, m)}</span>
@@ -196,6 +244,7 @@ function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string
         <Row label="Type">{deal ? `${dealWord(deal)} entry` : TYPE_LABEL[m.kind]}</Row>
         <Row label="Date">{m.date || "no date"}</Row>
         <CategoryRow s={s} m={m} />
+        <UpkeepRows s={s} m={m} />
         {m.from && <Row label="From">{accountName(s, m.from)}</Row>}
         {m.to && <Row label="To">{accountName(s, m.to)}</Row>}
         <Row label="Updated">{m.updated}</Row>
@@ -213,8 +262,8 @@ function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string
 export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
-  const account = page?.account;
-  const close = () => ctx.go(fromPage(null, { account }));
+  const under: Under = { account: page?.account, asset: page?.asset };
+  const close = () => ctx.go(fromPage(null, under));
   const title = m ? moveTitle(ctx.data, m) || "Transaction" : "";
 
   const remove = async () => {
@@ -225,18 +274,18 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     close();
     ctx.notify("Transaction deleted");
   };
-  const actions = m ? pageActions(ctx, m, account, () => void remove()) : null;
+  const actions = m ? pageActions(ctx, m, under, () => void remove()) : null;
 
   return (
     <RecordPage
       open={!!m}
-      crumb={account ? accountName(ctx.data, account) : "Daily"}
+      crumb={crumbOf(ctx.data, under)}
       title={title}
       main={actions?.main}
       more={actions?.more}
       onClose={close}
     >
-      {m && <MoveDetails s={ctx.data} m={m} account={account} />}
+      {m && <MoveDetails s={ctx.data} m={m} account={under.account} />}
     </RecordPage>
   );
 }
@@ -250,20 +299,16 @@ type AccountSelectProps = {
   value: string;
   /** The accounts of the record being edited, offered even when archived. */
   own: (string | undefined)[];
-  /** Offer only the accounts in this currency. */
+  /** Offer only the accounts in this currency, beside the one chosen, which may be gone. */
   only?: Cur | undefined;
   onChange: (id: string) => void;
 };
 
 function AccountSelect({ s, label, value, own, only, onChange }: AccountSelectProps) {
-  const options = accountOptions(s, value);
-  for (const id of own) {
-    if (id && !options.some((o) => o.value === id)) {
-      options.push({ value: id, label: accountName(s, id) });
-    }
-  }
+  let options = accountOptions(s, value);
+  for (const id of own) options = withOwn(options, id, accountName(s, id));
   const offered = options.filter(
-    (o) => !only || !o.value || accountById(s, o.value)?.currency === only,
+    (o) => !only || !o.value || o.value === value || accountById(s, o.value)?.currency === only,
   );
   return (
     <Row label={label}>
@@ -272,22 +317,47 @@ function AccountSelect({ s, label, value, own, only, onChange }: AccountSelectPr
   );
 }
 
-/* What arrives: typed, unless the amount was typed in the arriving currency already. */
-function ArrivesField({ draft, cur, set }: { draft: MoveDraft; cur: Cur; set: Patch }) {
+type ArrivesProps = { label: string; draft: MoveDraft; cur: Cur; set: Patch };
+
+/* The second amount: typed, unless the amount was typed in its currency already. */
+function ArrivesField({ label, draft, cur, set }: ArrivesProps) {
   if (draft.money.inCur === cur) {
     return (
-      <Row label="Arrives">
+      <Row label={label}>
         <span className="tabular-nums">{money(typedAmount(draft.money), cur)}</span>
       </Row>
     );
   }
   return (
     <CrossField
-      label="Arrives"
+      label={label}
       cur={cur}
       value={draft.arrives}
       onChange={(text) => set({ arrives: text, arrivesSet: true })}
     />
+  );
+}
+
+/* The asset spending is upkeep of, once there is one to choose. */
+function AssetRows({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
+  const s = ctx.data;
+  const own = record?.asset ?? "";
+  const options = withOwn(assetOptions(s, draft.asset), own, assetName(s, own));
+  if (draft.kind !== "spend" || draft.saved?.fixed || options.length < 2) return null;
+  const cur = arrivingCur(s, draft);
+  const label = `In ${assetName(s, draft.asset)}`;
+  return (
+    <>
+      <Row label="Asset">
+        <Select
+          label="Asset"
+          value={draft.asset}
+          onChange={(asset) => set({ asset })}
+          options={options}
+        />
+      </Row>
+      {cur && <ArrivesField label={label} draft={draft} cur={cur} set={set} />}
+    </>
   );
 }
 
@@ -310,7 +380,7 @@ function AccountRows({ ctx, draft, set }: FieldsProps) {
     <>
       {row("From", "from")}
       {row("To", "to")}
-      {arrives && <ArrivesField draft={draft} cur={arrives} set={set} />}
+      {arrives && <ArrivesField label="Arrives" draft={draft} cur={arrives} set={set} />}
     </>
   );
 }
@@ -370,6 +440,7 @@ function MoveFields({ ctx, draft, set, record }: FieldsProps & { record: Move | 
       <Rows>
         <AmountRows ctx={ctx} draft={draft} set={set} record={record} />
         <AccountRows ctx={ctx} draft={draft} set={set} />
+        <AssetRows ctx={ctx} draft={draft} set={set} record={record} />
         <Row label="Date">
           <input
             type="date"
@@ -446,10 +517,9 @@ export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   };
 
   const onClose = () => {
-    const account = value?.account;
+    const under: Under = { account: value?.account, asset: value?.asset };
     const page = value?.fromView ? moveById(ctx.data, id) : undefined;
-    if (page) ctx.go({ kind: "move", id: page.id, account });
-    else ctx.go(fromPage(null, { account }));
+    ctx.go(fromPage(page ? { kind: "move", id: page.id } : null, under));
   };
 
   return (
