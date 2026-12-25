@@ -7,6 +7,7 @@
 
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { assetById, assetGain, assetIdOf, assetState, assetsOf } from "@/lib/assets";
+import { costTarget } from "@/lib/collections";
 import { type Booking, type SplitCache, moveBookings } from "@/lib/bookings";
 import { dealIdOf, isEntry } from "@/lib/deals";
 import {
@@ -253,8 +254,8 @@ function matchesPlace(m: Move, f: MoveFilter): boolean {
 function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean {
   const names = [m.from, m.to].filter(Boolean).map((id) => accountName(s, id));
   const categories = lines.map((b) => b.category || UNCATEGORISED);
-  const upkeepOf = assetById(s, m.asset)?.name ?? "";
-  const words = [moveTitle(s, m), m.notes, upkeepOf, ...categories, ...names];
+  const costOf = costTarget(s, m.asset)?.name ?? "";
+  const words = [moveTitle(s, m), m.notes, costOf, ...categories, ...names];
   return words.join(" ").toLowerCase().includes(q);
 }
 

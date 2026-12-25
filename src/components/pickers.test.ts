@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { accountOptions, assetOptions } from "@/components/pickers";
+import { accountOptions, assetName, assetOptions } from "@/components/pickers";
 import { account, state } from "@/lib/fixtures";
 
 const s = state({
@@ -57,5 +57,36 @@ describe("assetOptions", () => {
       bike,
       { value: "gone", label: "Removed asset" },
     ]);
+  });
+});
+
+describe("assetOptions with groups", () => {
+  const grouped = state({
+    accounts: [
+      account({ id: "bike", type: "asset" }),
+      account({ id: "cam", name: "Cameras", type: "collection" }),
+      account({ id: "lens", name: "Lenses", type: "collection", archived: "2026-12-01" }),
+    ],
+  });
+  const listed = [
+    { value: "", label: "None" },
+    { value: "cam", label: "Cameras", group: "Groups" },
+    { value: "bike", label: "bike", group: "Assets" },
+  ];
+
+  it("lists the groups in use before the assets", () => {
+    expect(assetOptions(grouped, "")).toEqual(listed);
+  });
+
+  it("keeps the record's own group once it is archived", () => {
+    expect(assetOptions(grouped, "lens")).toContainEqual({
+      value: "lens",
+      label: "Lenses",
+      group: "Groups",
+    });
+  });
+
+  it("names a group as it names an asset", () => {
+    expect([assetName(grouped, "cam"), assetName(grouped, "bike")]).toEqual(["Cameras", "bike"]);
   });
 });

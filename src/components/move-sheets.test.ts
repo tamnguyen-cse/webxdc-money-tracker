@@ -183,6 +183,13 @@ describe("an asset's figures on the page", () => {
     expect(page([{ ...upkeep, asset: "bike", toAmount: undefined }])).not.toContain("In EUR");
   });
 
+  it("names the group a cost is shared by", () => {
+    const cam = account({ id: "cam", name: "Cameras", type: "collection", currency: "JPY" });
+    const out = page([{ ...upkeep, asset: "cam" }], [...owned, cam]);
+    expect(out).toContain("Group Cameras");
+    expect(out).toContain("In JPY ¥8,000");
+  });
+
   it("says that upkeep's asset is gone, and that a missing account stops an edit", () => {
     const out = page([upkeep], owned.slice(0, 2));
     expect(out).toContain("Its asset isn’t on this device: it was deleted, or hasn’t arrived yet.");

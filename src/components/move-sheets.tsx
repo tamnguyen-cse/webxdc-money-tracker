@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import { accountById, accountName, sideMinor } from "@/lib/accounts";
 import { assetById, assetIdOf } from "@/lib/assets";
+import { collectionById, costTarget } from "@/lib/collections";
 import { moveBookings } from "@/lib/bookings";
 import { type Errors, firstError } from "@/lib/errors";
 import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine } from "@/lib/ledger";
@@ -154,13 +155,16 @@ function ArrivesRow({ s, m }: { s: AppState; m: Move }) {
   );
 }
 
-/* Upkeep's asset and, in another currency, its amount there. */
+/* What a cost is booked on, by its kind. */
+const costLabel = (s: AppState, id: string): string => (collectionById(s, id) ? "Group" : "Asset");
+
+/* The asset or group of a cost and, in another currency, its amount there. */
 function UpkeepRows({ s, m }: { s: AppState; m: Move }) {
   if (!m.asset) return null;
-  const cur = assetById(s, m.asset)?.currency;
+  const cur = costTarget(s, m.asset)?.currency;
   return (
     <>
-      <Row label="Asset">{assetName(s, m.asset)}</Row>
+      <Row label={costLabel(s, m.asset)}>{assetName(s, m.asset)}</Row>
       {cur && m.toAmount !== undefined && (
         <Row label={`In ${cur}`}>
           <span className="tabular-nums">{money(m.toAmount, cur)}</span>
@@ -335,7 +339,7 @@ function ArrivesField({ label, draft, cur, set, error }: ArrivesProps) {
   );
 }
 
-/* The asset spending is upkeep of, once there is one to choose. */
+/* The asset or group a cost is booked on, once there is one to choose. */
 function AssetRows({
   ctx,
   draft,
@@ -352,7 +356,7 @@ function AssetRows({
   return (
     <>
       <SelectRow
-        label="Asset"
+        label={costLabel(s, draft.asset)}
         value={draft.asset}
         onChange={(asset) => set({ asset })}
         options={options}

@@ -452,3 +452,17 @@ it("counts an overdue investment apart from overdue loans", () => {
   expect(before).toMatchObject({ overdueInvested: 0 });
   expect(t).toMatchObject({ overdue: before.overdue, overdueInvested: 1 });
 });
+
+it("finds a shared cost by its group's name", () => {
+  const s = state({
+    accounts: [
+      account({ id: "bank" }),
+      account({ id: "cam", name: "Cameras", type: "collection" }),
+    ],
+    moves: [
+      move({ id: "film", from: "bank", asset: "cam", name: "Film" }),
+      move({ id: "bus", from: "bank", name: "Bus" }),
+    ],
+  });
+  expect(dailyMoves(s, { ...NO_FILTER, q: "cameras" }).map((m) => m.id)).toEqual(["film"]);
+});
