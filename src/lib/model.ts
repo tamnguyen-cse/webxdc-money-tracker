@@ -2,15 +2,16 @@
  * The data model, kept in localStorage under STORAGE_KEY.
  *
  * accounts: Account[], where money is: wallets and funds, the deals (loan, debt, investment)
- *   with their person and terms, and the assets with their latest market price. A debt an asset
- *   was pawned for names it in `pawnOf`. A balance or an asset's status is never stored.
+ *   with their person and terms, the assets with their latest market price, and the groups of
+ *   assets (type "collection"), which an asset names in `collection`. A debt an asset was pawned
+ *   for names it in `pawnOf`. A balance, an asset's status or a group's figure is never stored.
  * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
  *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
  *   the two differ. `orig` is the amount as entered in another currency and the rate used; on a
  *   deal's move it describes the deal's side. A completed split's transaction carries the
  *   split's id in `split` and its breakdown by category in `parts`. Upkeep is a `spend` that
- *   names its asset in `asset`; its `toAmount` is then the amount in the asset's currency. A
- *   `lose` has the amount 0, as the loss is worked out.
+ *   names its asset in `asset`, or its group when the group shares the cost; its `toAmount` is
+ *   then the amount in the asset's or group's currency. A `lose` has the amount 0, as the loss is worked out.
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
  *   "me" is you, in every group. `account` is the wallet or fund that covers one, `completed`
  *   the date it became read-only.
@@ -111,7 +112,7 @@ export type Loan = {
 
 export type EverydayType = "wallet" | "fund";
 export type DealType = "loan" | "debt" | "investment";
-export type AccountType = EverydayType | DealType | "asset";
+export type AccountType = EverydayType | DealType | "asset" | "collection";
 export type Account = {
   id: string;
   type: AccountType;
@@ -132,6 +133,8 @@ export type Account = {
   pawnOf?: string;
   /** An asset's latest market price, in whole units. */
   market?: { price: number; date: string };
+  /** An asset's: the id of its group, which may not have arrived by sync. */
+  collection?: string;
 };
 
 /** One category's part of a completed split's transaction, in whole units; "" is uncategorised. */
@@ -159,7 +162,7 @@ export type Move = {
   /** In the currency of `to` (of `asset` on upkeep), set only when the two differ. */
   toAmount?: number;
   category?: string;
-  /** The id of the asset a `spend` was upkeep of. */
+  /** The id of the asset a `spend` was upkeep of, or of the group that shares the cost. */
   asset?: string;
   /** The id of the completed split it came from. */
   split?: string;
@@ -237,7 +240,7 @@ const cleanTerms = (t: unknown): Terms =>
 const records = (v: unknown): Loose[] => arr(v).filter((r) => typeof r?.id === "string" && r.id);
 
 const DEAL_TYPES = new Set<unknown>(["loan", "debt", "investment"]);
-const ACCOUNT_TYPES = new Set<unknown>(["wallet", "fund", "asset", ...DEAL_TYPES]);
+const ACCOUNT_TYPES = new Set<unknown>(["wallet", "fund", "asset", "collection", ...DEAL_TYPES]);
 
 const isPrice = (v: unknown): boolean => {
   const { price, date } = obj(v);
@@ -261,6 +264,7 @@ function cleanAccount(a: Loose, main: Cur): Loose {
   };
   if (!isPrice(a.market)) delete out.market;
   if (typeof a.pawnOf !== "string") delete out.pawnOf;
+  if (typeof a.collection !== "string") delete out.collection;
   if (!DEAL_TYPES.has(a.type)) return out;
   return { ...out, person: String(a.person ?? name), terms: cleanTerms(a.terms) };
 }
@@ -377,13 +381,21 @@ export function plural(n: number, word: string): string {
   return `${n} ${/[^aeiou]y$/.test(word) ? word.slice(0, -1) + "ies" : word + "s"}`;
 }
 
-/** "3 accounts · 12 transactions · 2 splits" */
-export const countsLine = (s: AppState): string =>
-  [
-    plural(s.accounts.length, "account"),
+/** "3 accounts · 12 transactions · 2 splits", with assets and groups when there are any. */
+export function countsLine(s: AppState): string {
+  const count = (type: AccountType) => s.accounts.filter((a) => a.type === type).length;
+  const assets = count("asset");
+  const collections = count("collection");
+  return [
+    plural(s.accounts.length - assets - collections, "account"),
+    assets ? plural(assets, "asset") : "",
+    collections ? plural(collections, "group") : "",
     plural(s.moves.length, "transaction"),
     plural(s.groups.length, "split"),
-  ].join(" · ");
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
 
 export const MONTHS = [
   "Jan",
