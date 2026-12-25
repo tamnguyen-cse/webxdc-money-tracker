@@ -1,7 +1,7 @@
 # Money Tracker
 
 A webxdc mini app for personal accounts, daily spending and income, shared bills (Halvsies-style
-splits) and loans and investments made outside banks, in ten currencies.
+splits), loans and investments made outside banks, and things you own, in ten currencies.
 Built with React 19, Vite 8 and Tailwind CSS v4, wearing
 [Liquid Glass UI](https://github.com/bilalgursen/liquid-glass) components. It runs offline
 inside the messenger and keeps its data on the device. It is not a bank client: no account
@@ -26,8 +26,7 @@ where that skill is not installed.
 
 **Read `docs/brainstorms/accounts-redesign-requirements.md` before doing product work.** It is
 the source of truth for scope and the data model; the interest rules are in
-`docs/brainstorms/finances-tab-requirements.md`. Its Finances warnings, assets and pawning are
-not built yet: do not add their types or fields unprompted.
+`docs/brainstorms/finances-tab-requirements.md`.
 
 ## Stack
 
@@ -49,14 +48,18 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Splits, Finances, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
-| `src/components/*-view.tsx` | Daily, Splits, Finances, Summary, Settings, and an account's and a loan's page |
+| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Finances, Splits, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
+| `src/components/*-view.tsx` | Daily, Finances, Splits, Summary, Settings, and an account's, a loan's and an asset's page |
 | `src/components/account-row.tsx` | The accounts strip at the top of Daily |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
 | `src/components/complete-split.tsx` | The pane that completes a split |
-| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account and category options |
-| `src/components/finances-view.tsx` | The Finances tab: Loans and Investments, band, filters, list |
+| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category and asset options |
+| `src/components/finances-view.tsx` | The Finances tab: Loans, Investments and Assets, band, filters, list |
+| `src/components/finances-warnings.tsx`, `asset-row.tsx` | The warnings above the switch; an asset in the list |
+| `src/components/asset-view.tsx` | An asset's page: status, figures, history, upkeep, actions |
+| `src/components/asset-editor.tsx` | A new asset with its buy; an asset's name, colour and purpose |
+| `src/components/asset-entry-sheet.tsx`, `asset-price.tsx` | The panes for its buy, sale or loss, and for its market price |
 | `src/components/loan-view.tsx` | A loan's or investment's page: what is owed, schedule, history, actions |
 | `src/components/loan-entry-sheet.tsx` | The pane to record a payment, lend more or add a charge |
 | `src/components/loan-editor.tsx`, `loan-terms-fields.tsx` | The deal's editor and its terms |
@@ -73,16 +76,18 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()`, `group()`, `expense()` |
 | `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
 | `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
-| `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`; the account side of an entry being edited (tested) |
+| `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`, pawn debts included; the account side of an entry being edited (tested) |
+| `src/lib/assets.ts` | An asset's records: status, gain or loss, result, estimate; writing and removing them (tested) |
+| `src/lib/warnings.ts` | The two Finances warnings, in words, across currencies (tested) |
 | `src/lib/bookings.ts` | What each move counts as: the spending and income lines (tested) |
 | `src/lib/move-draft.ts` | The transaction editor's draft, its problems and the move it makes (tested) |
 | `src/lib/splits.ts` | Shares, balances, settle-up, your share by category, which splits are open and who covers them (tested) |
 | `src/lib/covering.ts` | A split and its account: the estimate, what stops Complete, completing (tested) |
 | `src/lib/loans.ts` | Interest engine: balances, schedules, repayment splits, due soon, terms checks (tested) |
-| `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan totals (tested) |
+| `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan and asset totals (tested) |
 | `src/lib/storage.ts` | The keys the app writes, the size line, Erase |
 | `src/lib/fx.ts` | Exchange rates: fetched at most every 12 h, cached under `money-tracker-fx` |
-| `src/lib/nav.ts` | Which pane is open (`Nav`) and what every view gets (`Ctx`) |
+| `src/lib/nav.ts` | Which pane is open (`Nav`), what every view gets (`Ctx`), and the pages a record was opened from (`fromPage`, `carried`) |
 | `src/lib/use-app-data.ts` | React state over localStorage, saving on every change |
 | `data/seed.js` | The starting data of a fresh install (`window.MT_SEED`), synthetic sample only; `public/data` links to it for the dev server |
 | `public/icon.png` | A symlink to `icon.png`, so the page can show it in dev and in the build |
@@ -125,6 +130,37 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **Balances, interest and totals are derived, never stored** (`balances`, `loanState`,
   `bookings`), and so are a deal's schedule, overdue amounts and repayment splits. A stored
   figure goes stale the moment an earlier move is edited or one arrives by sync.
+- **An asset's status is never stored**, nor its gain, loss, result or estimate
+  (`assetState`). They follow from its buy, its sale or loss and its pawn debts; a stored status
+  disagrees with the money as soon as one of those is deleted or arrives by sync.
+- **An asset's sale and its loss share the id `end-<asset id>`** (`writeAssetEntry`). One device
+  can sell it while another marks it lost; with random ids both sync and both are booked.
+- **Not redeemed is one record, the loss, and the debt's closing is worked out from it**
+  (`dealOf`). A closed flag on the debt would be a second record that can arrive without the
+  loss, or the loss without it, leaving a lost asset with its debt still owed.
+- **Read deals through `dealState` or `openDeals`**, not `loanState` over every deal. The engine
+  does not know `closed`, so a debt that is closed reads as owed, due and overdue.
+- **`closed` is not "not redeemed": `isUnredeemed` is.** A repayment can arrive after the loss
+  and pay the debt off. `isUnredeemed` decides the "Not redeemed" words, which debt is deleted
+  with its asset and which cannot be deleted alone; going by `closed` mislabels a repaid debt
+  and deletes it. Any closed debt's history stays read-only.
+- **A pawn debt is in its asset's currency.** The loss is the buy price minus what is still owed,
+  and there is normally no exchange rate in the messenger to set one currency against another.
+- **The loss uses `unpaidBase`, not `LoanState.base`.** With compounding, `base` also holds
+  interest, which would make the loss smaller than the money that was never paid back.
+- **A sale or loss books nothing until its buy, its asset and the account that was paid are
+  here** (`bookings`). Records arrive by sync one at a time; without the buy the whole sale
+  price would read as a gain.
+- **The market price never reaches a balance or a total**, and what is worked out from it says
+  "about". It is a guess the user typed; added up, it reads as money they have.
+- **A sale, a loss, a new pawn and a market price are not dated after today; a sale or loss is
+  not before the buy, the start of its latest pawn, or the last repayment of one paid off; a buy
+  is not after its earliest pawn or its end** (`assetEntryProblem`). The status changes at once
+  while the money waits for its date, so the two disagree; a date before the buy or the pawn
+  books the gain or loss in the wrong month, and a loss before the payoff closes a repaid debt.
+- **Debts are compared with wallets only, and unlike currencies are never compared**
+  (`warnings.ts`). Funds are set aside and money owed to you may not come; counting either, or
+  adding currencies without a rate, says there is enough when there is not.
 - **An account's currency is fixed once it has a movement** (`currencyLocked`). A move's amounts
   carry no currency of their own, so changing it would re-read every past amount.
 - **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
@@ -134,6 +170,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   or Open Investment, no Edit or Delete: the transaction editor does not know the deal's sides and
   would break the entry. For the same reason a deal's kind and currency are fixed once it has
   entries. An entry whose deal is gone has nowhere else to go, so its page offers Delete.
+- **An asset's buy, sale and loss are written only on the asset.** Their transaction page offers
+  Open Asset, no Edit or Delete, for the same reason. One whose asset is gone offers Delete.
 - **Only completing a split writes a move, and only one; a settle-up never does.** A share
   copied into the accounts while the split can still change stays behind when it does, and a
   settle-up would read as spending or income.
@@ -157,8 +195,9 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **A currency code this copy does not know is kept as it is** (`isCode`, not `isCur`, when
   reading data). Replacing it with the main currency re-reads every amount, and the next save
   writes that back.
-- **The Interest and Fees categories cannot be removed** (`SYSTEM_CATEGORIES`). A repayment
-  books under those names, so without them it lands in a category the list does not have.
+- **The Interest, Fees, Asset gain and Asset loss categories cannot be removed**
+  (`SYSTEM_CATEGORIES`). A repayment or an asset's end books under those names, so without them
+  it lands in a category the list does not have.
 - **Amounts are worked out in minor units** (`minor()`, `shareCents()`): cents, or whole yen and
   dong. Floats summed in whole units drift, and a split's shares stop adding up to the bill.
 - **`data/seed.js` is a classic script, loaded before the module.** Snaptic swaps in the real
@@ -172,9 +211,11 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
   twice.
 - **A record's page stays open under the editor it opened** (`accountPageId`, `pageNav`,
-  `groupPageId`, `loanPageId`), so Save or Cancel lands back on it. Opening the editor in its
-  place would drop the user on the tab behind. An account's page likewise stays under a
-  transaction, a deal (its `account`, kept by `fromAccount`) and Borrow opened from it.
+  `groupPageId`, `loanPageId`, `assetPageId`), so Save or Cancel lands back on it. Opening the
+  editor in its place would drop the user on the tab behind. An account's page likewise stays
+  under a transaction, a deal, an asset and Borrow opened from it, and an asset's page under a
+  transaction and a deal opened from it. `Nav` carries them as `account` and `asset`, kept by
+  `fromPage` and `carried`; a `go` that drops them closes the pages underneath.
 - **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
   (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
   are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
@@ -192,7 +233,9 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   script, so a helper moved out of its function would become a global of the page.
 - A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
   Loan / Debt / Investment; on a loan, Record repayment / payment / return; none on a completed
-  split, which can only be deleted), every other action in
+  split, which can only be deleted, or on a debt closed by its asset's loss; on an asset, Add
+  upkeep, Repay the debt while pawned, and none once sold or lost; Open Asset on an asset's
+  transaction), every other action in
   its ⋯ menu, each confirmed by an alert. List rows only open the page.
 - Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
   `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the

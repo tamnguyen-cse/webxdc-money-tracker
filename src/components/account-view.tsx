@@ -22,15 +22,29 @@ import { type Cur, minor, moneyMinor, unitOf } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
 import { GlassButton, TINTED } from "@/ui";
 
-/** The account whose page shows: it stays under its own panes and the transactions on it. */
+/** The account whose page shows: it stays under its own panes and what was opened from it. */
 export function accountPageId(n: Nav): string | null {
-  if (n?.kind === "account" || n?.kind === "set-balance") return n.id;
-  if (n?.kind === "account-edit") return n.fromView ? n.id : null;
-  if (n?.kind === "move" || n?.kind === "move-edit") return n.account ?? null;
-  if (n?.kind === "loan" || n?.kind === "loan-entry") return n.account ?? null;
-  // Borrow has only its preset, and stays over the page it was asked from
-  if (n?.kind === "loan-edit") return n.account ?? n.preset?.account ?? null;
-  return null;
+  switch (n?.kind) {
+    case "account":
+    case "set-balance":
+      return n.id;
+    case "account-edit":
+      return n.fromView ? n.id : null;
+    case "move":
+    case "move-edit":
+    case "loan":
+    case "loan-entry":
+    case "asset":
+    case "asset-edit":
+    case "asset-entry":
+    case "asset-price":
+      return n.account ?? null;
+    case "loan-edit":
+      // Borrow has only its preset, and stays over the page it was asked from; a pawn does not
+      return n.account ?? (n.asset ? null : (n.preset?.account ?? null));
+    default:
+      return null;
+  }
 }
 
 /** "€300.00 of €1,000.00 · 30%"; `balance` in minor units, `target` in whole ones. */

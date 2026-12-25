@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { type AssetEntry, writeAssetEntry } from "@/lib/assets";
 import { bookings } from "@/lib/bookings";
-import { writeEntry } from "@/lib/deals";
+import { type EntrySide, writeDeal, writeEntry } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import type { AppState, DealType, LoanEntry } from "@/lib/model";
 import type { Cur } from "@/lib/money";
@@ -132,5 +133,95 @@ describe("a completed split's transaction", () => {
       ["expense", "Food", "bank", 12000, "EUR"],
       ["expense", "", "bank", 8000, "EUR"],
     ]);
+  });
+});
+
+const NONE: EntrySide = { account: "", amount: 0 };
+type Priced = [amount: number, side: EntrySide];
+const at = (amount: number): EntrySide => ({ account: "bank", amount });
+
+/* An asset bought, then sold when `sale` is given; each amount in its currency, then the side. */
+function asset(currency: Cur, buy: Priced, sale?: Priced): AppState {
+  const s = state({
+    accounts: [
+      account({ id: "bank" }),
+      account({ id: "x", type: "asset", name: "Bike", currency }),
+    ],
+  });
+  const write = (kind: AssetEntry["kind"], date: string, [amount, side]: Priced) =>
+    writeAssetEntry(s, "x", { kind, date, amount, side, notes: "" });
+  write("buy", "2026-02-01", buy);
+  if (sale) write("sell", "2026-06-01", sale);
+  return s;
+}
+const soldFor = (price: number) => asset("EUR", [2000, at(2000)], [price, at(price)]);
+
+function unredeemed(currency: Cur, price: number, pawned: number, received: number): AppState {
+  const s = asset(currency, [price, NONE]);
+  writeDeal(s, {
+    id: "d",
+    kind: "borrowed",
+    person: "Shop",
+    currency,
+    start: "2026-04-01",
+    notes: "",
+    updated: "",
+    terms: { earn: "none", payback: "whenever" },
+    entries: [],
+    pawnOf: "x",
+  });
+  writeEntry(s, "d", { ...lend, date: "2026-04-01", amount: pawned }, at(received));
+  const loss = { date: "2026-06-01", amount: 0, side: NONE, notes: "" };
+  writeAssetEntry(s, "x", { kind: "lose", ...loss });
+  return s;
+}
+
+const without = (s: AppState, id: string): AppState => ({
+  ...s,
+  accounts: s.accounts.filter((a) => a.id !== id),
+  moves: s.moves.filter((m) => m.id !== id),
+});
+
+describe("an asset's end", () => {
+  it("books only what a sale lost, on the account that received it", () => {
+    expect(lines(soldFor(1700))).toEqual([["expense", "Asset loss", "bank", 30000, "EUR"]]);
+  });
+
+  it("books a gain as income, and nothing at the same price", () => {
+    expect(lines(soldFor(2100))).toEqual([["income", "Asset gain", "bank", 10000, "EUR"]]);
+    expect(lines(soldFor(2000))).toEqual([]);
+  });
+
+  it("converts at the sale's own rate", () => {
+    const yen = asset("JPY", [300000, at(1800)], [250000, at(1500)]);
+    expect(lines(yen)).toEqual([["expense", "Asset loss", "bank", 30000, "EUR"]]);
+  });
+
+  it("keeps the asset's currency when a sale for nothing has no rate of its own", () => {
+    const given = asset("JPY", [300000, at(1800)], [0, at(0)]);
+    expect(lines(given)).toEqual([["expense", "Asset loss", "bank", 300000, "JPY"]]);
+  });
+
+  it("books a loss on no account, in the asset's currency", () => {
+    const dong = unredeemed("VND", 40_000_000, 5_000_000, 170);
+    expect(lines(dong)).toEqual([["expense", "Asset loss", "", 35000000, "VND"]]);
+  });
+
+  it("books a gain when it was pawned for more than it cost", () => {
+    expect(lines(unredeemed("EUR", 2000, 2500, 2500))).toEqual([
+      ["income", "Asset gain", "", 50000, "EUR"],
+    ]);
+  });
+
+  it("books nothing for a sale whose buy, asset or account is missing", () => {
+    const sold = soldFor(1700);
+    const missing = ["buy-x", "x", "bank"].map((id) => lines(without(sold, id)));
+    expect(missing).toEqual([[], [], []]);
+  });
+
+  it("books one end when hand-edited data holds a sale and a loss", () => {
+    const s = soldFor(1700);
+    s.moves.push(move({ id: "l", kind: "lose", from: "x", amount: 0 }));
+    expect(lines(s)).toHaveLength(1);
   });
 });

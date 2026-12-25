@@ -4,15 +4,19 @@ import { balanceOf } from "@/lib/accounts";
 import {
   dealById,
   dealIdOf,
+  dealDeleteProblem,
   dealOf,
+  dealState,
   dealsOf,
   entrySide,
+  openDeals,
   removeDeal,
+  unpaidBase,
   writeDeal,
   writeEntry,
 } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
-import { loanSplits } from "@/lib/loans";
+import { loanSplits, owedNow } from "@/lib/loans";
 import type { Loan, LoanEntry } from "@/lib/model";
 
 const deal = account({
@@ -173,5 +177,60 @@ describe("writeDeal with a chosen colour", () => {
     expect(s.accounts.at(-1)?.color).toBe("cyan");
     writeDeal(s, loan);
     expect(s.accounts.at(-1)?.color).toBe("cyan");
+  });
+});
+
+/* €800 due on 2026-05-01, pawned for "x", which was lost on 2026-06-01. */
+function unredeemed() {
+  const s = state();
+  const terms = { earn: "none", payback: "due", due: "2026-05-01" } as const;
+  writeDeal(s, { ...loan, terms, pawnOf: "x" });
+  writeEntry(
+    s,
+    "n",
+    { ...lend, date: "2026-02-01", amount: 800 },
+    { account: "bank", amount: 800 },
+  );
+  s.moves.push(move({ id: "end-x", kind: "lose", from: "x", amount: 0, date: "2026-06-01" }));
+  return s;
+}
+
+describe("a pawn debt", () => {
+  it("keeps its asset through an edit that does not name it", () => {
+    const s = unredeemed();
+    writeDeal(s, { ...loan, notes: "Edited" });
+    expect(dealById(s, "n")?.pawnOf).toBe("x");
+    expect(s.accounts[0]).not.toHaveProperty("closed");
+  });
+
+  it("owes nothing and has nothing due once its asset is lost", () => {
+    const s = unredeemed();
+    const debt = dealById(s, "n")!;
+    const st = dealState(debt, "2026-12-24");
+    expect(st).toMatchObject({
+      overdue: 0,
+      overdueCount: 0,
+      next: null,
+      schedule: [],
+      lent: 80000,
+    });
+    expect([owedNow(st), unpaidBase(debt), openDeals(s)]).toEqual([0, 80000, []]);
+    s.moves.pop();
+    expect(dealState(dealById(s, "n")!, "2026-12-24").overdue).toBe(80000);
+  });
+
+  it("can be deleted when its asset is not here, or when it was paid off", () => {
+    const s = unredeemed();
+    expect(dealDeleteProblem(s, "n")).toBe("");
+    s.accounts.push(account({ id: "x", type: "asset", name: "Ring" }));
+    expect(dealDeleteProblem(s, "n")).toContain("“Ring” was not redeemed");
+    writeEntry(s, "n", { ...repay, date: "2026-05-01", amount: 800 }, { account: "", amount: 0 });
+    expect(dealDeleteProblem(s, "n")).toBe("");
+  });
+
+  it("leaves archived deals out of the open ones", () => {
+    const s = base();
+    writeDeal(s, { ...loan, archived: "2026-02-01" });
+    expect(openDeals(s).map((l) => l.id)).toEqual(["d"]);
   });
 });

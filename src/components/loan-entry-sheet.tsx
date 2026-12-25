@@ -86,12 +86,28 @@ const sideInput = (
   saved: savedSide(ctx.data, original),
 });
 
+/** "" or why nothing on this deal may change: the pane can be open when its loss arrives. */
+export const closedProblem = (loan: Loan): string =>
+  loan.closed === undefined ? "" : "This debt was closed when its asset was not redeemed.";
+
+/** "" or why the entry has to stay. */
+export const deleteEntryProblem = (loan: Loan, id: string): string =>
+  closedProblem(loan) || historyProblem(withEntry(loan, id, null));
+
 type Made = { entry: LoanEntry | null; side: EntrySide; problem: string };
 const NO_SIDE: EntrySide = { account: "", amount: 0 };
 const refused = (problem: string): Made => ({ entry: null, side: NO_SIDE, problem });
 
 /** The entry the draft makes and the account side it uses, or why it cannot be saved. */
-function makeEntry(ctx: Ctx, loan: Loan, kind: LoanEntryKind, id: string, d: EntryDraft): Made {
+export function makeEntry(
+  ctx: Ctx,
+  loan: Loan,
+  kind: LoanEntryKind,
+  id: string,
+  d: EntryDraft,
+): Made {
+  const closed = closedProblem(loan);
+  if (closed) return refused(closed);
   const m = moneyResult(d.money, loan.currency);
   if (m.problem) return refused(m.problem);
   if (!d.date) return refused("Pick a date.");
@@ -175,7 +191,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   );
   const text = entryText(loan, kind, !!original);
   const paidOff = useRef(false);
-  const at = carried(ctx, value?.account);
+  const at = carried(ctx, value ?? {});
 
   const save = () => {
     setTried(true);
@@ -199,7 +215,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
 
   const remove = async () => {
     if (!loan || !original) return;
-    const problem = historyProblem(withEntry(loan, original.id, null));
+    const problem = deleteEntryProblem(loan, original.id);
     if (problem) return tell("This entry can’t be deleted.", problem);
     const label = `${text.name} of ${money(original.amount, loan.currency)}`;
     const drop = (s: AppState) => {

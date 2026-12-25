@@ -5,25 +5,31 @@
 
    Shape
    -----
-   accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color,
+   accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment"|"asset", name, color,
                 currency: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, purpose, updated,
                 archived?,
                 target?, targetDate?          — a fund's
-                person?, start?, terms? }]    — a loan's, debt's or investment's
+                person?, start?, terms?,      — a loan's, debt's or investment's
+                pawnOf?,                      — a debt's: the asset it was pawned for
+                market?: { price, date } }]   — an asset's latest market price
      terms: { earn: "none"|"rate"|"fixed"|"total", rate? (% a year), fixed?, total?,
               payback: "period"|"equal"|"due"|"whenever",
               period?: "month"|"quarter"|"half"|"year", term?,
               style?: "flat"|"declining", due?, compound? (a period) }
-   moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge",
+   moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge"
+                       |"buy"|"sell"|"lose",
              date "YYYY-MM-DD", from?, to? (account ids),
              amount (positive, in the currency of `from`, or of `to` with no `from`),
-             toAmount? (what arrives in `to`, when the currencies differ),
+             toAmount? (what arrives in `to`, or in the asset's currency on upkeep,
+                        when the currencies differ),
+             asset? (the asset a "spend" was upkeep of),
              category?, name, notes, updated, spread?,
              split?, parts?: [{ category, amount }],   — a completed split's transaction
              orig?: { cur, amount, rate }, expr? }]
      A movement is listed once. Balances are not stored: a starting balance is an "adjust".
      A loan or investment is `to` when it is lent to and `from` when it pays back; a debt
-     is the other way round.
+     is the other way round. An asset is `to` in its "buy" and `from` in its "sell" or "lose",
+     whose amount is 0.
    groups: [{ id, name, notes, currency, updated,   — amounts in `currency`
               account? (the wallet or fund that covers it), completed? "YYYY-MM-DD",
               people: [{ id, name }]            — id "me" is you
@@ -90,6 +96,9 @@
         start: "2026-11-15",
         terms: { earn: "none", payback: "whenever" },
       }),
+      account("sample-bike", "asset", "City bike", "brown", "Getting around", "2026-12-10", {
+        market: { price: 520, date: "2026-12-10" },
+      }),
     ],
     moves: [
       move("sample-start-main", "adjust", "2026-10-01", 4000, {
@@ -112,6 +121,10 @@
         from: "sample-savings",
         to: "sample-invested",
       }),
+      move("buy-sample-bike", "buy", "2026-10-05", 600, {
+        from: "sample-main",
+        to: "sample-bike",
+      }),
       move("sample-lent-2", "repay", "2026-11-01", 520, {
         from: "sample-lent",
         to: "sample-main",
@@ -123,6 +136,12 @@
       move("sample-debt-1", "lend", "2026-11-15", 600, {
         from: "sample-debt",
         to: "sample-main",
+      }),
+      move("sample-service", "spend", "2026-11-20", 45, {
+        from: "sample-main",
+        asset: "sample-bike",
+        name: "Bike service",
+        category: "Maintenance",
       }),
       move("sample-salary", "income", "2026-12-01", 2400, {
         to: "sample-main",

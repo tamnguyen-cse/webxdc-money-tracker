@@ -49,12 +49,19 @@ describe("parseState", () => {
       "Other income",
       "Interest",
       "Fees",
+      "Asset gain",
+      "Asset loss",
     ]);
   });
 
-  it("keeps an emptied category list, except the two the app writes", () => {
+  it("keeps an emptied category list, except the four the app writes", () => {
     const s = parseState({ accounts: [], moves: [], settings: { categories: [] } });
-    expect(s.settings.categories.map((c) => c.name)).toEqual(["Interest", "Fees"]);
+    expect(s.settings.categories.map((c) => c.name)).toEqual([
+      "Interest",
+      "Fees",
+      "Asset gain",
+      "Asset loss",
+    ]);
   });
 
   it("keeps the colour of an Interest category already there", () => {
@@ -62,6 +69,8 @@ describe("parseState", () => {
     expect(parseState(data({ settings })).settings.categories).toEqual([
       { name: "Interest", color: "red" },
       { name: "Fees", color: "orange" },
+      { name: "Asset gain", color: "green" },
+      { name: "Asset loss", color: "red" },
     ]);
   });
 
@@ -170,7 +179,7 @@ describe("accounts and moves", () => {
   });
 
   it("keeps an account of an unknown type as it is", () => {
-    const later = { id: "x", type: "asset", market: { price: 1 } };
+    const later = { id: "x", type: "vault", market: { price: 1 } };
     expect(parseState(data({ accounts: [later] })).accounts).toEqual([later]);
   });
 
@@ -181,10 +190,10 @@ describe("accounts and moves", () => {
 });
 
 describe("loadState", () => {
-  it("starts empty with 17 categories and no account", () => {
+  it("starts empty with 19 categories and no account", () => {
     const s = loadState(memoryStorage(), undefined);
     expect([s.accounts, s.moves, s.groups]).toEqual([[], [], []]);
-    expect(s.settings.categories).toHaveLength(17);
+    expect(s.settings.categories).toHaveLength(19);
   });
 
   it("starts from the seed on a fresh install", () => {
@@ -313,4 +322,49 @@ describe("malformed records", () => {
     expect([g.people.length, g.expenses.length, g.payments.length]).toEqual([2, 1, 0]);
     expect(balances(g)).toEqual({ me: 0, a: 0 });
   });
+});
+
+const readMarket = (market: unknown) =>
+  parseState({ accounts: [{ id: "x", type: "asset", name: "Bike", market }], moves: [] })
+    .accounts[0];
+
+describe("assets", () => {
+  it("keeps an asset with its market price, and drops a price it cannot read", () => {
+    expect(readMarket({ price: 1900, date: "2026-12-01" })?.market).toEqual({
+      price: 1900,
+      date: "2026-12-01",
+    });
+    for (const bad of [{ price: "1900", date: "2026-12-01" }, { price: 0, date: "" }, 5]) {
+      expect(readMarket(bad)).not.toHaveProperty("market");
+    }
+  });
+
+  it("gives a loss with no amount a zero, and adds the asset categories to an old list", () => {
+    const s = parseState({
+      accounts: [],
+      moves: [{ id: "m", kind: "lose", from: "x" }],
+      settings: { categories: [{ name: "Food", color: "green" }] },
+    });
+    expect(s.moves[0]?.amount).toBe(0);
+    expect(s.settings.categories.map((c) => c.name)).toEqual([
+      "Food",
+      "Interest",
+      "Fees",
+      "Asset gain",
+      "Asset loss",
+    ]);
+  });
+});
+
+const readParts = (amount: number, list: number[]) =>
+  parseState({
+    accounts: [],
+    moves: [
+      { id: "m", kind: "spend", amount, parts: list.map((n) => ({ category: "", amount: n })) },
+    ],
+  }).moves[0]?.parts;
+
+it("drops parts that do not add up to the amount", () => {
+  expect(readParts(1.23, [0.74, 0.49])).toHaveLength(2);
+  expect(readParts(200, [120, 70])).toBeUndefined();
 });

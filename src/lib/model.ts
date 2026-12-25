@@ -1,13 +1,16 @@
 /**
  * The data model, kept in localStorage under STORAGE_KEY.
  *
- * accounts: Account[], where money is: wallets and funds, and the deals (loan, debt,
- *   investment) with their person and terms. A balance is never stored.
+ * accounts: Account[], where money is: wallets and funds, the deals (loan, debt, investment)
+ *   with their person and terms, and the assets with their latest market price. A debt an asset
+ *   was pawned for names it in `pawnOf`. A balance or an asset's status is never stored.
  * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
  *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
  *   the two differ. `orig` is the amount as entered in another currency and the rate used; on a
  *   deal's move it describes the deal's side. A completed split's transaction carries the
- *   split's id in `split` and its breakdown by category in `parts`.
+ *   split's id in `split` and its breakdown by category in `parts`. Upkeep is a `spend` that
+ *   names its asset in `asset`; its `toAmount` is then the amount in the asset's currency. A
+ *   `lose` has the amount 0, as the loss is worked out.
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
  *   "me" is you, in every group. `account` is the wallet or fund that covers one, `completed`
  *   the date it became read-only.
@@ -115,11 +118,15 @@ export type Loan = {
   archived?: string;
   terms: Terms;
   entries: LoanEntry[];
+  /** The id of the asset a debt was pawned for. */
+  pawnOf?: string;
+  /** The date that asset was not redeemed: nothing more is owed. Worked out, never stored. */
+  closed?: string;
 };
 
 export type EverydayType = "wallet" | "fund";
 export type DealType = "loan" | "debt" | "investment";
-export type AccountType = EverydayType | DealType;
+export type AccountType = EverydayType | DealType | "asset";
 export type Account = {
   id: string;
   type: AccountType;
@@ -136,12 +143,26 @@ export type Account = {
   person?: string;
   start?: string;
   terms?: Terms;
+  /** A debt's: the id of the asset it was pawned for. */
+  pawnOf?: string;
+  /** An asset's latest market price, in whole units. */
+  market?: { price: number; date: string };
 };
 
 /** One category's part of a completed split's transaction, in whole units; "" is uncategorised. */
 export type SharePart = { category: string; amount: number };
 
-export type MoveKind = "spend" | "income" | "move" | "adjust" | "lend" | "repay" | "charge";
+export type MoveKind =
+  | "spend"
+  | "income"
+  | "move"
+  | "adjust"
+  | "lend"
+  | "repay"
+  | "charge"
+  | "buy"
+  | "sell"
+  | "lose";
 export type Move = {
   id: string;
   kind: MoveKind;
@@ -150,9 +171,11 @@ export type Move = {
   to?: string;
   /** In the currency of `from`, or of `to` when there is no `from`. */
   amount: number;
-  /** In the currency of `to`, set only when the two differ. */
+  /** In the currency of `to` (of `asset` on upkeep), set only when the two differ. */
   toAmount?: number;
   category?: string;
+  /** The id of the asset a `spend` was upkeep of. */
+  asset?: string;
   /** The id of the completed split it came from. */
   split?: string;
   /** Its breakdown by category, in place of `category`. */
@@ -188,10 +211,12 @@ export const DEFAULT_CATEGORIES: [string, Colour][] = [
   ["Other income", "cyan"],
   ["Interest", "green"],
   ["Fees", "orange"],
+  ["Asset gain", "green"],
+  ["Asset loss", "red"],
 ];
 
-/** The categories a repayment books under: they are always in the list. */
-export const SYSTEM_CATEGORIES = ["Interest", "Fees"] as const;
+/** The categories a repayment or an asset's end books under: they are always in the list. */
+export const SYSTEM_CATEGORIES = ["Interest", "Fees", "Asset gain", "Asset loss"] as const;
 
 /* Loose input: whatever localStorage, the seed or a backup file holds. */
 type Loose = Record<string, unknown>;
@@ -209,7 +234,7 @@ function cleanList(list: unknown): ListValue[] {
 const defaultCategory = ([name, color]: [string, Colour]): ListValue => ({ name, color });
 
 /* New data gets the defaults; after that the list stays as it is, emptied too, except for the
-   two the app writes. */
+   ones the app writes. */
 function categoriesOf(list: unknown): ListValue[] {
   if (!Array.isArray(list)) return DEFAULT_CATEGORIES.map(defaultCategory);
   const own = cleanList(list);
@@ -227,25 +252,42 @@ const cleanTerms = (t: unknown): Terms =>
 const records = (v: unknown): Loose[] => arr(v).filter((r) => typeof r?.id === "string" && r.id);
 
 const DEAL_TYPES = new Set<unknown>(["loan", "debt", "investment"]);
-const ACCOUNT_TYPES = new Set<unknown>(["wallet", "fund", ...DEAL_TYPES]);
+const ACCOUNT_TYPES = new Set<unknown>(["wallet", "fund", "asset", ...DEAL_TYPES]);
+
+const isPrice = (v: unknown): boolean => {
+  const { price, date } = obj(v);
+  return (
+    Number.isFinite(price) &&
+    (price as number) > 0 &&
+    /^\d{4}-\d{2}-\d{2}$/.test(String(date ?? ""))
+  );
+};
 
 /* A type this copy does not know is left untouched, so it never damages one added later. */
 function cleanAccount(a: Loose, main: Cur): Loose {
   if (!ACCOUNT_TYPES.has(a.type)) return a;
   const name = String(a.name ?? "");
-  const out = {
+  const out: Loose = {
     ...a,
     name,
     color: colourOf(a.color),
     currency: isCode(a.currency) ? a.currency : main,
     purpose: String(a.purpose ?? ""),
   };
+  if (!isPrice(a.market)) delete out.market;
+  if (typeof a.pawnOf !== "string") delete out.pawnOf;
   if (!DEAL_TYPES.has(a.type)) return out;
   return { ...out, person: String(a.person ?? name), terms: cleanTerms(a.terms) };
 }
 
 const isPart = (p: unknown): boolean =>
   typeof obj(p).category === "string" && Number.isFinite(obj(p).amount);
+
+function isBreakdown(parts: unknown, amount: unknown): boolean {
+  if (!Array.isArray(parts) || !parts.every(isPart)) return false;
+  const sum = (parts as SharePart[]).reduce((total, p) => total + p.amount, 0);
+  return Math.abs(sum - Number(amount)) < 0.005;
+}
 
 /* A breakdown is kept whole or not at all: without it the move books its full amount. */
 function cleanMove(m: Loose): Loose {
@@ -255,7 +297,9 @@ function cleanMove(m: Loose): Loose {
     name: String(m.name ?? ""),
     notes: String(m.notes ?? ""),
   };
-  if (!Array.isArray(out.parts) || !out.parts.every(isPart)) delete out.parts;
+  if (!isBreakdown(out.parts, out.amount)) delete out.parts;
+  if (typeof out.asset !== "string") delete out.asset;
+  if (out.kind === "lose" && !Number.isFinite(out.amount)) out.amount = 0;
   return out;
 }
 

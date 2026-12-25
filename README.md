@@ -1,7 +1,7 @@
 # Money Tracker
 
-A local-first webxdc mini app for tracking accounts, daily spending and income, shared bills and
-loans across currencies, in Liquid Glass UI.
+A local-first webxdc mini app for tracking accounts, daily spending and income, shared bills,
+loans and things you own across currencies, in Liquid Glass UI.
 
 ## Features
 
@@ -20,6 +20,16 @@ loans across currencies, in Liquid Glass UI.
 - **Finances:** Keep money you lent, borrowed or invested outside banks. Each amount names the
   account it left or entered, or none. The app works out interest, payment schedules and what is
   due or overdue, and can draft a reminder to send.
+- **Assets and pawning:** In Finances, keep things you own, such as a motorbike, gold or land,
+  with what you paid and the account that paid, or "Already owned". Record upkeep as ordinary
+  spending on the asset, and a sale or a loss at the end: only the gain or loss against the buy
+  price counts in your totals. A latest market price gives an estimate, never added to a balance.
+  Pawning opens a debt linked to the asset; paying it off returns the asset, and not redeeming it
+  marks the asset lost and closes the debt.
+- **Warnings:** Above the Finances switch: debts overdue or due in the next 30 days against the
+  money in your wallets (not funds), and a person who owes you something overdue, or at least
+  half of what two or more people owe you. Currencies with no exchange rate are not
+  compared with each other.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,
   daily calendar, loan payments due soon, and open splits.
 - **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange
@@ -32,16 +42,19 @@ All data stays on your device in `localStorage` (`money-tracker-v2`), seeded onc
 Data and backups from before version 3.0.0 are not read.
 
 A movement is stored once, with the account it left (`from`) and the one it reached (`to`).
-Balances, interest and totals are worked out from the movements.
+Balances, interest, totals and an asset's status are worked out from the movements.
 
 ```
-accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment", name, color, currency,
+accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment"|"asset", name, color, currency,
              purpose, updated, archived?,
              target?, targetDate?               — a fund's
-             person?, start?, terms? }]         — a loan's, debt's or investment's
+             person?, start?, terms?,           — a loan's, debt's or investment's
+             pawnOf?,                           — a debt's: the asset it was pawned for
+             market?: { price, date } }]        — an asset's latest market price
   terms: { earn, payback, rate?, fixed?, total?, period?, term?, style?, due?, compound? }
-moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge", date "YYYY-MM-DD",
-          from?, to?, amount, toAmount? (across currencies), category?, name, notes, updated,
+moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge"|"buy"|"sell"|"lose",
+          date "YYYY-MM-DD", from?, to?, amount (0 on "lose"), toAmount? (across currencies),
+          category?, asset? (upkeep of it), name, notes, updated,
           split?, parts?: [{ category, amount }]   — a completed split's transaction
           spread?, orig?: { cur, amount, rate }, expr?: { amount } }]
 groups: [{ id, name, notes, currency, updated,

@@ -10,7 +10,7 @@ import { GlassDialogClose } from "@/ui";
    every build handed out: the top one is the version shown everywhere. */
 
 const ABOUT = {
-  summary: "Track your accounts, spending, shared bills and loans in ten currencies.",
+  summary: "Track your accounts, spending, shared bills, loans and assets in ten currencies.",
   features: [
     "Accounts: your wallets (a bank, a card, cash) and funds, each with its own balance and " +
       "page, a purpose in your words and, on a fund, a target.",
@@ -21,9 +21,13 @@ const ABOUT = {
       "what your share will leave there, then Complete it to spend your share in one transaction.",
     "Finances: keep what you lent, borrowed or invested outside banks, with interest and " +
       "payment schedules worked out for you.",
+    "Assets: keep what you own, such as a motorbike, gold or land, with its upkeep, sell it or " +
+      "mark it lost, and pawn it for a debt that paying off returns it from.",
+    "Warnings in Finances: debts falling due against the money in your wallets, and too much " +
+      "owed to you by one person.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
       "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
-    "Archive accounts, loans and investments you no longer need, and bring them back any time.",
+    "Archive accounts, loans, investments and assets you no longer need, and restore them later.",
     "Settings: pick your main currency, refresh exchange rates, and edit categories.",
   ],
 };
@@ -33,15 +37,16 @@ const ABOUT = {
 const CHANGES = [
   {
     v: "3.0.0",
-    date: "2026-12-23",
+    date: "2026-12-24",
     what:
       "Accounts have balances and pages of their own, and the Daily tab replaces " +
       "Transactions, with a default account and an alert when one is overspent. Money moved " +
       "between accounts is no longer spending or income, and each loan payment names its " +
       "account. A split can name the account that covers it, which shows about what your share " +
       "will leave there; Complete then spends your share as one transaction by category, in " +
-      "place of adding to your transactions as you go and of archiving splits. Older data and " +
-      "backups are not read.",
+      "place of adding to your transactions as you go and of archiving splits. Finances adds " +
+      "assets, which you can keep up, sell, lose or pawn, and warns about debts falling due " +
+      "and about depending on one person. Older data and backups are not read.",
   },
   {
     v: "2.2.0",
@@ -140,14 +145,34 @@ const HELP: [string, string][] = [
       "repayment or return; the app works out the interest and what is due.",
   ],
   [
+    "Keep an asset",
+    "Finances → Assets → +: name it, what you paid, when, and the account that paid, or " +
+      "Already owned. On its page, Add upkeep records spending on it, and the ⋯ menu sells it, " +
+      "marks it lost or sets a market price for an estimate. Only the gain or loss against what " +
+      "you paid counts in your totals.",
+  ],
+  [
+    "Pawn an asset",
+    "On the asset’s page, choose Pawn from the ⋯ menu: say who holds it, the amount, the " +
+      "account that received it and the terms. Paying the debt off returns the asset. If you " +
+      "won’t redeem it, choose Not redeemed: the asset is lost and nothing more is owed.",
+  ],
+  [
+    "Watch what is due",
+    "Above the Finances switch: debts overdue or due in the next 30 days against the money in " +
+      "your wallets, and a person who owes you something overdue, or at least half of what two " +
+      "or more people owe you.",
+  ],
+  [
     "Review your month",
     "Summary: income, spending, net and savings rate, category bars, 12 months of spending, " +
       "loan payments due soon, open splits, and a calendar: pick any day for its transactions.",
   ],
   [
     "Archive and back up",
-    "The ⋯ menu of an account, loan or investment archives it, hiding it without losing it; " +
-      "the filter menu shows the archive. Settings → Make a backup saves everything in one file.",
+    "The ⋯ menu of an account, loan, investment or asset archives it, hiding it without losing " +
+      "it; the filter menu shows the archive. Settings → Make a backup saves everything in one " +
+      "file.",
   ],
 ];
 

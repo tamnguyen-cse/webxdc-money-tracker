@@ -40,10 +40,21 @@ export const ENTRY_WORDS: Record<LoanEntryKind, Record<LoanKind, { name: string;
   },
 };
 
-/** The Account row's choices; the saved account stays one for as long as the entry is edited. */
-export function sideOptions(s: AppState, value: string, saved?: SavedSide) {
+const NO_ACCOUNT = "Not from an account";
+
+/**
+ * The Account row's choices; the saved account stays one for as long as the entry is edited.
+ * `none` words the choice of no account; null when one is needed.
+ */
+export function sideOptions(
+  s: AppState,
+  value: string,
+  saved?: SavedSide,
+  none: string | null = NO_ACCOUNT,
+) {
   const unchosen = value === NOT_CHOSEN;
-  const options = accountOptions(s, unchosen ? "" : value, "Not from an account");
+  const options = accountOptions(s, unchosen ? "" : value, none ?? undefined);
+  if (unchosen && none === null) options.shift();
   if (unchosen) options.unshift({ value, label: "Choose an account" });
   const kept = saved?.account;
   if (!kept || options.some((o) => o.value === kept)) return options;
@@ -56,20 +67,25 @@ export function AccountRows({
   draft,
   input,
   onChange,
+  none = NO_ACCOUNT,
+  label = "Account",
 }: {
   ctx: Ctx;
   draft: SideDraft;
   input: SideInput;
   onChange: (next: SideDraft) => void;
+  /** The choice of no account; null when one is needed. */
+  none?: string | null;
+  label?: string;
 }) {
   const r = sideResult(ctx.data, draft, input);
   return (
     <>
-      <Row label="Account">
+      <Row label={label}>
         <Select
-          label="Account"
+          label={label}
           value={draft.account}
-          options={sideOptions(ctx.data, draft.account, input.saved)}
+          options={sideOptions(ctx.data, draft.account, input.saved, none)}
           onChange={(account) => onChange(pickAccount(ctx.data, draft, account, input))}
         />
       </Row>

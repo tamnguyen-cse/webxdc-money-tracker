@@ -192,3 +192,13 @@ describe("an account that covers a split", () => {
     expect([archiveProblem(x, "a"), deleteProblem(x, "a")]).toEqual(["", ""]);
   });
 });
+
+it("fixes an asset's currency once upkeep or a pawn names it", () => {
+  const x = state({ accounts: [account({ id: "x", type: "asset" })] });
+  expect(currencyLocked(x, "x")).toBe(false);
+  x.moves.push(move({ id: "m", from: "bank", asset: "x" }));
+  expect(currencyLocked(x, "x")).toBe(true);
+  x.moves = [];
+  x.accounts.push(account({ id: "d", type: "debt", pawnOf: "x" }));
+  expect(currencyLocked(x, "x")).toBe(true);
+});

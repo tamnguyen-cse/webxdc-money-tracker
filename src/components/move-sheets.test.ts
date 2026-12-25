@@ -2,19 +2,27 @@ import { type ReactElement, createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { CategoryRow, SplitBanner, dealWord, pageActions } from "@/components/move-sheets";
+import { moveTone } from "@/components/move-row";
+import {
+  CategoryRow,
+  MoveDetails,
+  SplitBanner,
+  crumbOf,
+  dealWord,
+  pageActions,
+} from "@/components/move-sheets";
 import { account, group, move, state } from "@/lib/fixtures";
-import type { DealType } from "@/lib/model";
-import type { Ctx } from "@/lib/nav";
+import type { DealType, Move } from "@/lib/model";
+import type { Ctx, Under } from "@/lib/nav";
 
 type Button = ReactElement<{ children: string; onClick: () => void }>;
 
 const entry = move({ id: "m", kind: "lend", from: "bank", to: "d", amount: 5 });
-function actions(type: DealType | null, from?: string) {
+function actions(type: DealType | null, under: Under = {}) {
   const deals = type ? [account({ id: "d", type })] : [];
   const data = state({ accounts: [account({ id: "bank" }), ...deals], moves: [entry] });
   const go = vi.fn();
-  const out = pageActions({ data, go } as unknown as Ctx, entry, from, () => {});
+  const out = pageActions({ data, go } as unknown as Ctx, entry, under, () => {});
   return { main: out.main as Button | null, more: out.more.map((x) => x.label), go };
 }
 
@@ -38,7 +46,7 @@ describe("an entry's page", () => {
   });
 
   it("carries the account page it was opened from to the deal", () => {
-    const { main, go } = actions("debt", "bank");
+    const { main, go } = actions("debt", { account: "bank" });
     main?.props.onClick();
     expect(go).toHaveBeenCalledWith({ kind: "loan", id: "d", account: "bank" });
   });
@@ -90,5 +98,119 @@ describe("the banner on a split's transaction", () => {
     expect(splitBanner([])).toContain(
       "From a split that is not on this device. Its amounts are fixed.",
     );
+  });
+});
+
+const owned = [
+  account({ id: "bank" }),
+  account({ id: "yen", currency: "JPY" }),
+  account({ id: "bike", name: "Bike", type: "asset" }),
+  account({ id: "gold", name: "Gold", type: "asset", currency: "JPY" }),
+];
+const buy = move({ id: "b", kind: "buy", from: "bank", to: "bike", amount: 2000 });
+const sell = move({ id: "e", kind: "sell", from: "bike", to: "bank", amount: 1700 });
+const lose = move({ id: "e", kind: "lose", from: "bike", amount: 0 });
+const upkeep = move({
+  id: "u",
+  from: "bank",
+  asset: "gold",
+  amount: 50,
+  toAmount: 8000,
+  name: "Clean",
+});
+
+const open = (m: Move, accounts: typeof owned, under: Under = {}) => {
+  const go = vi.fn();
+  const data = state({ accounts, moves: [m] });
+  const out = pageActions({ data, go } as unknown as Ctx, m, under, () => {});
+  return { main: out.main as Button | null, more: out.more.map((x) => x.label), go };
+};
+
+describe("an asset's transactions", () => {
+  it("offers only Open Asset on its buy, sale or loss, keeping the account page", () => {
+    for (const m of [buy, sell, lose]) {
+      const { main, more, go } = open(m, owned, { account: "bank" });
+      expect(main?.props.children).toBe("Open Asset");
+      expect(more).toEqual([]);
+      main?.props.onClick();
+      expect(go).toHaveBeenCalledWith({ kind: "asset", id: "bike", account: "bank" });
+    }
+  });
+
+  it("offers only Delete once the asset is gone", () => {
+    for (const m of [buy, sell, lose]) {
+      const { main, more } = open(m, owned.slice(0, 2));
+      expect(main).toBeNull();
+      expect(more).toEqual(["Delete"]);
+    }
+  });
+
+  it("edits upkeep here, and returns to the asset it was opened from", () => {
+    const { main, more, go } = open(upkeep, owned, { asset: "gold", account: "bank" });
+    expect(main?.props.children).toBe("Edit");
+    expect(more).toEqual(["Delete"]);
+    main?.props.onClick();
+    const under = { asset: "gold", account: "bank" };
+    expect(go).toHaveBeenCalledWith({ kind: "move-edit", id: "u", fromView: true, ...under });
+  });
+
+  it("names the page it returns to", () => {
+    const s = state({ accounts: owned });
+    expect(crumbOf(s, { asset: "bike", account: "bank" })).toBe("Bike");
+    expect(crumbOf(s, { account: "bank" })).toBe("bank");
+    expect(crumbOf(s, {})).toBe("Daily");
+  });
+});
+
+/* The page's text, one space between elements. */
+const page = (moves: Move[], accounts = owned) =>
+  renderToStaticMarkup(
+    createElement(MoveDetails, { s: state({ accounts, moves }), m: moves[0] as Move }),
+  )
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ");
+
+describe("an asset's figures on the page", () => {
+  const FOLLOWS = "From an asset. Change it there and this follows.";
+  it("names upkeep's asset and its amount there", () => {
+    const out = page([upkeep]);
+    expect(out).toContain("Asset Gold");
+    expect(out).toContain("In JPY ¥8,000");
+    expect(out).not.toContain(FOLLOWS);
+    expect(page([{ ...upkeep, asset: "bike", toAmount: undefined }])).not.toContain("In EUR");
+  });
+
+  it("says that upkeep's asset is gone, and that a missing account stops an edit", () => {
+    const out = page([upkeep], owned.slice(0, 2));
+    expect(out).toContain("Its asset isn’t on this device: it was deleted, or hasn’t arrived yet.");
+    expect(out).toContain("Asset Removed asset");
+    expect(page([upkeep], [])).toContain(
+      "Its account hasn't arrived on this device yet".replace("'", "&#x27;"),
+    );
+  });
+
+  it("shows what a sale booked", () => {
+    const out = page([sell, buy]);
+    expect(out).toContain(FOLLOWS);
+    expect(out).toContain("Asset loss €300.00");
+    expect(page([{ ...sell, amount: 2100 }, buy])).toContain("Asset gain €100.00");
+  });
+
+  it("books nothing from a sale whose buy is missing, or at the price paid", () => {
+    expect(page([sell])).not.toMatch(/Asset (gain|loss)/);
+    expect(page([{ ...sell, amount: 2000 }, buy])).not.toMatch(/Asset (gain|loss)/);
+  });
+
+  it("marks a buy and a loss as the asset's", () => {
+    expect(page([buy])).toContain(FOLLOWS);
+    expect(page([lose, buy])).toContain(FOLLOWS);
+  });
+
+  it("colours a loss, but not the money of a buy or a sale", () => {
+    const s = state({ accounts: owned, moves: [buy, sell] });
+    expect(moveTone(s, buy)).toBe("");
+    expect(moveTone(s, sell)).toBe("");
+    expect(moveTone(state({ accounts: owned, moves: [buy, lose] }), lose)).toContain("red");
+    expect(moveTone(s, upkeep)).toContain("red");
   });
 });

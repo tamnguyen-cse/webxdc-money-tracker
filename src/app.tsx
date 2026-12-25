@@ -3,6 +3,10 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { AccountEditor, SetBalancePane } from "@/components/account-editor";
 import { AccountView } from "@/components/account-view";
 import { AskHost } from "@/components/ask";
+import { AssetEditor } from "@/components/asset-editor";
+import { AssetEntryEditor } from "@/components/asset-entry-sheet";
+import { AssetPricePane } from "@/components/asset-price";
+import { AssetView } from "@/components/asset-view";
 import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
@@ -35,15 +39,15 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "daily" | "splits" | "finances" | "summary" | "settings";
+type Tab = "daily" | "finances" | "splits" | "summary" | "settings";
 type MainTab = Exclude<Tab, "settings">;
 
 /* Icons alone, as Instagram's dock: a few tabs fit the smallest phone, and each says its
    name to a screen reader. Settings is the gear in the title bar, not a tab. */
 const TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
   { value: "daily", label: "Daily", icon: <WalletIcon /> },
-  { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
+  { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
 ];
 
@@ -199,11 +203,11 @@ export function App() {
         <section hidden={tab !== "daily"}>
           <DailyView ctx={ctx} />
         </section>
-        <section hidden={tab !== "splits"}>
-          <SplitsView ctx={ctx} />
-        </section>
         <section hidden={tab !== "finances"}>
           <FinancesView ctx={ctx} />
+        </section>
+        <section hidden={tab !== "splits"}>
+          <SplitsView ctx={ctx} />
         </section>
         <section hidden={tab !== "summary"}>
           <SummaryView ctx={ctx} />
@@ -213,13 +217,17 @@ export function App() {
         </section>
       </main>
 
-      {/* Pages before panes, so a pane opens over its page; the account page first, as a
-          transaction's page opens over it. */}
+      {/* Pages before panes, so a pane opens over its page; the account page first, then the
+          asset's, as a transaction's or a deal's page opens over them. */}
       <AccountView ctx={ctx} nav={nav} />
+      <AssetView ctx={ctx} nav={nav} />
       <MoveView ctx={ctx} nav={nav} />
       <GroupView ctx={ctx} nav={nav} />
       <LoanView ctx={ctx} nav={nav} />
       <AccountEditor ctx={ctx} nav={nav} />
+      <AssetEditor ctx={ctx} nav={nav} />
+      <AssetEntryEditor ctx={ctx} nav={nav} />
+      <AssetPricePane ctx={ctx} nav={nav} />
       <SetBalancePane ctx={ctx} nav={nav} />
       <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />

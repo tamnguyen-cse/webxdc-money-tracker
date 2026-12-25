@@ -6,6 +6,7 @@
  */
 
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
+import { assetById, assetGain, assetIdOf, assetState, assetsOf } from "@/lib/assets";
 import { type Booking, type SplitCache, moveBookings } from "@/lib/bookings";
 import { dealIdOf, isEntry } from "@/lib/deals";
 import {
@@ -88,7 +89,7 @@ export type LoanTotals = {
  * The Finances band over the live loans, in minor units of `to`: what you are owed and owe, how
  * many loans are overdue on `asOf`, and what investments put in, returned (interest received)
  * and are worth now (everything still owed on them). A loan with no rate to `to` is left out
- * and counted in `missing`.
+ * and counted in `missing`; a pawn debt closed by its asset's loss is owed no more.
  */
 export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: string): LoanTotals {
   const out: LoanTotals = {
@@ -101,6 +102,7 @@ export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: st
     missing: 0,
   };
   for (const l of live(loans)) {
+    if (l.closed !== undefined) continue;
     const st = loanState(l, asOf);
     const conv = (v: number) => convertMinor(rates, v, l.currency, to);
     const owed = conv(owedNow(st));
@@ -116,6 +118,24 @@ export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: st
       out.returns += conv(st.paidInterest);
       out.worth += owed;
     }
+  }
+  return out;
+}
+
+/** Assets in use: how many, how many pawned, and what they cost in minor units of `to`. */
+export type AssetTotals = { owned: number; pawned: number; paid: number; missing: number };
+
+/** An asset whose price has no rate to `to` is counted in `missing` and left out of `paid`. */
+export function assetTotals(s: AppState, rates: Rates | null, to: Cur, asOf: string): AssetTotals {
+  const out: AssetTotals = { owned: 0, pawned: 0, paid: 0, missing: 0 };
+  for (const a of live(assetsOf(s))) {
+    const { status, buy } = assetState(s, a, asOf);
+    if (status !== "owning" && status !== "pawned") continue;
+    out.owned++;
+    if (status === "pawned") out.pawned++;
+    const paid = convertMinor(rates, buy ?? 0, a.currency, to);
+    if (Number.isNaN(paid)) out.missing++;
+    else out.paid += paid;
   }
   return out;
 }
@@ -152,10 +172,18 @@ function dealWords(deal: Account, kind: Move["kind"]): string {
   return deal.type === "investment" ? `Return from ${person}` : `${person} paid you back`;
 }
 
+const ASSET_WORDS: Partial<Record<Move["kind"], string>> = {
+  buy: "Bought",
+  sell: "Sold",
+  lose: "Lost",
+};
+
 export function moveTitle(s: AppState, m: Move): string {
   if (m.name) return m.name;
   const deal = accountById(s, dealIdOf(s, m));
   if (deal) return dealWords(deal, m.kind);
+  const verb = ASSET_WORDS[m.kind];
+  if (verb) return `${verb} ${assetById(s, assetIdOf(m))?.name ?? "an asset"}`;
   return m.from && m.to ? `${accountName(s, m.from)} to ${accountName(s, m.to)}` : "";
 }
 
@@ -172,8 +200,17 @@ const onEveryday = (s: AppState, id?: string): boolean => {
   return !!a && isEveryday(a);
 };
 
+/* A loss carries no amount: what was lost is worked out, and unknown until the buy is here. */
+function lossText(s: AppState, m: Move): string {
+  const asset = assetById(s, m.from);
+  const gain = asset ? assetGain(s, asset.id) : null;
+  if (!asset || gain === null) return "—";
+  return (gain > 0 ? "+" : "") + moneyMinor(gain, asset.currency);
+}
+
 /** Seen from `account`; else from the one wallet or fund it touches; else unsigned. */
 export function moveSigned(s: AppState, m: Move, account?: string): string {
+  if (m.kind === "lose") return lossText(s, m);
   if (account && m.from === account) return "−" + sideText(s, m, "from");
   if (account && m.to === account) return "+" + sideText(s, m, "to");
   const out = onEveryday(s, m.from);
@@ -183,10 +220,11 @@ export function moveSigned(s: AppState, m: Move, account?: string): string {
   return sideText(s, m, m.from ? "from" : "to");
 }
 
-/* `orig` describes the deal's side of a deal's move, else the move's first account; undefined
-   when that account is unknown. */
+/* `orig` describes the deal's side of a deal's move and the asset's of a buy or sale, else the
+   move's first account; undefined when that account is unknown. */
 function origCur(s: AppState, m: Move): Cur | undefined {
-  return accountById(s, isEntry(m) ? dealIdOf(s, m) : (m.from ?? m.to))?.currency;
+  const id = isEntry(m) ? dealIdOf(s, m) : (assetIdOf(m) ?? m.from ?? m.to);
+  return accountById(s, id)?.currency;
 }
 
 export const moveOrigLine = (s: AppState, m: Move): string => origLine(m, origCur(s, m));
@@ -212,7 +250,8 @@ function matchesPlace(m: Move, f: MoveFilter): boolean {
 function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean {
   const names = [m.from, m.to].filter(Boolean).map((id) => accountName(s, id));
   const categories = lines.map((b) => b.category || UNCATEGORISED);
-  const words = [moveTitle(s, m), m.notes, ...categories, ...names];
+  const upkeepOf = assetById(s, m.asset)?.name ?? "";
+  const words = [moveTitle(s, m), m.notes, upkeepOf, ...categories, ...names];
   return words.join(" ").toLowerCase().includes(q);
 }
 
@@ -294,7 +333,7 @@ export function noAccountNote(list: Booking[], to: Cur, rates: Rates | null): st
   const amount = both
     ? `${moneyMinor(t.income, to)} of income and ${moneyMinor(t.expense, to)} of spending`
     : moneyMinor(t.income || t.expense, to);
-  return `Includes ${amount} that went to or from no account.`;
+  return `Includes ${amount} that is on no account.`;
 }
 
 /** Spending by category in minor units of `to`, largest first. */

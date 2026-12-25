@@ -37,6 +37,18 @@ describe("accountPageId under a deal", () => {
     expect(accountPageId({ kind: "loan", id: "d" })).toBeNull();
   });
 
+  it("stays under an asset opened from its transactions", () => {
+    expect(accountPageId({ kind: "asset", id: "x", account: "a" })).toBe("a");
+    expect(accountPageId({ kind: "asset-entry", id: "x", entry: "buy", account: "a" })).toBe("a");
+    expect(accountPageId({ kind: "asset-edit", id: null })).toBeNull();
+  });
+
+  it("does not open for a pawn that names its receiving account", () => {
+    const preset = { account: "a", amount: 1 };
+    const pawn = { kind: "loan-edit", id: null, fromView: false, asset: "x", preset } as const;
+    expect(accountPageId(pawn)).toBeNull();
+  });
+
   it("keeps the page under Borrow", () => {
     const borrow = overspentWays("a", -100, "EUR").at(-1)?.to ?? null;
     expect(accountPageId(borrow)).toBe("a");

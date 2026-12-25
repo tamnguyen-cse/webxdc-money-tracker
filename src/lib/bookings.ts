@@ -1,10 +1,12 @@
 /**
  * What each move counts as. Spending and income book their own amount, or one line per category
  * for a move with `parts` (a completed split's); a repayment books only the interest and fees the
- * engine found in it. Moving money between accounts books nothing.
+ * engine found in it, and an asset's sale or loss only the gain or loss. Moving money between
+ * accounts books nothing.
  */
 
 import { accountById, sideMinor } from "@/lib/accounts";
+import { assetById, assetGain, assetIdOf, endOf } from "@/lib/assets";
 import { dealById, dealIdOf } from "@/lib/deals";
 import { type Split, loanSplits } from "@/lib/loans";
 import type { Account, AppState, Move } from "@/lib/model";
@@ -77,9 +79,34 @@ function earned(s: AppState, m: Move, deal: Account, split: Split): Booking[] {
     }));
 }
 
+/* An asset's gain or loss, converted at the sale's own rate. Nothing until its buy, the asset and
+   the account that was paid are all here, or the whole price would read as a gain. */
+function ended(s: AppState, m: Move): Booking[] {
+  const asset = assetById(s, assetIdOf(m));
+  const gain = asset && endOf(s, asset.id)?.id === m.id ? assetGain(s, asset.id) : null;
+  const account = accountById(s, m.to);
+  if (!asset || !gain || (m.to && !account)) return [];
+  const [soldFor, arrived] = [sideMinor(s, m, "from"), sideMinor(s, m, "to")];
+  const rated = account && soldFor > 0 && arrived > 0;
+  const amount = Math.abs(rated ? Math.round((gain * arrived) / soldFor) : gain);
+  if (!amount) return [];
+  return [
+    {
+      move: m.id,
+      date: m.date,
+      kind: gain > 0 ? "income" : "expense",
+      category: gain > 0 ? "Asset gain" : "Asset loss",
+      account: account?.id ?? "",
+      minor: amount,
+      cur: rated ? account.currency : asset.currency,
+    },
+  ];
+}
+
 export function moveBookings(s: AppState, m: Move, cache: SplitCache = new Map()): Booking[] {
   if (m.kind === "spend") return plain(s, m, "expense");
   if (m.kind === "income") return plain(s, m, "income");
+  if (m.kind === "sell" || m.kind === "lose") return ended(s, m);
   if (m.kind !== "repay") return [];
   const deal = accountById(s, dealIdOf(s, m));
   const split = deal && splitsOf(s, deal.id, cache)[m.id];
