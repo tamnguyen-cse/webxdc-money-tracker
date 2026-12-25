@@ -25,7 +25,9 @@ Before writing UI with the kit, read the `liquid-glass` skill (its `SKILL.md`,
 where that skill is not installed.
 
 **Read `docs/brainstorms/accounts-redesign-requirements.md` before doing product work.** It is
-the source of truth for scope and the data model; the interest rules are in
+the source of truth for scope and the data model.
+`docs/brainstorms/account-list-and-asset-groups-requirements.md` replaces its layout of Daily and
+Finances, and adds the Assets tab, All transactions and groups of assets; the interest rules are in
 `docs/brainstorms/finances-tab-requirements.md`.
 
 ## Stack
@@ -48,17 +50,20 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the dock (Daily, Finances, Splits, Summary), tab swipe and keys, the stacked pages (`Layer`) and forms, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
-| `src/components/*-view.tsx` | Daily, Finances, Splits, Summary, Settings, and an account's, a loan's and an asset's page |
-| `src/components/account-row.tsx` | The accounts strip at the top of Daily |
+| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the dock (Daily, Finances, Assets, Splits, Summary), tab swipe and keys, the stacked pages (`Layer`) and forms, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
+| `src/components/*-view.tsx` | Daily, Finances, Assets, Splits, Summary, Settings, All transactions, and an account's, a loan's, an asset's and a group's page |
+| `src/components/daily-view.tsx` | The Daily tab: the wallets and funds, the default one first with its quick add (tested) |
+| `src/components/move-list.tsx`, `ledger-view.tsx` | A list of transactions with search, filters, sort and totals (tested), on an account's page and on All transactions |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
 | `src/components/complete-split.tsx` | The form that completes a split |
-| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category and asset options |
-| `src/components/finances-view.tsx` | The Finances tab: Loans, Investments and Assets, band, filters, list |
-| `src/components/finances-warnings.tsx`, `asset-row.tsx` | The warnings above the switch; an asset in the list |
+| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category, asset and group options |
+| `src/components/finances-view.tsx` | The Finances tab: loans, debts and investments as one list, its band by kind, filters |
+| `src/components/finances-warnings.tsx`, `asset-row.tsx` | The warnings below the band; an asset in a list |
+| `src/components/assets-view.tsx` | The Assets tab: the groups and the assets in none (tested) |
+| `src/components/collection-view.tsx`, `collection-editor.tsx` | A group's page and card; its editor, New group and Choose assets |
 | `src/components/asset-view.tsx` | An asset's page: status, figures, history, upkeep, actions |
-| `src/components/asset-editor.tsx` | A new asset with its buy; an asset's name, colour and purpose |
+| `src/components/asset-editor.tsx` | A new asset with its buy; an asset's name, colour, purpose and group |
 | `src/components/asset-entry-sheet.tsx`, `asset-price.tsx` | The forms for its buy, sale or loss, and for its market price |
 | `src/components/loan-view.tsx` | A loan's or investment's page: what is owed, schedule, history, actions |
 | `src/components/loan-entry-sheet.tsx` | The form to record a payment, lend more or add a charge |
@@ -78,17 +83,18 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
 | `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`, pawn debts included; the account side of an entry being edited (tested) |
 | `src/lib/assets.ts` | An asset's records: status, gain or loss, result, estimate; writing and removing them (tested) |
+| `src/lib/collections.ts` | Groups of assets: members, figures, archive and delete rules, what a cost can be booked on (tested) |
 | `src/lib/warnings.ts` | The two Finances warnings, in words, across currencies (tested) |
 | `src/lib/bookings.ts` | What each move counts as: the spending and income lines (tested) |
 | `src/lib/move-draft.ts` | The transaction editor's draft, its problems and the move it makes (tested) |
 | `src/lib/splits.ts` | Shares, balances, settle-up, your share by category, which splits are open and who covers them (tested) |
 | `src/lib/covering.ts` | A split and its account: the estimate, what stops Complete, completing (tested) |
 | `src/lib/loans.ts` | Interest engine: balances, schedules, repayment splits, due soon, terms checks (tested) |
-| `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan and asset totals (tested) |
+| `src/lib/ledger.ts` | The list of transactions, its filters and totals, a move's words, the Summary's months, the loan and asset totals of the bands (tested) |
 | `src/lib/storage.ts` | The keys the app writes, the size line, Erase |
 | `src/lib/fx.ts` | Exchange rates: fetched at most every 12 h, cached under `money-tracker-fx` |
 | `src/lib/errors.ts` | What is wrong with a form, by field (tested) |
-| `src/lib/nav.ts` | Which page or form is open (`Nav`), what every view gets (`Ctx`), the pages a record was opened from (`fromPage`, `carried`) and the page in sight (`topPage`) |
+| `src/lib/nav.ts` | Which page or form is open (`Nav`), what every view gets (`Ctx`), the pages a record was opened from (`Under`: `underOf`, `fromPage`, `carried`) and the page in sight (`topPage`) |
 | `src/lib/use-app-data.ts` | React state over localStorage, saving on every change |
 | `data/seed.js` | The starting data of a fresh install (`window.MT_SEED`), synthetic sample only; `public/data` links to it for the dev server |
 | `public/icon.png` | A symlink to `icon.png`, so the page can show it in dev and in the build |
@@ -153,7 +159,23 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   here** (`bookings`). Records arrive by sync one at a time; without the buy the whole sale
   price would read as a gain.
 - **The market price never reaches a balance or a total**, and what is worked out from it says
-  "about". It is a guess the user typed; added up, it reads as money they have.
+  "about". It is a guess the user typed; added up, it reads as money they have. The one sum it
+  reaches is a group's estimate ("If all sold now"), on the group's page only.
+- **A group of assets is an account of type `collection`, and its figures are never stored**
+  (`collectionState`). They follow from its assets and costs, and a stored one is wrong as soon as
+  one of those changes or arrives by sync. `Group` in the code is a split.
+- **An owned asset with no market price leaves a group's estimate on both sides**, its cost as well
+  as its value. With only the cost left in, the estimate shows a loss that is not there.
+- **An asset keeps the id of a group that is not on this device** (`collection`), and lists as one
+  in no group. The group may still arrive by sync; an edit that dropped the id would empty it.
+- **A shared cost is a `spend` that names the group in `asset`.** Look up what a cost is booked on
+  with `costTarget`, not `assetById`, which would call the group a removed asset and ask to choose
+  it again on every edit.
+- **An archived group holds nothing still owned** (`collectionArchiveProblem`, `endDeleteProblem`),
+  so a sale or loss inside it cannot be deleted. The asset would be owned again out of sight.
+- **All transactions and an account's page list only money that moved through a wallet or fund**,
+  and All transactions says so under its list. Without the note, a loan entry on no account or an
+  asset already owned looks lost.
 - **A sale, a loss, a new pawn and a market price are not dated after today; a sale or loss is
   not before the buy, the start of its latest pawn, or the last repayment of one paid off; a buy
   is not after its earliest pawn or its end** (`assetEntryProblem`). The status changes at once
@@ -208,11 +230,12 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   only while one is open. `GlassSelect` has no `open` prop and stays outside. A page or dialog of
   the app's own makes Back close the whole app over it, and skips the discard question.
 - **A record's page stays mounted under the editor it opened** (`accountPageId`, `pageNav`,
-  `groupPageId`, `loanPageId`, `assetPageId`), so Save or Back lands on it where it was scrolled.
+  `groupPageId`, `loanPageId`, `assetPageId`, `collectionPageId`, `ledgerOpen`), so Save or Back lands on it where it was scrolled.
   An account's page likewise stays under a transaction, a deal, an asset and Borrow opened from it,
-  and an asset's page under a transaction and a deal opened from it. `Nav` carries them as
-  `account` and `asset`, kept by `fromPage` and `carried`; a `go` that drops them closes the pages
-  underneath.
+  an asset's page under a transaction and a deal opened from it, a group's page under an asset and
+  a shared cost, and All transactions under all of these. `Nav` carries them as `account`, `asset`,
+  `collection` and `ledger` (`Under`), read by `underOf` and kept by `fromPage` and `carried`; a
+  `go` that drops one, or lists them by hand and misses one, closes the pages underneath.
 - **Only the top page is visible** (`Layer` in `app.tsx`, from `topPage`). Glass buttons at the same
   place in two pages melt into one body, which smears Save over a hidden Edit. A new kind of `Nav`
   needs its line in `TOP_PAGE`.
@@ -232,12 +255,13 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - An account, transaction, split, deal or asset opens on its `RecordPage` and is edited on an
   `EditorPage`. What is entered on one of those pages (an expense, a payment, a sale, a price, a
   balance) is a `FormDialog`. The page's frequent action is a `MainButton` under its first panel:
-  Record repayment / payment / return, Add expense, Add upkeep, Repay the debt, Open loan / debt /
-  investment / asset. A completed split, a debt closed by its asset's loss and a transaction owned
+  Record repayment / payment / return, Add transaction, Add expense, Add upkeep, Add asset, Repay
+  the debt, Open loan / debt / investment / asset. The default account's row in Daily has Add
+  transaction too, and it goes whenever that row does. A completed split, a debt closed by its asset's loss and a transaction owned
   by a deal or an asset have no Edit.
 - Entries inside a record (expenses, payments, a deal's history, a sale or loss) are deleted by the
   ✕ on their line of the page, never from their form.
-- Finances and Splits offer Layout on a wide screen (`useListLayout`, `LAYOUT_KEY`). Every list of
+- Daily, Finances, Assets and Splits offer Layout on a wide screen (`useListLayout`, `LAYOUT_KEY`). Every list of
   transactions stays in one column at any width, so amounts and dates line up.
 - A form reports what is wrong by field (`Errors`): Save marks every bad field and stays open.
   Something that belongs to no field shows as `FormError`.

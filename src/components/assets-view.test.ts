@@ -26,10 +26,10 @@ const holding = (archived?: string) =>
     ],
   });
 
-describe("the list of assets and groups", () => {
-  const ids = (f = {}, s = holding()) =>
-    assetList(s, { q: "", shelf: false, sort: "name", ...f }).map((a) => a.id);
+const ids = (f = {}, s = holding()) =>
+  assetList(s, { q: "", shelf: false, sort: "name", ...f }).map((a) => a.id);
 
+describe("the list of assets and groups", () => {
   it("holds the groups and the assets in none, one whose group is not here included", () => {
     expect(ids()).toEqual(["bike", "cam", "lens"]);
   });

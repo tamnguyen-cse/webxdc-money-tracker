@@ -6,6 +6,9 @@ Replaces `docs/migration_note.md`, and the parts of `finances-tab-requirements.m
 deals are stored, their link to Transactions, and the "no market value" non-goal. That file's
 interest rules (terms, day count, schedules, payment order, worked examples) still apply.
 
+The layout of Daily and Finances, and the place of assets in Finances, are replaced by
+`account-list-and-asset-groups-requirements.md` (2026-12-26). The rest still applies.
+
 ## Intent
 
 Money Tracker shows a person what they have and who owes whom, in the places no bank shows it.

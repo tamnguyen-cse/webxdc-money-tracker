@@ -12,20 +12,22 @@ const ABOUT = {
   features: [
     "Accounts: your wallets (a bank, a card, cash) and funds, each with its own balance and " +
       "page, a purpose in your words and, on a fund, a target.",
-    "Daily: spending, income and moves between accounts — type 12.5+8 and it adds up — with " +
-      "categories, a default account for daily spending, and ways out when one is overspent.",
+    "Daily: your wallets and funds in one list. Add spending, income and moves on an account’s " +
+      "page — type 12.5+8 and it adds up — or right from the list for the default account.",
     "Splits: share bills with people (even, by shares or exact amounts), see live balances, " +
       "and settle up in the fewest payments. Choose the account that covers one to see about " +
       "what your share will leave there, then Complete it to spend your share in one transaction.",
     "Finances: keep what you lent, borrowed or invested outside banks, with interest and " +
       "payment schedules worked out for you.",
     "Assets: keep what you own, such as a motorbike, gold or land, with its upkeep, sell it or " +
-      "mark it lost, and pawn it for a debt that paying off returns it from.",
+      "mark it lost, and pawn it for a debt that paying off returns it from. Group assets, such as " +
+      "a camera collection, to see what the group cost and gained, shared costs included.",
     "Warnings in Finances: debts falling due against the money in your wallets, and too much " +
       "owed to you by one person.",
     "Summary: monthly income, spending, net and share saved, spending by category, a 12-month " +
-      "chart, a calendar of transactions by day, loan payments due soon, and open splits.",
-    "Archive accounts, loans, investments and assets you no longer need, and restore them later.",
+      "chart, a calendar of transactions by day, loan payments due soon, and open splits. All " +
+      "transactions searches every account at once.",
+    "Archive accounts, loans, investments, assets and groups you no longer need, and restore them later.",
     "Settings: pick your main currency, refresh exchange rates, and edit categories.",
   ],
 };
@@ -33,6 +35,16 @@ const ABOUT = {
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions
    table. */
 const CHANGES = [
+  {
+    v: "3.2.0",
+    date: "2026-12-26",
+    what:
+      "Daily is now a list of your accounts. Add a transaction on an account’s page, which can " +
+      "search and filter its own, or under the default account in the list. Search every " +
+      "account at once in Summary → All transactions. Assets have a tab of their own, and can be " +
+      "grouped to see what a collection cost, brought back and gained, with costs the group " +
+      "shares. Finances lists loans, debts and investments together, with a Kind filter.",
+  },
   {
     v: "3.1.0",
     date: "2026-12-25",
@@ -126,15 +138,22 @@ const HELP: [string, string][] = [
   ],
   [
     "Add your accounts",
-    "Daily → New account: a Wallet for everyday money or a Fund for one purpose, with its " +
+    "Daily → +: a Wallet for everyday money or a Fund for one purpose, with its " +
       "currency and balance now (never an account number). Its page’s ⋯ menu sets the balance " +
       "again and picks the default for daily spending.",
   ],
   [
     "Record a transaction",
-    "Daily → +: choose Spending, Income or Move, enter the amount (12.5+8 adds up), pick the " +
-      "account and category, then Save. Paid in another currency? Pick it and check or type " +
-      "the rate. An overspent account’s page offers Add income, Move money and Borrow.",
+    "Daily → open an account → Add transaction, or press it right under your default account: " +
+      "choose Spending, Income or Move, enter the amount (12.5+8 adds up) and the category, then " +
+      "Save. Paid in another currency? Pick it and check or type the rate. An overspent " +
+      "account’s page offers Add income, Move money and Borrow.",
+  ],
+  [
+    "Find a transaction",
+    "An account’s page searches and filters its own. Summary → All transactions does it over " +
+      "every wallet and fund. It lists only money that moved through one: loan entries not from " +
+      "an account, assets already owned, charges and losses are on their own pages.",
   ],
   [
     "Split a shared bill",
@@ -144,23 +163,30 @@ const HELP: [string, string][] = [
   [
     "Cover and complete a split",
     "On the split’s page, choose Covered by. That wallet or fund, on its own page and on its " +
-      "card in Daily, then shows about what your share will leave there. When everyone is " +
+      "row in Daily, then shows about what your share will leave there. When everyone is " +
       "settled up, choose Complete from the ⋯ menu: your share is spent in one transaction, " +
       "by category, and the split can’t be changed or reopened. Deleting it keeps the " +
       "transaction.",
   ],
   [
     "Keep a loan or investment",
-    "Finances → Loans or Investments → +: name the person, the amount and the terms. Each " +
+    "Finances → +: choose Lent, Borrowed or Invested, name the person, the amount and the terms. Each " +
       "amount names the account it left or entered, or none. Open it to record each " +
       "repayment or return; the app works out the interest and what is due.",
   ],
   [
     "Keep an asset",
-    "Finances → Assets → +: name it, what you paid, when, and the account that paid, or " +
+    "Assets → +: name it, what you paid, when, and the account that paid, or " +
       "Already owned. On its page, Add upkeep records spending on it, and the ⋯ menu sells it, " +
       "marks it lost or sets a market price for an estimate. Only the gain or loss against what " +
       "you paid counts in your totals.",
+  ],
+  [
+    "Group your assets",
+    "In an asset’s editor, choose a Group or press New group. The group’s page adds up what its " +
+      "assets cost and brought back. Its ⋯ menu adds a cost they share, such as film or " +
+      "insurance, which is ordinary spending, and chooses assets already recorded. “If all " +
+      "sold now” is an estimate from your market prices, on that page only.",
   ],
   [
     "Pawn an asset",
@@ -170,18 +196,19 @@ const HELP: [string, string][] = [
   ],
   [
     "Watch what is due",
-    "Above the Finances switch: debts overdue or due in the next 30 days against the money in " +
+    "At the top of Finances: debts overdue or due in the next 30 days against the money in " +
       "your wallets, and a person who owes you something overdue, or at least half of what two " +
       "or more people owe you.",
   ],
   [
     "Review your month",
     "Summary: income, spending, net and savings rate, category bars, 12 months of spending, " +
-      "loan payments due soon, open splits, and a calendar: pick any day for its transactions.",
+      "loan payments due soon, open splits, All transactions, and a calendar: pick any day for its " +
+      "transactions.",
   ],
   [
     "Archive and back up",
-    "Delete on an account, loan, investment or asset also offers Archive, which hides it without " +
+    "Delete on an account, loan, investment, asset or group also offers Archive, which hides it without " +
       "losing it; the filter menu shows the archive. Settings → Make a backup saves everything in one " +
       "file.",
   ],
@@ -246,7 +273,7 @@ function AboutBody({ ctx }: { ctx: Ctx }) {
 }
 
 const KEYS: [string, string][] = [
-  ["1–4", "Change tab"],
+  ["1–5", "Change tab"],
   [",", "Settings"],
   ["N", "New"],
   ["/", "Search"],

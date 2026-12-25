@@ -5,13 +5,15 @@
 
    Shape
    -----
-   accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment"|"asset", name, color,
+   accounts: [{ id, type: "wallet"|"fund"|"loan"|"debt"|"investment"|"asset"
+                          |"collection" (a group of assets), name, color,
                 currency: EUR|USD|JPY|GBP|CNY|CHF|AUD|CAD|HKD|VND, purpose, updated,
                 archived?,
                 target?, targetDate?          — a fund's
                 person?, start?, terms?,      — a loan's, debt's or investment's
                 pawnOf?,                      — a debt's: the asset it was pawned for
-                market?: { price, date } }]   — an asset's latest market price
+                market?: { price, date },     — an asset's latest market price
+                collection? }]                — an asset's: the group it is in
      terms: { earn: "none"|"rate"|"fixed"|"total", rate? (% a year), fixed?, total?,
               payback: "period"|"equal"|"due"|"whenever",
               period?: "month"|"quarter"|"half"|"year", term?,
@@ -20,9 +22,9 @@
                        |"buy"|"sell"|"lose",
              date "YYYY-MM-DD", from?, to? (account ids),
              amount (positive, in the currency of `from`, or of `to` with no `from`),
-             toAmount? (what arrives in `to`, or in the asset's currency on upkeep,
-                        when the currencies differ),
-             asset? (the asset a "spend" was upkeep of),
+             toAmount? (what arrives in `to`, or in the asset's or group's currency on its
+                        cost, when the currencies differ),
+             asset? (the asset a "spend" was upkeep of, or the group that shares the cost),
              category?, name, notes, updated, spread?,
              split?, parts?: [{ category, amount }],   — a completed split's transaction
              orig?: { cur, amount, rate }, expr? }]
@@ -99,6 +101,18 @@
       account("sample-bike", "asset", "City bike", "brown", "Getting around", "2026-12-10", {
         market: { price: 520, date: "2026-12-10" },
       }),
+      account("sample-cameras", "collection", "Cameras", "indigo", "Weekend walks", "2026-10-12"),
+      account("sample-rangefinder", "asset", "Rangefinder", "indigo", "", "2026-12-10", {
+        collection: "sample-cameras",
+        market: { price: 560, date: "2026-12-10" },
+      }),
+      account("sample-compact", "asset", "Compact camera", "gray", "", "2026-12-10", {
+        collection: "sample-cameras",
+        market: { price: 200, date: "2026-12-10" },
+      }),
+      account("sample-folding", "asset", "Folding camera", "brown", "", "2026-10-20", {
+        collection: "sample-cameras",
+      }),
     ],
     moves: [
       move("sample-start-main", "adjust", "2026-10-01", 4000, {
@@ -142,6 +156,28 @@
         asset: "sample-bike",
         name: "Bike service",
         category: "Maintenance",
+      }),
+      move("buy-sample-rangefinder", "buy", "2026-10-12", 480, {
+        from: "sample-savings",
+        to: "sample-rangefinder",
+      }),
+      move("buy-sample-compact", "buy", "2026-10-15", 220, {
+        from: "sample-savings",
+        to: "sample-compact",
+      }),
+      move("buy-sample-folding", "buy", "2026-10-20", 150, {
+        from: "sample-savings",
+        to: "sample-folding",
+      }),
+      move("end-sample-folding", "sell", "2026-12-08", 190, {
+        from: "sample-folding",
+        to: "sample-savings",
+      }),
+      move("sample-film", "spend", "2026-12-09", 24, {
+        from: "sample-main",
+        asset: "sample-cameras",
+        name: "Film",
+        category: "Fun",
       }),
       move("sample-salary", "income", "2026-12-01", 2400, {
         to: "sample-main",
