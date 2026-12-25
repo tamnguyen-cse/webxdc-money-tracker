@@ -1,6 +1,6 @@
 # Account list and asset groups: requirements
 
-Date: 2026-12-26 · Status: draft, waiting for approval
+Date: 2026-12-26 · Status: approved 2026-12-26
 
 Replaces, in `accounts-redesign-requirements.md`, the layout of Daily and Finances and the place of
 assets in Finances. Its account types, money rules and data model still apply, with the additions
@@ -86,6 +86,9 @@ Household  Fund               €1,250
   offers today: every wallet and fund's transactions, archived accounts included, search, the
   filters Type, Account, Category and Month, Sort, and the totals line.
 - It has no add button: a transaction is added in an account.
+- **It lists only money that moved through a wallet or fund**, as Daily does today. A deal's entry
+  "Not from an account", an asset "Already owned", a charge and a lost asset are not in it; they
+  are on their deal's or asset's page. A short note under the list says so, and so does Help.
 - Opening a transaction and going back returns to this page, with its search, filters and scroll
   position kept. The same holds after editing or deleting the transaction.
 
@@ -220,7 +223,8 @@ Each step leaves a working app.
 
 - Heroes match the other apps; accounts are a vertical list; transactions are added inside an
   account, with quick add for the default one.
-- Searching all transactions lives in Summary.
+- Searching all transactions lives in Summary. Records that used no wallet or fund stay out of it,
+  with a note to say so.
 - Assets are kept apart from loans, debts and investments.
 - Assets can be grouped, to see what a collection cost and gained, shared costs included.
 
