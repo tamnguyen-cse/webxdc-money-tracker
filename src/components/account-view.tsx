@@ -170,21 +170,23 @@ function MonthSpending({ ctx, a }: { ctx: Ctx; a: Account }) {
   );
 }
 
+/** Deletes or archives an account once confirmed; `onDone` runs after it is gone. */
+export async function runDeleteAccount(ctx: Ctx, a: Account, onDone?: () => void): Promise<void> {
+  const picked = await askRemoval({
+    name: a.name,
+    archived: !!a.archived,
+    deleteProblem: deleteProblem(ctx.data, a.id),
+    archiveProblem: archiveProblem(ctx.data, a.id),
+  });
+  if (!picked) return;
+  onDone?.();
+  ctx.change((s) =>
+    picked === "archive" ? archiveAccount(s, a.id, today()) : removeAccount(s, a.id),
+  );
+  ctx.notify(picked === "archive" ? "Account archived" : "Account deleted");
+}
+
 function accountActions(ctx: Ctx, a: Account) {
-  const remove = async () => {
-    const picked = await askRemoval({
-      name: a.name,
-      archived: !!a.archived,
-      deleteProblem: deleteProblem(ctx.data, a.id),
-      archiveProblem: archiveProblem(ctx.data, a.id),
-    });
-    if (!picked) return;
-    ctx.go(null);
-    ctx.change((s) =>
-      picked === "archive" ? archiveAccount(s, a.id, today()) : removeAccount(s, a.id),
-    );
-    ctx.notify(picked === "archive" ? "Account archived" : "Account deleted");
-  };
   const restore = () => {
     ctx.change((s) => {
       delete accountById(s, a.id)?.archived;
@@ -197,7 +199,7 @@ function accountActions(ctx: Ctx, a: Account) {
     });
     ctx.notify("Default account changed");
   };
-  return { remove, restore, makeDefault };
+  return { restore, makeDefault };
 }
 
 /** The account's own entries of the ⋯ menu; an archived one is restored first. */
@@ -232,7 +234,9 @@ function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
       title={a.name}
       {...(a.archived ? { onRestore: act.restore } : { onEdit: edit })}
       actions={ownActions(ctx, a, act.makeDefault)}
-      {...(canAskDelete(ctx, a) ? { onDelete: () => void act.remove() } : {})}
+      {...(canAskDelete(ctx, a)
+        ? { onDelete: () => void runDeleteAccount(ctx, a, () => ctx.go(null)) }
+        : {})}
       onClose={() => ctx.go(null)}
     >
       {a.archived && (

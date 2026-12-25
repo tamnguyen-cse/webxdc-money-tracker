@@ -24,7 +24,7 @@ const TYPES: { value: MoveType; label: string }[] = [
   { value: "move", label: "Move" },
 ];
 
-export type MoveSort = "newest" | "oldest";
+type MoveSort = "newest" | "oldest";
 const SORTS = [
   { value: "newest", label: "Newest first" },
   { value: "oldest", label: "Oldest first" },
@@ -58,7 +58,7 @@ type FiltersProps = {
   onReset: () => void;
 };
 
-export function Filters({ data, account, f, set, sort, onSort, changed, onReset }: FiltersProps) {
+function Filters({ data, account, f, set, sort, onSort, changed, onReset }: FiltersProps) {
   const options = filterOptions(data, account);
   return (
     <>
