@@ -7,7 +7,7 @@
 import type { ReactNode } from "react";
 
 import { BackMenu } from "@/ui/back-popups";
-import { TINTED_FILL } from "@/ui/glass";
+import { TINTED, TINTED_FILL } from "@/ui/glass";
 import { FilterIcon, PlusIcon, SearchIcon } from "@/ui/icons";
 import { GlassButton, GlassCard } from "@/components/liquid-glass";
 import { GlassInput } from "@/components/liquid-glass/glass-input";
@@ -136,6 +136,8 @@ export function TabHero({
  * The hero's tools: search, the utilities menu (`menu` holds its groups) and New. Search and New
  * are clear glass like the card. The menu's trigger stays filled (`data-glass-fill`): the list it
  * opens takes the trigger's colour, and a clear list showed the cards under it through its rows.
+ * On a record's page (`onPage`) search and New are filled too: a flat page gives clear glass
+ * nothing to bend.
  */
 export function ListTools({
   query,
@@ -145,6 +147,7 @@ export function ListTools({
   menuChanged,
   newLabel,
   onNew,
+  onPage = false,
 }: {
   query: string;
   onQuery: (q: string) => void;
@@ -156,11 +159,16 @@ export function ListTools({
   newLabel: string;
   /** Null on the archive shelf, where nothing new goes: no +. */
   onNew: (() => void) | null;
+  /** On a record's page rather than on a tab's colour band. */
+  onPage?: boolean;
 }) {
+  const material = onPage ? "tinted" : "clear";
+  const fill = onPage ? TINTED : "";
   return (
     <div className="flex items-center gap-2">
       <GlassInput
         size="lg"
+        material={material}
         type="search"
         aria-label={searchLabel}
         placeholder={`${searchLabel}…`}
@@ -168,7 +176,7 @@ export function ListTools({
         start={<SearchIcon />}
         value={query}
         onValueChange={onQuery}
-        className="min-w-0 flex-1"
+        className={`min-w-0 flex-1 ${fill}`}
       />
       <BackMenu>
         <GlassMenuTrigger
@@ -190,10 +198,11 @@ export function ListTools({
       {onNew && (
         <GlassButton
           size="lg"
+          material={material}
           data-act="new"
           aria-label={newLabel}
           icon={<PlusIcon />}
-          className="w-12 !px-0"
+          className={`w-12 !px-0 ${fill}`}
           onClick={onNew}
         />
       )}

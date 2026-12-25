@@ -154,6 +154,7 @@ export function MoveList({ ctx, account = "" }: { ctx: Ctx; account?: string }) 
         menuChanged={changed}
         newLabel="New transaction"
         onNew={null}
+        onPage
       />
       {list.length > 0 && narrowed && (
         <p className="px-1 text-sm text-neutral-500">

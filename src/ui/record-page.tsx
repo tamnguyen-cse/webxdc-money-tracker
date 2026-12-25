@@ -181,6 +181,8 @@ type RecordPageProps = {
   title: string;
   /** Edit; an archived record offers Restore in its place. */
   onEdit?: () => void;
+  /** Label for the main bar button when `onEdit` is used (defaults to "Edit"). */
+  editLabel?: string;
   onRestore?: () => void;
   /** The record's own actions, first in the ⋯ menu. */
   actions?: readonly PageAction[];
@@ -232,7 +234,17 @@ function MoreMenu({
  * it is opening it. Keys: E or Enter edit, D duplicate, ⌘⌫ delete, Esc back.
  */
 export function RecordPage(props: RecordPageProps) {
-  const { crumb, title, onEdit, onRestore, onDuplicate, onDelete, onClose, children } = props;
+  const {
+    crumb,
+    title,
+    onEdit,
+    editLabel = "Edit",
+    onRestore,
+    onDuplicate,
+    onDelete,
+    onClose,
+    children,
+  } = props;
   const body = useRef<HTMLDivElement>(null);
   usePageKeys(body, (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -263,7 +275,7 @@ export function RecordPage(props: RecordPageProps) {
         <>
           {main && (
             <GlassButton material="tinted" className={TINTED} onClick={main}>
-              {onRestore ? "Restore" : "Edit"}
+              {onRestore ? "Restore" : editLabel}
             </GlassButton>
           )}
           <MoreMenu {...props} />
