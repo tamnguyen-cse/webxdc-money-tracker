@@ -442,3 +442,13 @@ describe("the Finances band", () => {
     });
   });
 });
+
+it("counts an overdue investment apart from overdue loans", () => {
+  const s = full();
+  s.accounts.push({ ...bike("investment"), id: "inv", currency: "EUR" });
+  writeEntry(s, "inv", { ...lend, id: "i1" }, { account: "bank", amount: 2000 });
+  const before = loanTotals(dealsOf(full()), { USD: 1.25 }, "EUR", "2026-12-26");
+  const t = loanTotals(dealsOf(s), { USD: 1.25 }, "EUR", "2026-12-26");
+  expect(before).toMatchObject({ overdueInvested: 0 });
+  expect(t).toMatchObject({ overdue: before.overdue, overdueInvested: 1 });
+});

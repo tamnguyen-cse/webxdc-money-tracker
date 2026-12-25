@@ -343,7 +343,7 @@ function AssetPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
     });
     ctx.notify("Asset restored");
   };
-  const home = crumbOf(ctx.data, under, "Finances");
+  const home = crumbOf(ctx.data, under, "Assets");
   return (
     <RecordPage
       crumb={a.archived ? `${home} / Archive` : home}

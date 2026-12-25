@@ -213,7 +213,7 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
 
   return (
     <EditorPage
-      crumb={id ? "Finances / Edit" : "Finances / New"}
+      crumb={id ? "Assets / Edit" : "Assets / New"}
       dirty={dirty}
       onSave={save}
       onClose={leave}

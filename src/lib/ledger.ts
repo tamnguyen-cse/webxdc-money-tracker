@@ -78,7 +78,9 @@ export function splitsOwing(state: AppState, rates: Rates | null): { owed: numbe
 export type LoanTotals = {
   owedToYou: number;
   youOwe: number;
+  /** Loans and debts only. */
   overdue: number;
+  overdueInvested: number;
   putIn: number;
   returns: number;
   worth: number;
@@ -87,7 +89,7 @@ export type LoanTotals = {
 
 /**
  * The Finances band over the live loans, in minor units of `to`: what you are owed and owe, how
- * many loans are overdue on `asOf`, and what investments put in, returned (interest received)
+ * many loans and how many investments are overdue on `asOf`, and what investments put in, returned (interest received)
  * and are worth now (everything still owed on them). A loan with no rate to `to` is left out
  * and counted in `missing`; a pawn debt closed by its asset's loss is owed no more.
  */
@@ -96,6 +98,7 @@ export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: st
     owedToYou: 0,
     youOwe: 0,
     overdue: 0,
+    overdueInvested: 0,
     putIn: 0,
     returns: 0,
     worth: 0,
@@ -110,7 +113,7 @@ export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: st
       out.missing++;
       continue;
     }
-    if (l.kind !== "invested" && st.overdueCount > 0) out.overdue++;
+    if (st.overdueCount > 0) out[l.kind === "invested" ? "overdueInvested" : "overdue"]++;
     if (l.kind === "lent") out.owedToYou += owed;
     else if (l.kind === "borrowed") out.youOwe += owed;
     else {

@@ -1,6 +1,5 @@
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 
-import { AssetRow } from "@/components/asset-row";
 import { FinancesWarnings } from "@/components/finances-warnings";
 import { HandCoinsIcon } from "@/components/icons";
 import {
@@ -15,18 +14,16 @@ import {
   emptyText,
 } from "@/components/list-filters";
 import { KindPill, dealStatus, pawnWords, runDeleteLoan } from "@/components/loan-view";
-import { assetsOf } from "@/lib/assets";
 import { dealState, dealsOf } from "@/lib/deals";
-import { type AssetTotals, type LoanTotals, assetTotals, loanTotals } from "@/lib/ledger";
+import { type LoanTotals, loanTotals } from "@/lib/ledger";
 import { type LoanState, owedNow, shortDate } from "@/lib/loans";
 import { type AppState, type Loan, type LoanKind, live, plural, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
-import type { Ctx, Nav } from "@/lib/nav";
+import type { Ctx } from "@/lib/nav";
 import { LAYOUT_KEY } from "@/lib/storage";
 import {
   EmptyPanel,
   GlassMenuSeparator,
-  GlassTabs,
   GrowingList,
   LayoutFilter,
   type ListLayout,
@@ -37,31 +34,7 @@ import {
   useListLayout,
 } from "@/ui";
 
-type Section = "loans" | "investments" | "assets";
-type Which = "all" | "lent" | "borrowed";
-
-type SectionText = { tab: string; noun: string; kicker: string };
-const SECTIONS: Record<Section, SectionText> = {
-  loans: {
-    tab: "Loans",
-    noun: "loan",
-    kicker: "Your loans",
-  },
-  investments: {
-    tab: "Investments",
-    noun: "investment",
-    kicker: "Your investments",
-  },
-  assets: {
-    tab: "Assets",
-    noun: "asset",
-    kicker: "Your assets",
-  },
-};
-const TABS = (Object.keys(SECTIONS) as Section[]).map((value) => ({
-  value,
-  label: SECTIONS[value].tab,
-}));
+export type Which = "all" | LoanKind;
 
 /** The person when the deal has a name, its asset, the next due date; else when it started. */
 function rowLine(s: AppState, loan: Loan, st: LoanState, asOf: string): string {
@@ -101,26 +74,16 @@ function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
   );
 }
 
-const WHICH = [
+const KINDS: { value: LoanKind; label: string }[] = [
   { value: "lent", label: "Lent" },
   { value: "borrowed", label: "Borrowed" },
+  { value: "invested", label: "Invested" },
 ];
 
 type FilterState = { which: Which; shelf: boolean; sort: NameSort };
 const DEFAULTS: FilterState = { which: "all", shelf: false, sort: "name" };
 
-function FinanceFilters({
-  byKind,
-  f,
-  set,
-  changed,
-  active,
-  archived,
-  layout,
-  onLayout,
-}: {
-  /** Offers Lent and Borrowed. */
-  byKind: boolean;
+type FiltersProps = {
   f: FilterState;
   set: (patch: Partial<FilterState>) => void;
   changed: boolean;
@@ -128,7 +91,9 @@ function FinanceFilters({
   archived: number;
   layout: ListLayout;
   onLayout: (layout: ListLayout) => void;
-}) {
+};
+
+function Filters({ f, set, changed, active, archived, layout, onLayout }: FiltersProps) {
   return (
     <>
       <ShowFilter
@@ -138,15 +103,13 @@ function FinanceFilters({
         shelved={`Archive (${archived})`}
       />
       <GlassMenuSeparator />
-      {byKind && (
-        <SubFilter
-          label="Kind"
-          all="All kinds"
-          value={f.which === "all" ? "" : f.which}
-          options={WHICH}
-          onPick={(v) => set({ which: (v || "all") as Which })}
-        />
-      )}
+      <SubFilter
+        label="Kind"
+        all="All kinds"
+        value={f.which === "all" ? "" : f.which}
+        options={KINDS}
+        onPick={(v) => set({ which: (v || "all") as Which })}
+      />
       <SortFilter value={f.sort} options={NAME_SORTS} onPick={(sort) => set({ sort })} />
       <LayoutFilter value={layout} onPick={onLayout} />
       <ResetFilters changed={changed} onReset={() => set(DEFAULTS)} />
@@ -175,28 +138,33 @@ function investmentStats(t: LoanTotals, nextPayout: string | undefined, cur: Cur
   ];
 }
 
-const assetStats = (t: AssetTotals, cur: Cur) => [
-  { value: dash(t.paid, cur), label: "paid for them" },
-  { value: t.pawned ? String(t.pawned) : "—", label: "pawned" },
-];
+/** The band's figures: over every kind, or the ones of the kind that is chosen. */
+export function financeStats(
+  which: Which,
+  t: LoanTotals,
+  nextPayout: string | undefined,
+  cur: Cur,
+  asOf: string,
+) {
+  if (which === "invested") return investmentStats(t, nextPayout, cur, asOf);
+  if (which !== "all") return loanStats(t, cur);
+  const overdue = t.overdue + t.overdueInvested;
+  return [
+    { value: dash(t.owedToYou, cur), label: "owed to you" },
+    { value: dash(t.youOwe, cur), label: "you owe" },
+    { value: dash(t.putIn, cur), label: "invested" },
+    { value: overdue ? String(overdue) : "—", label: "overdue" },
+  ];
+}
 
 type Counts = { count: number; archived: number; missing: number };
 
-/**
- * The line under the title; `nothing` when Finances holds no record at all. The band cuts a long
- * line short, so what an asset's figure leaves out comes before the archived ones.
- */
-export function summaryLine(section: Section, nothing: boolean, c: Counts): string {
-  if (nothing) return "What you lend, owe, invest in and own";
-  const count = plural(c.count, SECTIONS[section].noun);
+/** The line under the title. */
+export function summaryLine(c: Counts): string {
+  if (!c.count && !c.archived) return "What you lend, owe and invest";
   const archived = c.archived ? `${c.archived} archived` : "";
-  if (section === "assets") {
-    const have = c.missing === 1 ? "has" : "have";
-    const missing = c.missing ? `${plural(c.missing, "price")} ${have} no rate` : "";
-    return [count, missing, archived].filter(Boolean).join(" · ");
-  }
   const missing = c.missing ? `${c.missing} left out (no exchange rate yet)` : "";
-  return [count, archived, missing].filter(Boolean).join(" · ");
+  return [plural(c.count, "deal"), archived, missing].filter(Boolean).join(" · ");
 }
 
 function earliestNext(loans: Loan[], asOf: string): string | undefined {
@@ -206,87 +174,36 @@ function earliestNext(loans: Loan[], asOf: string): string | undefined {
     .sort()[0];
 }
 
-/** What + opens: a deal of the kind the section and the Kind filter show, or an asset. */
-function newRecord(section: Section, which: Which): Nav {
-  if (section === "assets") return { kind: "asset-edit", id: null };
-  const lending = which === "borrowed" ? "borrowed" : "lent";
-  const kind0: LoanKind = section === "investments" ? "invested" : lending;
-  return { kind: "loan-edit", id: null, fromView: false, kind0 };
+const named = (l: Loan) => ({ name: l.name || l.person, updated: l.updated });
+
+function visible(deals: Loan[], f: FilterState, q: string): Loan[] {
+  const needle = q.trim().toLowerCase();
+  return deals
+    .filter((l) => !!l.archived === f.shelf)
+    .filter((l) => f.which === "all" || l.kind === f.which)
+    .filter((l) => `${l.person} ${l.name || ""} ${l.notes}`.toLowerCase().includes(needle))
+    .sort((a, b) => BY_NAME_SORT[f.sort](named(a), named(b)));
 }
 
-/** One record of a section, whichever kind: what the filters read and its row. */
-type Item = {
-  id: string;
-  archived?: string;
-  name: string;
-  updated: string;
-  words: string;
-  kind?: LoanKind;
-  row: () => ReactNode;
-};
-
-function dealItem(l: Loan, ctx: Ctx, asOf: string): Item {
-  return {
-    id: l.id,
-    archived: l.archived,
-    name: l.name || l.person,
-    updated: l.updated,
-    words: `${l.person} ${l.name || ""} ${l.notes}`,
-    kind: l.kind,
-    row: () => <LoanRow loan={l} ctx={ctx} asOf={asOf} />,
-  };
-}
-
-/** The section's records and its band: figures and how many had no rate. */
-function sectionOf(ctx: Ctx, section: Section, asOf: string) {
-  const { data, rates } = ctx;
-  const cur = data.settings.currency;
-  if (section === "assets") {
-    const t = assetTotals(data, rates, cur, asOf);
-    const items = assetsOf(data).map((a): Item => ({
-      id: a.id,
-      archived: a.archived,
-      name: a.name,
-      updated: a.updated,
-      words: `${a.name} ${a.purpose}`,
-      row: () => <AssetRow asset={a} ctx={ctx} asOf={asOf} />,
-    }));
-    return { items, stats: assetStats(t, cur), missing: t.missing };
-  }
-  const investing = section === "investments";
-  const all = dealsOf(data);
-  const deals = all.filter((l) => (l.kind === "invested") === investing);
-  const t = loanTotals(all, rates, cur, asOf);
-  const stats = investing
-    ? investmentStats(t, earliestNext(deals, asOf), cur, asOf)
-    : loanStats(t, cur);
-  return { items: deals.map((l) => dealItem(l, ctx, asOf)), stats, missing: t.missing };
-}
-
-function visible(items: Item[], f: FilterState & { needle: string }): Item[] {
-  return items
-    .filter((x) => !!x.archived === f.shelf)
-    .filter((x) => f.which === "all" || x.kind === f.which)
-    .filter((x) => !f.needle || x.words.toLowerCase().includes(f.needle))
-    .sort(BY_NAME_SORT[f.sort]);
-}
-
-const isEmpty = (s: AppState): boolean => !dealsOf(s).length && !assetsOf(s).length;
-
+/** The Finances tab: loans, debts and investments, as one list. */
 export function FinancesView({ ctx }: { ctx: Ctx }) {
-  const [section, setSection] = useState<Section>("loans");
   const [q, setQ] = useState("");
   const [f, setF] = useState(DEFAULTS);
   const [layout, setLayout] = useListLayout(LAYOUT_KEY);
-  const { items, stats, missing } = sectionOf(ctx, section, today());
-  const byKind = section === "loans";
-  const which = byKind ? f.which : "all";
-  const { shelf, sort } = f;
-  const { noun, kicker } = SECTIONS[section];
-  const count = live(items).length;
-  const archived = items.length - count;
-  const list = visible(items, { shelf, which, sort, needle: q.trim().toLowerCase() });
-  const changed = shelf || which !== "all" || sort !== DEFAULTS.sort;
+  const asOf = today();
+  const cur = ctx.data.settings.currency;
+  const deals = dealsOf(ctx.data);
+  const totals = loanTotals(deals, ctx.rates, cur, asOf);
+  const payout = earliestNext(
+    deals.filter((l) => l.kind === "invested"),
+    asOf,
+  );
+  const count = live(deals).length;
+  const archived = deals.length - count;
+  const list = visible(deals, f, q);
+  const filtered = f.which !== "all";
+  const changed = f.shelf || filtered || f.sort !== DEFAULTS.sort;
+  const kind0: LoanKind = f.which === "all" ? "lent" : f.which;
 
   return (
     <>
@@ -294,34 +211,23 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         tone="violet"
         icon={<HandCoinsIcon />}
         title="Finances"
-        summary={summaryLine(section, isEmpty(ctx.data), { count, archived, missing })}
-        kicker={shelf ? "Archive" : kicker}
+        summary={summaryLine({ count, archived, missing: totals.missing })}
+        kicker={f.shelf ? "Archive" : "Your deals"}
         stats={
-          shelf
+          f.shelf
             ? [
                 { value: String(archived), label: "archived" },
                 { value: String(count), label: "active" },
               ]
-            : stats
+            : financeStats(f.which, totals, payout, cur, asOf)
         }
       >
-        <FinancesWarnings ctx={ctx} />
-        <GlassTabs
-          aria-label="Finances section"
-          value={section}
-          onValueChange={(v) => {
-            setSection(v);
-            setF((x) => ({ ...x, shelf: false }));
-          }}
-          options={TABS}
-        />
         <ListTools
           query={q}
           onQuery={setQ}
-          searchLabel={`Search ${noun}s`}
+          searchLabel="Search deals"
           menu={
-            <FinanceFilters
-              byKind={byKind}
+            <Filters
               f={f}
               set={(patch) => setF((x) => ({ ...x, ...patch }))}
               changed={changed}
@@ -332,23 +238,24 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
             />
           }
           menuChanged={changed}
-          newLabel={`New ${noun}`}
-          onNew={shelf ? null : () => ctx.go(newRecord(section, which))}
+          newLabel="New deal"
+          onNew={
+            f.shelf ? null : () => ctx.go({ kind: "loan-edit", id: null, fromView: false, kind0 })
+          }
         />
       </TabHero>
+      <FinancesWarnings ctx={ctx} />
       {list.length === 0 ? (
-        <EmptyPanel>
-          {emptyText(`${noun}s`, { query: q, filtered: which !== "all", shelf })}
-        </EmptyPanel>
+        <EmptyPanel>{emptyText("deals", { query: q, filtered, shelf: f.shelf })}</EmptyPanel>
       ) : (
         <GrowingList
           items={list}
           step={STEP}
-          resetKey={[section, q, which, shelf, sort].join("|")}
+          resetKey={JSON.stringify([q, f])}
           layout={layout}
-          keyOf={(x) => x.id}
+          keyOf={(l) => l.id}
         >
-          {(x) => x.row()}
+          {(l) => <LoanRow loan={l} ctx={ctx} asOf={asOf} />}
         </GrowingList>
       )}
     </>

@@ -38,7 +38,7 @@ export function assetLine(s: AppState, a: Account, asOf: string): string {
   return line || (bought && !end ? `since ${shortDate(bought, asOf)}` : "");
 }
 
-/** An asset's card in the Finances list; it opens the asset's page. */
+/** An asset's card in the Assets list; it opens the asset's page. */
 export function AssetRow({ asset, ctx, asOf }: { asset: Account; ctx: Ctx; asOf: string }) {
   const { text, colour } = ASSET_STATUS[assetState(ctx.data, asset, asOf).status];
   const line = assetLine(ctx.data, asset, asOf);

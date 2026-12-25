@@ -26,6 +26,13 @@ export const HandCoinsIcon = () => (
   </Line>
 );
 
+export const KeyIcon = () => (
+  <Line>
+    <circle cx="8" cy="15.5" r="4.5" />
+    <path d="M11.2 12.3 20 3.5M16 7.5l3 3M13.5 10l2 2" />
+  </Line>
+);
+
 export const ChartIcon = () => (
   <Line>
     <path d="M4 19.5h16" />

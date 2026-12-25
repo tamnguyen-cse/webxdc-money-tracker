@@ -6,12 +6,13 @@ import { AssetEditor } from "@/components/asset-editor";
 import { AssetEntryEditor } from "@/components/asset-entry-sheet";
 import { AssetPricePane } from "@/components/asset-price";
 import { AssetView } from "@/components/asset-view";
+import { AssetsView } from "@/components/assets-view";
 import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
 import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
-import { ChartIcon, HandCoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
+import { ChartIcon, HandCoinsIcon, KeyIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
 import { LedgerView } from "@/components/ledger-view";
 import { LoanEditor } from "@/components/loan-editor";
@@ -46,12 +47,13 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "daily" | "finances" | "splits" | "summary";
+type Tab = "daily" | "finances" | "assets" | "splits" | "summary";
 
 /* Settings is the gear in the title bar, not a tab. */
 const TABS: readonly { value: Tab; label: string; icon: ReactNode }[] = [
   { value: "daily", label: "Daily", icon: <WalletIcon /> },
   { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
+  { value: "assets", label: "Assets", icon: <KeyIcon /> },
   { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
 ];
@@ -200,6 +202,7 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
 const VIEWS: Record<Tab, (props: { ctx: Ctx }) => ReactNode> = {
   daily: DailyView,
   finances: FinancesView,
+  assets: AssetsView,
   splits: SplitsView,
   summary: SummaryView,
 };
