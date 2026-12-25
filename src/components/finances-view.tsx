@@ -22,15 +22,19 @@ import { type LoanState, owedNow, shortDate } from "@/lib/loans";
 import { type AppState, type Loan, type LoanKind, live, plural, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
+import { LAYOUT_KEY } from "@/lib/storage";
 import {
   EmptyPanel,
   GlassMenuSeparator,
   GlassTabs,
   GrowingList,
+  LayoutFilter,
+  type ListLayout,
   ListTools,
   Pill,
   RowCard,
   TabHero,
+  useListLayout,
 } from "@/ui";
 
 type Section = "loans" | "investments" | "assets";
@@ -112,6 +116,8 @@ function FinanceFilters({
   changed,
   active,
   archived,
+  layout,
+  onLayout,
 }: {
   /** Offers Lent and Borrowed. */
   byKind: boolean;
@@ -120,6 +126,8 @@ function FinanceFilters({
   changed: boolean;
   active: number;
   archived: number;
+  layout: ListLayout;
+  onLayout: (layout: ListLayout) => void;
 }) {
   return (
     <>
@@ -140,6 +148,7 @@ function FinanceFilters({
         />
       )}
       <SortFilter value={f.sort} options={NAME_SORTS} onPick={(sort) => set({ sort })} />
+      <LayoutFilter value={layout} onPick={onLayout} />
       <ResetFilters changed={changed} onReset={() => set(DEFAULTS)} />
     </>
   );
@@ -268,6 +277,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
   const [section, setSection] = useState<Section>("loans");
   const [q, setQ] = useState("");
   const [f, setF] = useState(DEFAULTS);
+  const [layout, setLayout] = useListLayout(LAYOUT_KEY);
   const { items, stats, missing } = sectionOf(ctx, section, today());
   const byKind = section === "loans";
   const which = byKind ? f.which : "all";
@@ -317,6 +327,8 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
               changed={changed}
               active={count}
               archived={archived}
+              layout={layout}
+              onLayout={setLayout}
             />
           }
           menuChanged={changed}
@@ -333,6 +345,7 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
           items={list}
           step={STEP}
           resetKey={[section, q, which, shelf, sort].join("|")}
+          layout={layout}
           keyOf={(x) => x.id}
         >
           {(x) => x.row()}

@@ -13,6 +13,7 @@ import {
 } from "react";
 
 import { CloseIcon } from "@/ui/icons";
+import { LAYOUT_GRID, type ListLayout } from "@/ui/layout";
 
 /** How far below the screen the end of the list may be before more rows are drawn. */
 const AHEAD = "800px";
@@ -54,11 +55,15 @@ export function useGrowing<T>(
   return { shown: items.slice(0, count), end };
 }
 
-/** `RowCard`s in one column, drawn `step` at a time as the end comes near. */
+/**
+ * `RowCard`s drawn `step` at a time as the end comes near: in one column, or on a wide screen as
+ * `layout` says.
+ */
 export function GrowingList<T>({
   items,
   step,
   resetKey,
+  layout = "list",
   keyOf,
   children,
 }: {
@@ -67,13 +72,15 @@ export function GrowingList<T>({
   step: number;
   /** Changes with the search, filters and sort. */
   resetKey: string;
+  /** From `useListLayout`. Left out where rows must line up, such as amounts and dates. */
+  layout?: ListLayout;
   keyOf: (item: T) => Key;
   children: (item: T) => ReactNode;
 }) {
   const { shown, end } = useGrowing(items, step, resetKey);
   return (
     <>
-      <ul className="flex flex-col gap-2">
+      <ul className={`grid grid-cols-[minmax(0,1fr)] gap-2 ${LAYOUT_GRID[layout]}`}>
         {shown.map((item) => (
           <li key={keyOf(item)} className="group relative">
             {children(item)}
@@ -108,7 +115,7 @@ export function RowCard({
         type="button"
         data-row=""
         onClick={onOpen}
-        className="flex w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 pr-12 text-left shadow-sm outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-[#3291FF] dark:bg-neutral-900 dark:hover:bg-neutral-800"
+        className="flex h-full w-full min-w-0 cursor-pointer flex-col gap-1.5 rounded-2xl bg-white px-4 py-3.5 pr-12 text-left shadow-sm outline-none hover:bg-neutral-50 focus-visible:ring-2 focus-visible:ring-[#3291FF] dark:bg-neutral-900 dark:hover:bg-neutral-800"
       >
         {children}
       </button>

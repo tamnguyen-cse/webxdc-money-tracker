@@ -11,7 +11,7 @@ numbers, no syncing with a bank.
 
 - style: liquid-glass
 - library: bilalgursen/liquid-glass@581f1af
-- stamp: 2026-12-25.2
+- stamp: 2026-12-25.3
 
 The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
 `src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's
@@ -237,6 +237,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   by a deal or an asset have no Edit.
 - Entries inside a record (expenses, payments, a deal's history, a sale or loss) are deleted by the
   ✕ on their line of the page, never from their form.
+- Finances and Splits offer Layout on a wide screen (`useListLayout`, `LAYOUT_KEY`). Every list of
+  transactions stays in one column at any width, so amounts and dates line up.
 - A form reports what is wrong by field (`Errors`): Save marks every bad field and stays open.
   Something that belongs to no field shows as `FormError`.
 - Files are kebab-case. Imports use the `@/` alias, never `../`.

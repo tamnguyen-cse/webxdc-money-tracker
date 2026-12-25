@@ -27,6 +27,11 @@ import { GlassSelect, Pill, TabHero } from "@/ui";
 /* Income and spending per month from what each move books (moving money between accounts books
    nothing). Everything in one currency, the main one unless picked here. */
 
+/* Panels side by side where the page is wide (`PAGE_COLUMN`): at its full width a chart fills the
+   screen. */
+const PANELS =
+  "grid grid-cols-[minmax(0,1fr)] items-start gap-3 [@media(min-width:768px)_and_(min-height:500px)]:grid-cols-2";
+
 function BarChart({ bars }: { bars: { x: string; y: number; label: string }[] }) {
   if (!bars.some((b) => b.y)) return <Hint>No spending yet.</Hint>;
   const W = 560;
@@ -286,24 +291,28 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
           </Hint>
         )}
         {noAccount && <Hint>{noAccount}</Hint>}
-        <Panel>
-          <SectionTitle>Spending by category · {monthName(m)}</SectionTitle>
-          <CategoryBars ctx={ctx} rows={bookingSpend(inMonth(m), cur, rates)} cur={cur} />
-        </Panel>
-        <Panel>
-          <SectionTitle>Spending · 12 months to {monthName(m)}</SectionTitle>
-          <BarChart bars={bars} />
-          {elsewhere > 0 && (
-            <Hint warn>
-              {plural(elsewhere, "transaction")} in the other months left out: no exchange rate to{" "}
-              {cur} yet.
-            </Hint>
-          )}
-          <MonthTable rows={table} fmt={fmt} />
-        </Panel>
+        <div className={PANELS}>
+          <Panel>
+            <SectionTitle>Spending by category · {monthName(m)}</SectionTitle>
+            <CategoryBars ctx={ctx} rows={bookingSpend(inMonth(m), cur, rates)} cur={cur} />
+          </Panel>
+          <Panel>
+            <SectionTitle>Spending · 12 months to {monthName(m)}</SectionTitle>
+            <BarChart bars={bars} />
+            {elsewhere > 0 && (
+              <Hint warn>
+                {plural(elsewhere, "transaction")} in the other months left out: no exchange rate to{" "}
+                {cur} yet.
+              </Hint>
+            )}
+            <MonthTable rows={table} fmt={fmt} />
+          </Panel>
+        </div>
         <ByDay ctx={ctx} month={m} />
-        <OpenSplits ctx={ctx} />
-        <DueSoon ctx={ctx} />
+        <div className={PANELS}>
+          <OpenSplits ctx={ctx} />
+          <DueSoon ctx={ctx} />
+        </div>
       </div>
     </>
   );

@@ -16,16 +16,19 @@ import { splitsOwing } from "@/lib/ledger";
 import { type Group, plural } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
+import { LAYOUT_KEY } from "@/lib/storage";
 import { groupMeta, myBalance, openSplits, peopleCount } from "@/lib/splits";
 import {
   type Colour,
   EmptyPanel,
   GlassMenuSeparator,
   GrowingList,
+  LayoutFilter,
   ListTools,
   Pill,
   RowCard,
   TabHero,
+  useListLayout,
 } from "@/ui";
 
 /** Where you stand in a split, as its pill. */
@@ -72,6 +75,7 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState("");
   const [shelf, setShelf] = useState(false);
   const [sort, setSort] = useState<NameSort>("name");
+  const [layout, setLayout] = useListLayout(LAYOUT_KEY);
   const { data, rates } = ctx;
   const cur = data.settings.currency;
   const active = openSplits(data).length;
@@ -122,6 +126,7 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
               />
               <GlassMenuSeparator />
               <SortFilter value={sort} options={NAME_SORTS} onPick={setSort} />
+              <LayoutFilter value={layout} onPick={setLayout} />
               <ResetFilters
                 changed={changed}
                 onReset={() => {
@@ -150,6 +155,7 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
           items={list}
           step={STEP}
           resetKey={`${q}|${shelf}|${sort}`}
+          layout={layout}
           keyOf={(g) => g.id}
         >
           {(g) => <GroupRow g={g} ctx={ctx} />}

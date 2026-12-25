@@ -30,6 +30,7 @@ import {
   GlassButton,
   GlassTabBar,
   GlassToaster,
+  PAGE_COLUMN,
   TINTED,
   TitleBar,
   isTyping,
@@ -236,7 +237,7 @@ export function App() {
     // Clipped sideways: a swipe's neighbour sits beside the page, and any width past the screen
     // makes a phone widen the layout, which drops the dock off screen.
     <div
-      className={`mx-auto min-h-dvh max-w-2xl overflow-x-clip px-4 pb-[calc(112px+env(safe-area-inset-bottom))] ${
+      className={`${PAGE_COLUMN} min-h-dvh overflow-x-clip px-4 pb-[calc(112px+env(safe-area-inset-bottom))] ${
         glassBar
           ? "pt-[calc(env(safe-area-inset-top)+20px)]"
           : "pt-[max(16px,env(safe-area-inset-top))]"
@@ -272,7 +273,7 @@ export function App() {
               </section>
             );
           })}
-          <section aria-label="Settings" hidden={!settings}>
+          <section aria-label="Settings" hidden={!settings} className="mx-auto max-w-2xl">
             <SettingsView ctx={ctx} />
           </section>
         </main>

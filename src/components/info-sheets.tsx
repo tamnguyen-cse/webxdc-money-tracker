@@ -42,7 +42,9 @@ const CHANGES = [
       "and down to close a page. Lists grow as you scroll and can be sorted. Delete also offers " +
       "Archive, and expenses, payments and history entries are deleted from their line on the " +
       "page. The tab bar shows names, long choices can be searched, and there are two more " +
-      "colors. Keyboard shortcuts are back.",
+      "colors. Keyboard shortcuts are back. Tablets and monitors use the width of the screen: " +
+      "loans, investments, assets and splits stand side by side, and Layout in the filter menu " +
+      "sets how many.",
   },
   {
     v: "3.0.0",

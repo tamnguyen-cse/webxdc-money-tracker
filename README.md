@@ -32,6 +32,8 @@ loans and things you own across currencies, in Liquid Glass UI.
   compared with each other.
 - **Summary:** Monthly income, spending, net, and savings rate, category breakdown, 12-month chart,
   daily calendar, loan payments due soon, and open splits.
+- **Wide screens:** On a tablet or a monitor the tabs use the width, and Finances and Splits show
+  cards side by side: Auto, List, Cards or, on a monitor, Gallery, in the filter menu.
 - **Settings** (the gear in the title bar): OS / Light / Dark theme, main currency and exchange
   rates, categories, JSON backup/restore, and erase.
 
