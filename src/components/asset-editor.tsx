@@ -16,7 +16,7 @@ import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { type Account, type AppState, keepExpr, keepOrig, today, uid } from "@/lib/model";
 import { type MoneyDraft, autoRate, moneyDraft, moneyResult } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, fromPage } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, underOf } from "@/lib/nav";
 import { type Colour, EditorPage, Rows, TitleField } from "@/ui";
 
 /** The choice of no account for a buy. */
@@ -195,7 +195,7 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const [tried, setTried] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
   const errors = assetErrors(ctx.data, draft, !id, ctx.rates);
-  const leave = () => ctx.go(fromPage(id ? { kind: "asset", id } : null, accountUnder(nav)));
+  const leave = () => ctx.go(fromPage(id ? { kind: "asset", id } : null, underOf(nav)));
 
   const save = () => {
     setTried(true);

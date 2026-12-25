@@ -42,7 +42,7 @@ import {
   moneyResult,
 } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, fromPage } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, underOf } from "@/lib/nav";
 import { BlockTitle, type Colour, EditorPage, Row, Rows, TitleField, ask } from "@/ui";
 
 type LoanDraft = {
@@ -261,12 +261,9 @@ function commit(ctx: Ctx, d: LoanDraft, id: string, original: Loan | undefined) 
  */
 export function closedEditor(value: EditNav, original: string | undefined): Nav {
   if (value.pawnOf) {
-    return fromPage(null, {
-      ...(value.account ? { account: value.account } : {}),
-      asset: value.pawnOf,
-    });
+    return fromPage(null, { ...underOf(value), asset: value.pawnOf });
   }
-  if (value.fromView && original) return fromPage({ kind: "loan", id: original }, value);
+  if (value.fromView && original) return fromPage({ kind: "loan", id: original }, underOf(value));
   return value.preset ? { kind: "account", id: value.preset.account } : null;
 }
 

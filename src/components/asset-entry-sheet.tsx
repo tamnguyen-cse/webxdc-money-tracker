@@ -31,7 +31,7 @@ import { type EntrySide, isUnredeemed } from "@/lib/deals";
 import { type Account, type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, fromPage, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, underOf, useLatest } from "@/lib/nav";
 import { FormDialog, Rows, confirmDelete } from "@/ui";
 
 type EntryKind = AssetEntry["kind"];
@@ -283,7 +283,7 @@ export function AssetEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     value,
   );
   const leave = () =>
-    ctx.go(fromPage(asset ? { kind: "asset", id: asset.id } : null, accountUnder(value)));
+    ctx.go(fromPage(asset ? { kind: "asset", id: asset.id } : null, underOf(value)));
 
   const save = () => {
     setTried(true);

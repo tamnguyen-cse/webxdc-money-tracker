@@ -1,7 +1,6 @@
-import { STEP } from "@/components/list-filters";
-import { MoveRow } from "@/components/move-row";
+import { MoveList } from "@/components/move-list";
 import { askRemoval } from "@/components/remove";
-import { Banner, Hint } from "@/components/ui";
+import { Banner, Hint, MainButton } from "@/components/ui";
 import {
   accountById,
   archiveAccount,
@@ -13,11 +12,11 @@ import {
   removeAccount,
 } from "@/lib/accounts";
 import { type Estimate, splitEstimate } from "@/lib/covering";
-import { NO_FILTER, bookingSpend, dailyBookings, dailyMoves } from "@/lib/ledger";
+import { NO_FILTER, bookingSpend, dailyBookings } from "@/lib/ledger";
 import { type Account, colourIn, plural, today } from "@/lib/model";
 import { type Cur, minor, moneyMinor, unitOf } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
-import { BlockTitle, GrowingList, type PageAction, Pill, RecordPage, Row, Rows } from "@/ui";
+import { BlockTitle, type PageAction, Pill, RecordPage, Row, Rows } from "@/ui";
 
 /** The account whose page shows: it stays under its own panes and what was opened from it. */
 export function accountPageId(n: Nav): string | null {
@@ -171,24 +170,6 @@ function MonthSpending({ ctx, a }: { ctx: Ctx; a: Account }) {
   );
 }
 
-function Transactions({ ctx, a }: { ctx: Ctx; a: Account }) {
-  const list = dailyMoves(ctx.data, { ...NO_FILTER, account: a.id });
-  return (
-    <>
-      <BlockTitle>Transactions</BlockTitle>
-      {list.length ? (
-        <div>
-          <GrowingList items={list} step={STEP} resetKey={a.id} keyOf={(m) => m.id}>
-            {(m) => <MoveRow ctx={ctx} m={m} account={a.id} />}
-          </GrowingList>
-        </div>
-      ) : (
-        <Hint>No transactions yet.</Hint>
-      )}
-    </>
-  );
-}
-
 function accountActions(ctx: Ctx, a: Account) {
   const remove = async () => {
     const picked = await askRemoval({
@@ -237,6 +218,14 @@ function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
   const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
   const after = estimateLines(estimate, balance, a.currency);
   const edit = () => ctx.go({ kind: "account-edit", id: a.id, fromView: true });
+  const add = () =>
+    ctx.go({
+      kind: "move-edit",
+      id: null,
+      fromView: false,
+      preset: { kind: "spend", from: a.id },
+      account: a.id,
+    });
   return (
     <RecordPage
       crumb={a.archived ? "Daily / Archive" : "Daily"}
@@ -261,8 +250,10 @@ function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
       />
       {after.note && <Hint>{after.note}</Hint>}
       {after.low && <Hint warn>Your share of splits would take this account below zero.</Hint>}
+      {!a.archived && <MainButton onClick={add}>Add transaction</MainButton>}
       <MonthSpending ctx={ctx} a={a} />
-      <Transactions ctx={ctx} a={a} />
+      <BlockTitle>Transactions</BlockTitle>
+      <MoveList ctx={ctx} account={a.id} />
     </RecordPage>
   );
 }

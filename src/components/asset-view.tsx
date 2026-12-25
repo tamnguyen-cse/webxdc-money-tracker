@@ -1,6 +1,7 @@
 import { runDeleteEnd } from "@/components/asset-entry-sheet";
 import { STEP } from "@/components/list-filters";
 import { MoveRow } from "@/components/move-row";
+import { crumbOf } from "@/components/move-sheets";
 import { askRemoval } from "@/components/remove";
 import { Banner, type EntryItem, EntryList, Hint, MainButton } from "@/components/ui";
 import { accountById, accountName, archiveAccount } from "@/lib/accounts";
@@ -23,7 +24,7 @@ import { moveSigned } from "@/lib/ledger";
 import { loanState, shortDate } from "@/lib/loans";
 import { type Account, type AppState, type Loan, type Move, today } from "@/lib/model";
 import { minor, money, moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, assetPageId, carried } from "@/lib/nav";
+import { type Ctx, type Nav, assetPageId, carried, underOf } from "@/lib/nav";
 import {
   BlockTitle,
   type Colour,
@@ -325,7 +326,7 @@ function mainAction(
 
 function AssetPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
   const asOf = today();
-  const under = accountUnder(nav && "account" in nav ? nav : null);
+  const { asset: _own, ...under } = underOf(nav);
   const at = carried(ctx, { ...under, asset: a.id });
   const leave = () => carried(ctx, under).go(null);
   const st = assetState(ctx.data, a, asOf);
@@ -342,7 +343,7 @@ function AssetPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
     });
     ctx.notify("Asset restored");
   };
-  const home = under.account ? accountName(ctx.data, under.account) : "Finances";
+  const home = crumbOf(ctx.data, under, "Finances");
   return (
     <RecordPage
       crumb={a.archived ? `${home} / Archive` : home}

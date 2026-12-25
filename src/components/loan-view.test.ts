@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dealCrumb, dealStatus, ownActions, pawnWords, statusNote } from "@/components/loan-view";
+import { dealStatus, ownActions, pawnWords, statusNote } from "@/components/loan-view";
 import { dealById, dealState } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import type { AppState } from "@/lib/model";
@@ -80,13 +80,5 @@ describe("a pawn debt", () => {
     expect(status(open)).toBe(undefined);
     expect(status(lost)).toBe("Not redeemed");
     expect(status({ ...lost, moves: [...lost.moves, paid] })).toBe("Paid off");
-  });
-});
-
-describe("dealCrumb", () => {
-  it("names the page Back returns to: the asset, else the account, else Finances", () => {
-    expect(dealCrumb(open, { asset: "x", account: "w" })).toBe("Bike");
-    expect(dealCrumb(open, { account: "w" })).toBe("Bank");
-    expect(dealCrumb(open, {})).toBe("Finances");
   });
 });

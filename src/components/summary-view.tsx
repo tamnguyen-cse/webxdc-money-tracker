@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
 import { SEARCH_CURRENCIES, curOptions } from "@/components/money-fields";
-import { Hint, Panel, SWATCH, SectionTitle } from "@/components/ui";
+import { Hint, MainButton, Panel, SWATCH, SectionTitle } from "@/components/ui";
 import { type Booking, bookings } from "@/lib/bookings";
 import { openDeals } from "@/lib/deals";
 import {
@@ -284,6 +284,7 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
         </div>
       </TabHero>
       <div className="flex flex-col gap-3">
+        <MainButton onClick={() => ctx.go({ kind: "ledger" })}>All transactions</MainButton>
         {t.missing > 0 && (
           <Hint warn>
             {plural(t.missing, "transaction")} this month left out: no exchange rate to {cur} yet.

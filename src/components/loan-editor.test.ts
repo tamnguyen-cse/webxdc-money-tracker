@@ -60,6 +60,11 @@ describe("closedEditor", () => {
       account: "a",
     } as const;
     expect(closedEditor(pawn, undefined)).toEqual({ kind: "asset", id: "x", account: "a" });
+    expect(closedEditor({ ...pawn, account: undefined, ledger: true }, undefined)).toEqual({
+      kind: "asset",
+      id: "x",
+      ledger: true,
+    });
   });
 });
 

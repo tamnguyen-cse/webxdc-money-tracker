@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assetPageId, fromPage, topPage } from "@/lib/nav";
+import { assetPageId, fromPage, ledgerOpen, topPage, underOf } from "@/lib/nav";
 
 describe("fromPage", () => {
   it("goes back to the account page when the deal is left", () => {
@@ -40,6 +40,38 @@ describe("fromPage", () => {
     const next = { kind: "move-edit", id: "m", fromView: true, account: "a" } as const;
     expect(fromPage(next, from)).toStrictEqual({ ...next, asset: "x" });
     expect(fromPage({ kind: "asset", id: "x" }, from)).toStrictEqual({ kind: "asset", id: "x" });
+  });
+});
+
+describe("All transactions", () => {
+  it("is returned to, through an asset opened from it", () => {
+    const under = { ledger: true, asset: "x" } as const;
+    expect(fromPage(null, under)).toEqual({ kind: "asset", id: "x", ledger: true });
+    expect(fromPage(null, { ledger: true })).toEqual({ kind: "ledger" });
+    expect(fromPage({ kind: "loan", id: "d" }, { ledger: true })).toEqual({
+      kind: "loan",
+      id: "d",
+      ledger: true,
+    });
+  });
+
+  it("stays open under what it opened", () => {
+    expect(ledgerOpen({ kind: "ledger" })).toBe(true);
+    expect(ledgerOpen({ kind: "move", id: "m", ledger: true })).toBe(true);
+    expect(ledgerOpen({ kind: "move", id: "m" })).toBe(false);
+    expect(ledgerOpen(null)).toBe(false);
+    expect(topPage({ kind: "ledger" })).toBe("ledger");
+  });
+});
+
+describe("underOf", () => {
+  it("reads the pages a record was opened from", () => {
+    expect(underOf({ kind: "move", id: "m", account: "a", ledger: true })).toStrictEqual({
+      account: "a",
+      ledger: true,
+    });
+    expect(underOf({ kind: "asset", id: "x" })).toStrictEqual({});
+    expect(underOf(null)).toStrictEqual({});
   });
 });
 

@@ -157,7 +157,11 @@ describe("an asset's transactions", () => {
     const s = state({ accounts: owned });
     expect(crumbOf(s, { asset: "bike", account: "bank" })).toBe("Bike");
     expect(crumbOf(s, { account: "bank" })).toBe("bank");
-    expect(crumbOf(s, {})).toBe("Daily");
+    expect(crumbOf(s, {})).toBe("Summary");
+    expect(crumbOf(s, {}, "Daily")).toBe("Daily");
+    expect(crumbOf(s, {}, "Finances")).toBe("Finances");
+    expect(crumbOf(s, { ledger: true })).toBe("All transactions");
+    expect(crumbOf(s, { ledger: true, asset: "bike" })).toBe("Bike");
   });
 });
 

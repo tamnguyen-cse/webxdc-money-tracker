@@ -13,6 +13,7 @@ import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
 import { ChartIcon, HandCoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
+import { LedgerView } from "@/components/ledger-view";
 import { LoanEditor } from "@/components/loan-editor";
 import { LoanEntryEditor } from "@/components/loan-entry-sheet";
 import { LoanView } from "@/components/loan-view";
@@ -157,11 +158,14 @@ function Layer({ page, nav, children }: { page: PageKind; nav: Nav; children: Re
   return <div className={top && top !== page ? "invisible" : "contents"}>{children}</div>;
 }
 
-/* Pages before forms, so a form opens over its page; the account page first, then the asset's, as
-   a transaction's or a deal's page opens over them. */
+/* Pages before forms, so a form opens over its page; All transactions first, then the account's and
+   the asset's, as a transaction's or a deal's page opens over them. */
 function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return (
     <>
+      <Layer page="ledger" nav={nav}>
+        <LedgerView ctx={ctx} nav={nav} />
+      </Layer>
       <Layer page="account" nav={nav}>
         <AccountView ctx={ctx} nav={nav} />
       </Layer>

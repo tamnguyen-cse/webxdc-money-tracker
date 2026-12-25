@@ -12,29 +12,30 @@ export type MovePreset = {
 };
 
 /**
+ * The pages a record was opened from. They stay under it, and leaving it returns to them: the
+ * asset's first, then the account's, then All transactions (`ledger`).
+ */
+export type Under = { account?: string; asset?: string; ledger?: true };
+type UnderAsset = Omit<Under, "asset">;
+
+/**
  * Which page or pane is open. A record opens read-only first; its editor goes back to the view it
- * was opened from (`fromView`), and an expense's editor back to its split. `account` and `asset` on a
- * move or a deal, and `account` on an asset, are the pages it was opened from (see `Under`).
+ * was opened from (`fromView`), and an expense's editor back to its split. A move, a deal and an
+ * asset also carry the pages they were opened from (see `Under`).
  */
 export type Nav =
   | { kind: "account"; id: string }
   | { kind: "account-edit"; id: string | null; fromView: boolean }
   | { kind: "set-balance"; id: string }
-  | { kind: "move"; id: string; account?: string; asset?: string }
-  | {
-      kind: "move-edit";
-      id: string | null;
-      fromView: boolean;
-      preset?: MovePreset;
-      account?: string;
-      asset?: string;
-    }
+  | { kind: "ledger" }
+  | ({ kind: "move"; id: string } & Under)
+  | ({ kind: "move-edit"; id: string | null; fromView: boolean; preset?: MovePreset } & Under)
   | { kind: "group"; id: string }
   | { kind: "group-edit"; id: string | null; fromView: boolean }
   | { kind: "expense-edit"; group: string; id: string | null }
   | { kind: "group-complete"; id: string }
-  | { kind: "loan"; id: string; account?: string; asset?: string }
-  | {
+  | ({ kind: "loan"; id: string } & Under)
+  | ({
       kind: "loan-edit";
       id: string | null;
       fromView: boolean;
@@ -43,21 +44,12 @@ export type Nav =
       preset?: { account: string; amount: number };
       /** The asset a new debt is pawned for. */
       pawnOf?: string;
-      account?: string;
-      asset?: string;
-    }
-  | {
-      kind: "loan-entry";
-      loan: string;
-      entry: LoanEntryKind;
-      id: string | null;
-      account?: string;
-      asset?: string;
-    }
-  | { kind: "asset"; id: string; account?: string }
-  | { kind: "asset-edit"; id: string | null; account?: string }
-  | { kind: "asset-entry"; id: string; entry: "buy" | "sell" | "lose"; account?: string }
-  | { kind: "asset-price"; id: string; account?: string }
+    } & Under)
+  | ({ kind: "loan-entry"; loan: string; entry: LoanEntryKind; id: string | null } & Under)
+  | ({ kind: "asset"; id: string } & UnderAsset)
+  | ({ kind: "asset-edit"; id: string | null } & UnderAsset)
+  | ({ kind: "asset-entry"; id: string; entry: "buy" | "sell" | "lose" } & UnderAsset)
+  | ({ kind: "asset-price"; id: string } & UnderAsset)
   | { kind: "about" }
   | { kind: "help" }
   | null;
@@ -72,19 +64,26 @@ export type Ctx = {
   notify: (text: string) => void;
 };
 
-/** The pages a record was opened from. They stay under it, and leaving it returns to them. */
-export type Under = { account?: string; asset?: string };
+const underFields = ({ account, asset, ledger }: Under): Under => ({
+  ...(account ? { account } : {}),
+  ...(asset ? { asset } : {}),
+  ...(ledger ? { ledger } : {}),
+});
+
+/** The pages the record in `nav` was opened from. */
+export const underOf = (nav: Nav): Under => underFields((nav ?? {}) as Under);
 
 /**
  * Where `next` leads when the record on screen was opened from another page: a transaction and a
- * deal keep both pages, an asset the account's. Leaving (null) returns to the asset's page, else
- * to the account's.
+ * deal keep every page under them, an asset the ones under its own. Leaving (null) returns to the
+ * one on top (see `Under`).
  */
 export function fromPage(next: Nav, under: Under): Nav {
-  const account = under.account ? { account: under.account } : {};
+  const { asset, ...below } = underFields(under);
   if (!next) {
-    if (under.asset) return { kind: "asset", id: under.asset, ...account };
-    return under.account ? { kind: "account", id: under.account } : null;
+    if (asset) return { kind: "asset", id: asset, ...below };
+    if (below.account) return { kind: "account", id: below.account };
+    return below.ledger ? { kind: "ledger" } : null;
   }
   switch (next.kind) {
     case "move":
@@ -92,20 +91,19 @@ export function fromPage(next: Nav, under: Under): Nav {
     case "loan":
     case "loan-edit":
     case "loan-entry":
-      return { ...next, ...account, ...(under.asset ? { asset: under.asset } : {}) };
+      return { ...next, ...below, ...(asset ? { asset } : {}) };
     case "asset":
     case "asset-edit":
     case "asset-entry":
     case "asset-price":
-      return { ...next, ...account };
+      return { ...next, ...below };
     default:
       return next;
   }
 }
 
-/** The account page an asset's page, editor or form was opened from. */
-export const accountUnder = (n: { account?: string } | null): Under =>
-  n?.account ? { account: n.account } : {};
+/** True while All transactions shows, or stays under what was opened from it. */
+export const ledgerOpen = (nav: Nav): boolean => nav?.kind === "ledger" || !!underOf(nav).ledger;
 
 /** `ctx` whose navigation keeps the pages a record was opened from. */
 export const carried = (ctx: Ctx, under: Under): Ctx => ({
@@ -133,12 +131,13 @@ export function assetPageId(nav: Nav): string | null {
 }
 
 /** The full-screen pages. An editor is one too, over the page it was opened from. */
-export type PageKind = "account" | "asset" | "move" | "group" | "loan" | "editor";
+export type PageKind = "ledger" | "account" | "asset" | "move" | "group" | "loan" | "editor";
 
 const TOP_PAGE: Record<NonNullable<Nav>["kind"], PageKind | null> = {
   account: "account",
   "set-balance": "account",
   "account-edit": "editor",
+  ledger: "ledger",
   asset: "asset",
   "asset-entry": "asset",
   "asset-price": "asset",

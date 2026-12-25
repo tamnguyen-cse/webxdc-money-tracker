@@ -54,7 +54,7 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, type Under, fromPage } from "@/lib/nav";
+import { type Ctx, type Nav, type Under, fromPage, underOf } from "@/lib/nav";
 import { EditorPage, Pill, RecordPage, Row, Rows, TitleField } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
@@ -88,10 +88,11 @@ const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
 
-/** The page a transaction returns to, as `fromPage` does. */
-export function crumbOf(s: AppState, under: Under): string {
+/** The page a record returns to, as `fromPage` does; `home` is its tab, when no page is under it. */
+export function crumbOf(s: AppState, under: Under, home = "Summary"): string {
   if (under.asset) return assetName(s, under.asset);
-  return under.account ? accountName(s, under.account) : "Daily";
+  if (under.account) return accountName(s, under.account);
+  return under.ledger ? "All transactions" : home;
 }
 
 type Actions = {
@@ -258,7 +259,7 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
   if (!page || !m) return null;
-  const under: Under = { account: page.account, asset: page.asset };
+  const under = underOf(page);
   const close = () => ctx.go(fromPage(null, under));
   const { open, ...acts } = pageActions(ctx, m, under, () => void runDeleteMove(ctx, m, close));
   return (
@@ -481,7 +482,7 @@ function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
 
 function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const { id } = nav;
-  const under: Under = { account: nav.account, asset: nav.asset };
+  const under = underOf(nav);
   // the draft as opened: rates arriving later must not make an untouched one dirty
   const [opened] = useState(() => startDraft(ctx, nav));
   const [draft, setDraft] = useState(opened);
@@ -512,7 +513,9 @@ function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
 
   return (
     <EditorPage
-      crumb={`${crumbOf(ctx.data, under)} / ${id ? "Edit" : "New"}`}
+      crumb={
+        id ? `${crumbOf(ctx.data, under)} / Edit` : `${crumbOf(ctx.data, under, "Daily")} / New`
+      }
       dirty={dirty}
       onSave={save}
       onClose={leave}
