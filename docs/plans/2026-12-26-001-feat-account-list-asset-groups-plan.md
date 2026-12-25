@@ -50,7 +50,7 @@
 
 This is in the **workspace repo** (`mini-apps/`), then copied into the app.
 
-**Before starting:** the workspace repo has uncommitted changes that are not from this plan (`CHANGELOG.md` entry 2026-12-25.4 and `record-page.tsx`). Do not commit, stash or revert them. If they are still uncommitted, stop and ask the author to land them first, as both changes touch `CHANGELOG.md`.
+**Before starting:** the skill's newest entry is 2026-12-25.4 (`RecordPage` `editLabel`), which the app does not have yet. The copy in Step 5 brings it along; it needs no app change.
 
 **Files:**
 - Modify: `.claude/skills/sync-app-style/styles/liquid-glass/adapter/tab-hero.tsx`, `RULES.md`, `STYLE.md` (keyword index), `CHANGELOG.md`
