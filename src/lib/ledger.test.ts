@@ -466,3 +466,8 @@ it("finds a shared cost by its group's name", () => {
   });
   expect(dailyMoves(s, { ...NO_FILTER, q: "cameras" }).map((m) => m.id)).toEqual(["film"]);
 });
+
+it("counts an overdue deal that has no exchange rate, though its money is left out", () => {
+  const t = loanTotals(dealsOf(full()), null, "EUR", "2026-12-26");
+  expect(t).toMatchObject({ overdue: 1, missing: 1, owedToYou: 300 });
+});

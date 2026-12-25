@@ -38,12 +38,13 @@ export const collectionFigure = (st: CollectionState, cur: Cur): string =>
     ? `${moneyMinor(st.spent, cur)} spent`
     : `${signed(st.gain, cur)} ${endedWords(st)}`;
 
-/** "5 owned · 3 sold" */
+/** "5 owned · 3 sold", and how many the figure beside it leaves out. */
 export function collectionLine(st: CollectionState): string {
   const counts = [
     st.owned ? `${st.owned} owned` : "",
     st.sold ? `${st.sold} sold` : "",
     st.lost ? `${st.lost} lost` : "",
+    st.missing ? `${st.missing} left out` : "",
   ];
   return counts.filter(Boolean).join(" · ") || "No assets yet";
 }

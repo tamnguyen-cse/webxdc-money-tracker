@@ -173,6 +173,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   it again on every edit.
 - **An archived group holds nothing still owned** (`collectionArchiveProblem`, `endDeleteProblem`),
   so a sale or loss inside it cannot be deleted. The asset would be owned again out of sight.
+  This holds on one device: a sync can still bring such an asset, which then shows only on the
+  group's page and in a search of the Archive shelf.
 - **All transactions and an account's page list only money that moved through a wallet or fund**,
   and All transactions says so under its list. Without the note, a loan entry on no account or an
   asset already owned looks lost.

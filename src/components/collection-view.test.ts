@@ -29,4 +29,5 @@ it("counts the assets by what became of them", () => {
   expect(collectionLine({ ...st, owned: 5, sold: 3, lost: 0 })).toBe("5 owned · 3 sold");
   expect(collectionLine({ ...st, owned: 0, sold: 3, lost: 1 })).toBe("3 sold · 1 lost");
   expect(collectionLine({ ...st, owned: 0, sold: 0, lost: 0 })).toBe("No assets yet");
+  expect(collectionLine({ ...st, owned: 1, sold: 0, missing: 1 })).toBe("1 owned · 1 left out");
 });

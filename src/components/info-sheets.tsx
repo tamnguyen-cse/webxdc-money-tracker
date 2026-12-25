@@ -209,7 +209,7 @@ const HELP: [string, string][] = [
   [
     "Archive and back up",
     "Delete on an account, loan, investment, asset or group also offers Archive, which hides it without " +
-      "losing it; the filter menu shows the archive. Settings → Make a backup saves everything in one " +
+      "losing it (a group once nothing in it is still owned); the filter menu shows the archive. Settings → Make a backup saves everything in one " +
       "file.",
   ],
 ];
