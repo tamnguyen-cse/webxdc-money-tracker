@@ -162,6 +162,8 @@ describe("an asset's transactions", () => {
     expect(crumbOf(s, {}, "Finances")).toBe("Finances");
     expect(crumbOf(s, { ledger: true })).toBe("All transactions");
     expect(crumbOf(s, { ledger: true, asset: "bike" })).toBe("Bike");
+    const cam = account({ id: "cam", name: "Cameras", type: "collection" });
+    expect(crumbOf(state({ accounts: [cam] }), { collection: "cam" })).toBe("Cameras");
   });
 });
 

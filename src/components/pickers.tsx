@@ -3,7 +3,7 @@
 import { SelectRow } from "@/components/ui";
 import { accountName, selectable } from "@/lib/accounts";
 import { assetsOf } from "@/lib/assets";
-import { collectionsOf, costTarget } from "@/lib/collections";
+import { collectionById, collectionsOf, costTarget } from "@/lib/collections";
 import { type Account, type AppState, colourIn } from "@/lib/model";
 import { ChoicePopover, Row } from "@/ui";
 
@@ -82,4 +82,15 @@ export function assetOptions(s: AppState, value: string): Option[] {
     list.map((a) => ({ value: a.id, label: a.name, ...(groups.length ? { group } : {}) }));
   const inUse = [...options(groups, "Groups"), ...options(offered(assetsOf(s)), "Assets")];
   return [{ value: "", label: "None" }, ...withOwn(inUse, value, assetName(s, value))];
+}
+
+export const SEARCH_GROUPS = "Search groups…";
+
+/** "None", then the groups not archived, and the asset's own `value` when it is not among them. */
+export function collectionOptions(s: AppState, value: string): Option[] {
+  const inUse = collectionsOf(s)
+    .filter((c) => !c.archived)
+    .map((c) => ({ value: c.id, label: c.name }));
+  const own = collectionById(s, value)?.name ?? "Removed group";
+  return [{ value: "", label: "None" }, ...withOwn(inUse, value, own)];
 }

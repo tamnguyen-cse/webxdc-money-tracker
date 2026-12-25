@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assetPageId, fromPage, ledgerOpen, topPage, underOf } from "@/lib/nav";
+import { assetPageId, collectionPageId, fromPage, ledgerOpen, topPage, underOf } from "@/lib/nav";
 
 describe("fromPage", () => {
   it("goes back to the account page when the deal is left", () => {
@@ -100,5 +100,28 @@ describe("topPage", () => {
 
   it("is none for Settings' panes or when nothing is open", () => {
     expect([topPage({ kind: "help" }), topPage(null)]).toEqual([null, null]);
+  });
+});
+
+describe("a group's page", () => {
+  it("is returned to, through an asset opened from it", () => {
+    expect(fromPage(null, { collection: "cam", asset: "x" })).toEqual({
+      kind: "asset",
+      id: "x",
+      collection: "cam",
+    });
+    expect(fromPage(null, { collection: "cam" })).toEqual({ kind: "collection", id: "cam" });
+    expect(underOf({ kind: "move", id: "m", collection: "cam" })).toEqual({ collection: "cam" });
+  });
+
+  it("stays under its own panes and what it opened", () => {
+    expect(collectionPageId({ kind: "collection", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "collection-edit", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "collection-assets", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "asset", id: "x", collection: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "asset", id: "x" })).toBeNull();
+    expect(collectionPageId(null)).toBeNull();
+    expect(topPage({ kind: "collection-assets", id: "cam" })).toBe("collection");
+    expect(topPage({ kind: "collection-edit", id: "cam" })).toBe("editor");
   });
 });

@@ -13,9 +13,10 @@ export type MovePreset = {
 
 /**
  * The pages a record was opened from. They stay under it, and leaving it returns to them: the
- * asset's first, then the account's, then All transactions (`ledger`).
+ * asset's first, then its group's (`collection`), then the account's, then All transactions
+ * (`ledger`).
  */
-export type Under = { account?: string; asset?: string; ledger?: true };
+export type Under = { account?: string; asset?: string; collection?: string; ledger?: true };
 type UnderAsset = Omit<Under, "asset">;
 
 /**
@@ -50,6 +51,9 @@ export type Nav =
   | ({ kind: "asset-edit"; id: string | null } & UnderAsset)
   | ({ kind: "asset-entry"; id: string; entry: "buy" | "sell" | "lose" } & UnderAsset)
   | ({ kind: "asset-price"; id: string } & UnderAsset)
+  | { kind: "collection"; id: string }
+  | { kind: "collection-edit"; id: string }
+  | { kind: "collection-assets"; id: string }
   | { kind: "about" }
   | { kind: "help" }
   | null;
@@ -64,9 +68,10 @@ export type Ctx = {
   notify: (text: string) => void;
 };
 
-const underFields = ({ account, asset, ledger }: Under): Under => ({
+const underFields = ({ account, asset, collection, ledger }: Under): Under => ({
   ...(account ? { account } : {}),
   ...(asset ? { asset } : {}),
+  ...(collection ? { collection } : {}),
   ...(ledger ? { ledger } : {}),
 });
 
@@ -82,6 +87,7 @@ export function fromPage(next: Nav, under: Under): Nav {
   const { asset, ...below } = underFields(under);
   if (!next) {
     if (asset) return { kind: "asset", id: asset, ...below };
+    if (below.collection) return { kind: "collection", id: below.collection };
     if (below.account) return { kind: "account", id: below.account };
     return below.ledger ? { kind: "ledger" } : null;
   }
@@ -130,14 +136,37 @@ export function assetPageId(nav: Nav): string | null {
   }
 }
 
+/** The group whose page shows, under its own panes and what was opened from it. */
+export function collectionPageId(nav: Nav): string | null {
+  switch (nav?.kind) {
+    case "collection":
+    case "collection-edit":
+    case "collection-assets":
+      return nav.id;
+    default:
+      return underOf(nav).collection ?? null;
+  }
+}
+
 /** The full-screen pages. An editor is one too, over the page it was opened from. */
-export type PageKind = "ledger" | "account" | "asset" | "move" | "group" | "loan" | "editor";
+export type PageKind =
+  | "ledger"
+  | "account"
+  | "collection"
+  | "asset"
+  | "move"
+  | "group"
+  | "loan"
+  | "editor";
 
 const TOP_PAGE: Record<NonNullable<Nav>["kind"], PageKind | null> = {
   account: "account",
   "set-balance": "account",
   "account-edit": "editor",
   ledger: "ledger",
+  collection: "collection",
+  "collection-assets": "collection",
+  "collection-edit": "editor",
   asset: "asset",
   "asset-entry": "asset",
   "asset-price": "asset",

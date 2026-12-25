@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { addAsset, assetDraft, assetProblem } from "@/components/asset-editor";
+import { addAsset, assetDraft, assetProblem, editAsset } from "@/components/asset-editor";
 import { balanceOf } from "@/lib/accounts";
 import { assetById, buyOf } from "@/lib/assets";
 import { account, state } from "@/lib/fixtures";
@@ -58,4 +58,22 @@ it("adds the asset and its buy together, with the paid amount typed when there i
   });
   expect(balanceOf(s, "yen", DAY)).toBe(-340000);
   expect(s.settings.defaultAccount).toBe("bank");
+});
+
+it("keeps a group that is not on this device, and drops one set to None", () => {
+  const s = state({ accounts: [account({ id: "x", type: "asset", collection: "gone" })] });
+  const opened = assetDraft(s, assetById(s, "x"), null);
+  editAsset(s, "x", { ...opened, name: "Leica" });
+  expect(assetById(s, "x")).toMatchObject({ name: "Leica", collection: "gone" });
+  editAsset(s, "x", { ...opened, collection: "" });
+  expect(assetById(s, "x")).not.toHaveProperty("collection");
+});
+
+it("starts a new asset in the group it is added from", () => {
+  const s = setup();
+  const d = assetDraft(s, undefined, null, "cam");
+  addAsset(s, "x", { ...d, name: "Leica", money: { ...d.money, text: "1000" } }, null);
+  expect(assetById(s, "x")?.collection).toBe("cam");
+  addAsset(s, "y", { ...assetDraft(s, undefined, null), name: "Bike" }, null);
+  expect(assetById(s, "y")).not.toHaveProperty("collection");
 });

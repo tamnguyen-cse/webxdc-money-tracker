@@ -7,6 +7,8 @@ import { AssetEntryEditor } from "@/components/asset-entry-sheet";
 import { AssetPricePane } from "@/components/asset-price";
 import { AssetView } from "@/components/asset-view";
 import { AssetsView } from "@/components/assets-view";
+import { CollectionAssetsPane, CollectionEditor } from "@/components/collection-editor";
+import { CollectionView } from "@/components/collection-view";
 import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
@@ -160,8 +162,8 @@ function Layer({ page, nav, children }: { page: PageKind; nav: Nav; children: Re
   return <div className={top && top !== page ? "invisible" : "contents"}>{children}</div>;
 }
 
-/* Pages before forms, so a form opens over its page; All transactions first, then the account's and
-   the asset's, as a transaction's or a deal's page opens over them. */
+/* Pages before forms, so a form opens over its page; All transactions first, then the account's, a
+   group's and the asset's, as a transaction's or a deal's page opens over them. */
 function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return (
     <>
@@ -170,6 +172,9 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       </Layer>
       <Layer page="account" nav={nav}>
         <AccountView ctx={ctx} nav={nav} />
+      </Layer>
+      <Layer page="collection" nav={nav}>
+        <CollectionView ctx={ctx} nav={nav} />
       </Layer>
       <Layer page="asset" nav={nav}>
         <AssetView ctx={ctx} nav={nav} />
@@ -184,12 +189,14 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
         <LoanView ctx={ctx} nav={nav} />
       </Layer>
       <AccountEditor ctx={ctx} nav={nav} />
+      <CollectionEditor ctx={ctx} nav={nav} />
       <AssetEditor ctx={ctx} nav={nav} />
       <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />
       <LoanEditor ctx={ctx} nav={nav} />
       <AssetEntryEditor ctx={ctx} nav={nav} />
       <AssetPricePane ctx={ctx} nav={nav} />
+      <CollectionAssetsPane ctx={ctx} nav={nav} />
       <SetBalancePane ctx={ctx} nav={nav} />
       <ExpenseEditor ctx={ctx} nav={nav} />
       <CompletePane ctx={ctx} nav={nav} />

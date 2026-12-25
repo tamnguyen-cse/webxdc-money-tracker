@@ -91,7 +91,8 @@ const pageNav = (n: Nav) =>
 
 /** The page a record returns to, as `fromPage` does; `home` is its tab, when no page is under it. */
 export function crumbOf(s: AppState, under: Under, home = "Summary"): string {
-  if (under.asset) return assetName(s, under.asset);
+  const cost = under.asset ?? under.collection;
+  if (cost) return assetName(s, cost);
   if (under.account) return accountName(s, under.account);
   return under.ledger ? "All transactions" : home;
 }

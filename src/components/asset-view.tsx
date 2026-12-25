@@ -18,6 +18,7 @@ import {
   removeAsset,
   upkeepOf,
 } from "@/lib/assets";
+import { collectionOf } from "@/lib/collections";
 import { balanceChange } from "@/lib/deal-draft";
 import { isUnredeemed } from "@/lib/deals";
 import { moveSigned } from "@/lib/ledger";
@@ -167,9 +168,16 @@ function MoneyRow({ label, text }: { label: string; text: string }) {
   );
 }
 
-type FiguresProps = { a: Account; st: AssetState; pawns: Loan[]; asOf: string };
+type FiguresProps = {
+  a: Account;
+  /** The name of its group, when that is here. */
+  group: string | undefined;
+  st: AssetState;
+  pawns: Loan[];
+  asOf: string;
+};
 
-function Figures({ a, st, pawns, asOf }: FiguresProps) {
+function Figures({ a, group, st, pawns, asOf }: FiguresProps) {
   const m = (c: number) => moneyMinor(c, a.currency);
   const status = ASSET_STATUS[st.status];
   const ended = st.status === "sold" || st.status === "lost";
@@ -198,6 +206,11 @@ function Figures({ a, st, pawns, asOf }: FiguresProps) {
       {known && st.owed > 0 && <MoneyRow label="Pawn debt" text={m(st.owed)} />}
       {known && st.cashLeft !== null && (
         <MoneyRow label="Cash after the debt" text={`about ${m(st.cashLeft)}`} />
+      )}
+      {group !== undefined && (
+        <Row label="Group">
+          <span className="min-w-0 break-words">{group}</span>
+        </Row>
       )}
       <Row label="Purpose">
         {a.purpose && <span className="min-w-0 break-words">{a.purpose}</span>}
@@ -273,11 +286,12 @@ function History({ ctx, a, asOf }: { ctx: Ctx; a: Account; asOf: string }) {
   return <EntryList items={items} />;
 }
 
-function Upkeep({ ctx, a }: { ctx: Ctx; a: Account }) {
+/** The spending recorded on an asset or a group, dates ahead included; `none` in place of it. */
+export function CostList({ ctx, a, none }: { ctx: Ctx; a: Account; none: string }) {
   const list = upkeepOf(ctx.data, a.id, ALL_DATES)
     .reverse()
     .sort((x, y) => y.date.localeCompare(x.date));
-  if (!list.length) return <Hint>No upkeep yet.</Hint>;
+  if (!list.length) return <Hint>{none}</Hint>;
   return (
     <div>
       <GrowingList items={list} step={STEP} resetKey={a.id} keyOf={(m) => m.id}>
@@ -356,13 +370,13 @@ function AssetPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
       onClose={leave}
     >
       <Notes ctx={at} a={a} st={st} pawns={pawns} />
-      <Figures a={a} st={st} pawns={pawns} asOf={asOf} />
+      <Figures a={a} group={collectionOf(ctx.data, a)?.name} st={st} pawns={pawns} asOf={asOf} />
       <Missing st={st} pawns={pawns} />
       {main && <MainButton onClick={main.run}>{main.label}</MainButton>}
       <BlockTitle>History</BlockTitle>
       <History ctx={at} a={a} asOf={asOf} />
       <BlockTitle>Upkeep</BlockTitle>
-      <Upkeep ctx={at} a={a} />
+      <CostList ctx={at} a={a} none="No upkeep yet." />
     </RecordPage>
   );
 }

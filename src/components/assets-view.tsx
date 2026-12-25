@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { AssetRow } from "@/components/asset-row";
+import { CollectionRow } from "@/components/collection-view";
 import { KeyIcon } from "@/components/icons";
 import {
   BY_NAME_SORT,
@@ -13,6 +14,7 @@ import {
   emptyText,
 } from "@/components/list-filters";
 import { assetsOf } from "@/lib/assets";
+import { collectionOf, collectionsOf } from "@/lib/collections";
 import { type AssetTotals, assetTotals } from "@/lib/ledger";
 import { type Account, type AppState, live, plural, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
@@ -51,10 +53,23 @@ const assetStats = (t: AssetTotals, cur: Cur) => [
   { value: t.pawned ? String(t.pawned) : "—", label: "pawned" },
 ];
 
-function assetList(s: AppState, f: AssetFilter): Account[] {
+/**
+ * The groups and assets of a shelf, sorted together. An asset in use shows on its group's page
+ * instead, until a search looks for it; one in an archived group is searched for on the Archive
+ * shelf. An asset whose group is not here is in the list, as one in no group.
+ */
+export function assetList(s: AppState, f: AssetFilter): Account[] {
   const needle = f.q.trim().toLowerCase();
-  return assetsOf(s)
-    .filter((a) => !!a.archived === f.shelf)
+  const listed = (a: Account) => {
+    if (a.archived) return f.shelf;
+    const group = collectionOf(s, a);
+    if (!group) return !f.shelf;
+    return !!needle && !!group.archived === f.shelf;
+  };
+  return [
+    ...collectionsOf(s).filter((c) => !!c.archived === f.shelf),
+    ...assetsOf(s).filter(listed),
+  ]
     .filter((a) => `${a.name} ${a.purpose}`.toLowerCase().includes(needle))
     .sort(BY_NAME_SORT[f.sort]);
 }
@@ -86,7 +101,7 @@ function Filters({ f, set, changed, active, archived, layout, onLayout }: Filter
   );
 }
 
-/** The Assets tab: the things you own. */
+/** The Assets tab: the things you own, and the groups of them. */
 export function AssetsView({ ctx }: { ctx: Ctx }) {
   const [f, setF] = useState(DEFAULTS);
   const [layout, setLayout] = useListLayout(LAYOUT_KEY);
@@ -127,8 +142,8 @@ export function AssetsView({ ctx }: { ctx: Ctx }) {
               f={f}
               set={set}
               changed={changed}
-              active={count}
-              archived={archived}
+              active={assetList(data, DEFAULTS).length}
+              archived={assetList(data, { ...DEFAULTS, shelf: true }).length}
               layout={layout}
               onLayout={setLayout}
             />
@@ -150,7 +165,13 @@ export function AssetsView({ ctx }: { ctx: Ctx }) {
           layout={layout}
           keyOf={(a) => a.id}
         >
-          {(a) => <AssetRow asset={a} ctx={ctx} asOf={asOf} />}
+          {(a) =>
+            a.type === "collection" ? (
+              <CollectionRow c={a} ctx={ctx} asOf={asOf} />
+            ) : (
+              <AssetRow asset={a} ctx={ctx} asOf={asOf} group={collectionOf(data, a)?.name} />
+            )
+          }
         </GrowingList>
       )}
     </>
