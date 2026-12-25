@@ -293,7 +293,7 @@ The Summary tab is redesigned afterwards, as its own project.
 
 ## Calls made while writing
 
-- Tabs are named Daily, Splits, Finances and Summary.
+- Tabs are named Daily, Finances, Splits and Summary, in that order.
 - Default categories are today's list, without "Shared" and "TNG Tech draw", plus Party,
   Maintenance, Repair, Tax, Contribution, Asset gain and Asset loss. The app writes Interest, Fees,
   Asset gain and Asset loss itself, so those four cannot be removed.

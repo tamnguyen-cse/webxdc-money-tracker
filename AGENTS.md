@@ -48,8 +48,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Splits, Finances, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
-| `src/components/*-view.tsx` | Daily, Splits, Finances, Summary, Settings, and an account's, a loan's and an asset's page |
+| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Finances, Splits, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
+| `src/components/*-view.tsx` | Daily, Finances, Splits, Summary, Settings, and an account's, a loan's and an asset's page |
 | `src/components/account-row.tsx` | The accounts strip at the top of Daily |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |

@@ -39,15 +39,15 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "daily" | "splits" | "finances" | "summary" | "settings";
+type Tab = "daily" | "finances" | "splits" | "summary" | "settings";
 type MainTab = Exclude<Tab, "settings">;
 
 /* Icons alone, as Instagram's dock: a few tabs fit the smallest phone, and each says its
    name to a screen reader. Settings is the gear in the title bar, not a tab. */
 const TABS: readonly { value: MainTab; label: string; icon: ReactNode }[] = [
   { value: "daily", label: "Daily", icon: <WalletIcon /> },
-  { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
+  { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
 ];
 
@@ -203,11 +203,11 @@ export function App() {
         <section hidden={tab !== "daily"}>
           <DailyView ctx={ctx} />
         </section>
-        <section hidden={tab !== "splits"}>
-          <SplitsView ctx={ctx} />
-        </section>
         <section hidden={tab !== "finances"}>
           <FinancesView ctx={ctx} />
+        </section>
+        <section hidden={tab !== "splits"}>
+          <SplitsView ctx={ctx} />
         </section>
         <section hidden={tab !== "summary"}>
           <SummaryView ctx={ctx} />
