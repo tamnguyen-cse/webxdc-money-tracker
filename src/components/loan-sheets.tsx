@@ -1,6 +1,6 @@
 import { CrossField } from "@/components/cross-field";
-import { accountOptions } from "@/components/pickers";
-import { Row, Select } from "@/components/ui";
+import { SEARCH_ACCOUNTS, accountOptions } from "@/components/pickers";
+import { SelectRow } from "@/components/ui";
 import { accountName } from "@/lib/accounts";
 import {
   NOT_CHOSEN,
@@ -24,19 +24,19 @@ export const leftOf = (i: Instalment) => i.interest + i.base - i.paid;
 /** What each entry is called on the page, and the title of its editor when it is new. */
 export const ENTRY_WORDS: Record<LoanEntryKind, Record<LoanKind, { name: string; add: string }>> = {
   lend: {
-    lent: { name: "Lent", add: "Lend More" },
-    borrowed: { name: "Borrowed", add: "Borrow More" },
-    invested: { name: "Put in", add: "Add More" },
+    lent: { name: "Lent", add: "Lend more" },
+    borrowed: { name: "Borrowed", add: "Borrow more" },
+    invested: { name: "Put in", add: "Add more" },
   },
   repay: {
-    lent: { name: "Repayment", add: "Record Repayment" },
-    borrowed: { name: "Payment", add: "Record Payment" },
-    invested: { name: "Return", add: "Record Return" },
+    lent: { name: "Repayment", add: "Record repayment" },
+    borrowed: { name: "Payment", add: "Record payment" },
+    invested: { name: "Return", add: "Record return" },
   },
   charge: {
-    lent: { name: "Charge", add: "Add Charge" },
-    borrowed: { name: "Charge", add: "Add Charge" },
-    invested: { name: "Charge", add: "Add Charge" },
+    lent: { name: "Charge", add: "Add charge" },
+    borrowed: { name: "Charge", add: "Add charge" },
+    invested: { name: "Charge", add: "Add charge" },
   },
 };
 
@@ -69,6 +69,7 @@ export function AccountRows({
   onChange,
   none = NO_ACCOUNT,
   label = "Account",
+  error,
 }: {
   ctx: Ctx;
   draft: SideDraft;
@@ -77,23 +78,25 @@ export function AccountRows({
   /** The choice of no account; null when one is needed. */
   none?: string | null;
   label?: string;
+  error?: string | undefined;
 }) {
   const r = sideResult(ctx.data, draft, input);
   return (
     <>
-      <Row label={label}>
-        <Select
-          label={label}
-          value={draft.account}
-          options={sideOptions(ctx.data, draft.account, input.saved, none)}
-          onChange={(account) => onChange(pickAccount(ctx.data, draft, account, input))}
-        />
-      </Row>
+      <SelectRow
+        label={label}
+        value={draft.account}
+        options={sideOptions(ctx.data, draft.account, input.saved, none)}
+        search={SEARCH_ACCOUNTS}
+        error={r.cur ? undefined : error}
+        onChange={(account) => onChange(pickAccount(ctx.data, draft, account, input))}
+      />
       {r.cur && (
         <CrossField
           label={`In ${accountName(ctx.data, draft.account)}`}
           cur={r.cur}
           value={r.text}
+          error={error}
           onChange={(typed) => onChange({ ...draft, typed })}
         />
       )}

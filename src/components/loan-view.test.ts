@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { dealCrumb, dealStatus, moreActions, pawnWords, statusNote } from "@/components/loan-view";
+import { dealCrumb, dealStatus, ownActions, pawnWords, statusNote } from "@/components/loan-view";
 import { dealById, dealState } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import type { AppState } from "@/lib/model";
@@ -33,9 +33,8 @@ const status = (s: AppState) => dealStatus(loanIn(s), dealState(loanIn(s), DAY))
 const note = (s: AppState) => statusNote(loanIn(s), dealState(loanIn(s), DAY));
 const noop = async () => {};
 const labels = (s: AppState) => {
-  const act = { archive: noop, restore: noop, remove: noop, remind: noop };
   const ctx = { data: s, go: () => {} } as unknown as Ctx;
-  return moreActions(ctx, loanIn(s), dealState(loanIn(s), DAY), act).map((a) => a.label);
+  return ownActions(ctx, loanIn(s), dealState(loanIn(s), DAY), noop).map((a) => a.label);
 };
 
 describe("a pawn debt", () => {
@@ -47,13 +46,13 @@ describe("a pawn debt", () => {
   });
 
   it("offers no way to change a closed one", () => {
-    expect(labels(open)).toContain("Edit terms");
-    expect(labels(lost)).toEqual(["Open Bike", "Archive", "Delete"]);
+    expect(labels(open)).toEqual(["Borrow more", "Add charge", "Open Bike"]);
+    expect(labels(lost)).toEqual(["Open Bike"]);
   });
 
   it("cannot be borrowed on again once it is paid off", () => {
     const back = { ...open, moves: [buy, lent, paid] };
-    expect(labels(back)).toEqual(["Edit terms", "Open Bike", "Archive", "Delete"]);
+    expect(labels(back)).toEqual(["Open Bike"]);
     const plain = { ...back, accounts: [bank, { ...pawn, pawnOf: undefined }] };
     expect(labels(open).slice(0, 2)).toEqual(["Borrow more", "Add charge"]);
     expect(labels(plain).slice(0, 2)).toEqual(["Borrow more", "Add charge"]);

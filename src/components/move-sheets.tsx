@@ -1,33 +1,33 @@
 import { useState } from "react";
 
-import { confirmDelete } from "@/components/ask";
 import { CrossField } from "@/components/cross-field";
 import { MoneyFields } from "@/components/money-fields";
+import { dealTypeOf, dealWord, ownerOf, runDeleteMove } from "@/components/move-actions";
 import { moveTone } from "@/components/move-row";
 import {
+  CategoryRow as CategoryField,
+  SEARCH_ACCOUNTS,
+  SEARCH_ASSETS,
   accountOptions,
   assetName,
   assetOptions,
-  categoryOptions,
   withOwn,
 } from "@/components/pickers";
-import { RecordPage } from "@/components/record-page";
-import { Sheet } from "@/components/sheet";
 import {
   Banner,
-  BlockTitle,
+  DateRow,
+  FormError,
   Hint,
-  Pill,
-  Row,
-  Rows,
-  Segmented,
-  Select,
-  fieldClass,
+  MainButton,
+  NotesBlock,
+  NotesField,
+  SelectRow,
+  TabsRow,
 } from "@/components/ui";
-import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
+import { accountById, accountName, sideMinor } from "@/lib/accounts";
 import { assetById, assetIdOf } from "@/lib/assets";
 import { moveBookings } from "@/lib/bookings";
-import { dealIdOf } from "@/lib/deals";
+import { type Errors, firstError } from "@/lib/errors";
 import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine } from "@/lib/ledger";
 import {
   type AppState,
@@ -40,6 +40,7 @@ import {
 import { type Cur, money, moneyMinor } from "@/lib/money";
 import {
   type MoveDraft,
+  type MoveField,
   amountCur,
   arrivingCur,
   contentOf,
@@ -48,13 +49,13 @@ import {
   isEditable,
   goneProblem,
   moveDraftOf,
-  moveDraftProblem,
+  moveDraftErrors,
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, type Under, fromPage, useLatest } from "@/lib/nav";
-import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
+import { type Ctx, type Nav, type Under, fromPage } from "@/lib/nav";
+import { EditorPage, Pill, RecordPage, Row, Rows, TitleField } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
   spend: "Spending",
@@ -69,18 +70,11 @@ const TYPE_LABEL: Record<Move["kind"], string> = {
   lose: "Lost",
 };
 
-const DEAL_WORDS: Record<DealType, string> = {
-  loan: "Loan",
-  debt: "Debt",
-  investment: "Investment",
+const DEAL_ENTRY: Record<DealType, string> = {
+  loan: "Loan entry",
+  debt: "Debt entry",
+  investment: "Investment entry",
 };
-
-/** What a deal is called on its transactions. */
-export const dealWord = (type: DealType): string => DEAL_WORDS[type];
-
-/* The type of the deal a move belongs to, if it has one here. */
-const dealTypeOf = (s: AppState, m: Move): DealType | undefined =>
-  accountById(s, dealIdOf(s, m))?.type as DealType | undefined;
 
 const TYPES = [
   { value: "spend", label: "Spending" },
@@ -94,44 +88,33 @@ const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
 
-/** Which balances a delete changes, or "" when it touches no wallet or fund. */
-function balanceNote(s: AppState, m: Move): string {
-  const names = [m.from, m.to].flatMap((id) => {
-    const a = accountById(s, id);
-    return a && isEveryday(a) ? [a.name] : [];
-  });
-  if (!names.length) return "";
-  const many = names.length > 1;
-  return `The balance${many ? "s" : ""} of ${names.join(" and ")} change${many ? "" : "s"}.`;
-}
-
 /** The page a transaction returns to, as `fromPage` does. */
 export function crumbOf(s: AppState, under: Under): string {
   if (under.asset) return assetName(s, under.asset);
   return under.account ? accountName(s, under.account) : "Daily";
 }
 
-/* The page's one action in sight and its menu. A deal owns its moves, and an asset its buy, sale
-   or loss. One whose deal or asset is gone, a balance correction, or a record naming an account
-   that has not arrived, can only be deleted. */
-export function pageActions(ctx: Ctx, m: Move, under: Under, remove: () => void) {
-  const deal = dealIdOf(ctx.data, m);
-  const type = dealTypeOf(ctx.data, m);
-  const button = (label: string, to: Nav) => (
-    <GlassButton material="tinted" className={TINTED} onClick={() => ctx.go(fromPage(to, under))}>
-      {label}
-    </GlassButton>
-  );
-  if (type) {
-    return { main: button(`Open ${dealWord(type)}`, { kind: "loan", id: deal }), more: [] };
+type Actions = {
+  onEdit?: () => void;
+  /** Leads to the deal or asset that owns it, where alone it can be changed. */
+  open?: { label: string; run: () => void };
+  onDelete?: () => void;
+};
+
+/**
+ * What the page offers. A deal owns its moves, and an asset its buy, sale or loss. One whose deal
+ * or asset is gone, a balance correction, or a record naming an account that has not arrived, can
+ * only be deleted.
+ */
+export function pageActions(ctx: Ctx, m: Move, under: Under, remove: () => void): Actions {
+  const owner = ownerOf(ctx.data, m);
+  if (owner) {
+    const run = () => ctx.go(fromPage(owner.to, under));
+    return { open: { label: `Open ${owner.word}`, run } };
   }
-  const asset = assetById(ctx.data, assetIdOf(m));
-  if (asset) return { main: button("Open Asset", { kind: "asset", id: asset.id }), more: [] };
+  if (!isEditable(ctx.data, m)) return { onDelete: remove };
   const edit: Nav = { kind: "move-edit", id: m.id, fromView: true };
-  return {
-    main: isEditable(ctx.data, m) ? button("Edit", edit) : null,
-    more: [{ label: "Delete", run: remove, destructive: true }],
-  };
+  return { onEdit: () => ctx.go(fromPage(edit, under)), onDelete: remove };
 }
 
 /* Without the account its currency is not known, so the amount is left out. */
@@ -139,7 +122,7 @@ function PartRow({ s, part, cur }: { s: AppState; part: SharePart; cur: Cur | un
   const name = part.category || UNCATEGORISED;
   return (
     <Row label="Category">
-      <Pill text={name} colour={colourIn(s, name)} />
+      <Pill colour={colourIn(s, name)}>{name}</Pill>
       {cur && <span className="tabular-nums">{money(part.amount, cur)}</span>}
     </Row>
   );
@@ -155,7 +138,7 @@ export function CategoryRow({ s, m }: { s: AppState; m: Move }) {
   const name = m.category || UNCATEGORISED;
   return (
     <Row label="Category">
-      <Pill text={name} colour={colourIn(s, name)} />
+      <Pill colour={colourIn(s, name)}>{name}</Pill>
     </Row>
   );
 }
@@ -215,7 +198,7 @@ function DealBanner({ type }: { type: DealType }) {
   const article = type === "investment" ? "an" : "a";
   return (
     <Banner>
-      From {article} {dealWord(type).toLowerCase()}. Change it there and this follows.
+      From {article} {dealWord(type)}. Change it there and this follows.
     </Banner>
   );
 }
@@ -228,7 +211,15 @@ export function SplitBanner({ s, id }: { s: AppState; id: string }) {
   return <Banner>{from} Its amounts are fixed.</Banner>;
 }
 
-export function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?: string }) {
+type DetailsProps = {
+  s: AppState;
+  m: Move;
+  account?: string | undefined;
+  /** Shown under the figures: the way to what owns it. */
+  open?: Actions["open"];
+};
+
+export function MoveDetails({ s, m, account, open }: DetailsProps) {
   const deal = dealTypeOf(s, m);
   const asset = assetById(s, assetIdOf(m));
   const owned = !!deal || !!asset;
@@ -249,7 +240,7 @@ export function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?:
             <span className="text-sm">{moveOrigLine(s, m)}</span>
           </Row>
         )}
-        <Row label="Type">{deal ? `${dealWord(deal)} entry` : TYPE_LABEL[m.kind]}</Row>
+        <Row label="Type">{deal ? DEAL_ENTRY[deal] : TYPE_LABEL[m.kind]}</Row>
         <Row label="Date">{m.date || "no date"}</Row>
         <CategoryRow s={s} m={m} />
         <UpkeepRows s={s} m={m} />
@@ -257,12 +248,8 @@ export function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?:
         {m.to && <Row label="To">{accountName(s, m.to)}</Row>}
         <Row label="Updated">{m.updated}</Row>
       </Rows>
-      {m.notes && (
-        <>
-          <BlockTitle>Notes</BlockTitle>
-          <p className="px-1 whitespace-pre-line">{m.notes}</p>
-        </>
-      )}
+      {open && <MainButton onClick={open.run}>{open.label}</MainButton>}
+      <NotesBlock text={m.notes} />
     </>
   );
 }
@@ -270,36 +257,24 @@ export function MoveDetails({ s, m, account }: { s: AppState; m: Move; account?:
 export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
-  const under: Under = { account: page?.account, asset: page?.asset };
+  if (!page || !m) return null;
+  const under: Under = { account: page.account, asset: page.asset };
   const close = () => ctx.go(fromPage(null, under));
-  const title = m ? moveTitle(ctx.data, m) || "Transaction" : "";
-
-  const remove = async () => {
-    if (!m || !(await confirmDelete(title, balanceNote(ctx.data, m)))) return;
-    ctx.change((s) => {
-      s.moves = s.moves.filter((x) => x.id !== m.id);
-    });
-    close();
-    ctx.notify("Transaction deleted");
-  };
-  const actions = m ? pageActions(ctx, m, under, () => void remove()) : null;
-
+  const { open, ...acts } = pageActions(ctx, m, under, () => void runDeleteMove(ctx, m, close));
   return (
     <RecordPage
-      open={!!m}
       crumb={crumbOf(ctx.data, under)}
-      title={title}
-      main={actions?.main}
-      more={actions?.more}
+      title={moveTitle(ctx.data, m) || "Transaction"}
+      {...acts}
       onClose={close}
     >
-      {m && <MoveDetails s={ctx.data} m={m} account={under.account} />}
+      <MoveDetails s={ctx.data} m={m} account={under.account} open={open} />
     </RecordPage>
   );
 }
 
 type Patch = (patch: Partial<MoveDraft>) => void;
-type FieldsProps = { ctx: Ctx; draft: MoveDraft; set: Patch };
+type FieldsProps = { ctx: Ctx; draft: MoveDraft; set: Patch; errors: Errors<MoveField> };
 
 type AccountSelectProps = {
   s: AppState;
@@ -309,29 +284,41 @@ type AccountSelectProps = {
   own: (string | undefined)[];
   /** Offer only the accounts in this currency, beside the one chosen, which may be gone. */
   only?: Cur | undefined;
+  error?: string | undefined;
   onChange: (id: string) => void;
 };
 
-function AccountSelect({ s, label, value, own, only, onChange }: AccountSelectProps) {
+function AccountSelect({ s, label, value, own, only, error, onChange }: AccountSelectProps) {
   let options = accountOptions(s, value);
   for (const id of own) options = withOwn(options, id, accountName(s, id));
   const offered = options.filter(
     (o) => !only || !o.value || o.value === value || accountById(s, o.value)?.currency === only,
   );
   return (
-    <Row label={label}>
-      <Select label={label} value={value} onChange={onChange} options={offered} />
-    </Row>
+    <SelectRow
+      label={label}
+      value={value}
+      onChange={onChange}
+      options={offered}
+      search={SEARCH_ACCOUNTS}
+      error={error}
+    />
   );
 }
 
-type ArrivesProps = { label: string; draft: MoveDraft; cur: Cur; set: Patch };
+type ArrivesProps = {
+  label: string;
+  draft: MoveDraft;
+  cur: Cur;
+  set: Patch;
+  error: string | undefined;
+};
 
 /* The second amount: typed, unless the amount was typed in its currency already. */
-function ArrivesField({ label, draft, cur, set }: ArrivesProps) {
+function ArrivesField({ label, draft, cur, set, error }: ArrivesProps) {
   if (draft.money.inCur === cur) {
     return (
-      <Row label={label}>
+      <Row label={label} error={error}>
         <span className="tabular-nums">{money(typedAmount(draft.money), cur)}</span>
       </Row>
     );
@@ -341,13 +328,20 @@ function ArrivesField({ label, draft, cur, set }: ArrivesProps) {
       label={label}
       cur={cur}
       value={draft.arrives}
+      error={error}
       onChange={(text) => set({ arrives: text, arrivesSet: true })}
     />
   );
 }
 
 /* The asset spending is upkeep of, once there is one to choose. */
-function AssetRows({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
+function AssetRows({
+  ctx,
+  draft,
+  set,
+  errors,
+  record,
+}: FieldsProps & { record: Move | undefined }) {
   const s = ctx.data;
   const own = record?.asset ?? "";
   const options = withOwn(assetOptions(s, draft.asset), own, assetName(s, own));
@@ -356,20 +350,22 @@ function AssetRows({ ctx, draft, set, record }: FieldsProps & { record: Move | u
   const label = `In ${assetName(s, draft.asset)}`;
   return (
     <>
-      <Row label="Asset">
-        <Select
-          label="Asset"
-          value={draft.asset}
-          onChange={(asset) => set({ asset })}
-          options={options}
-        />
-      </Row>
-      {cur && <ArrivesField label={label} draft={draft} cur={cur} set={set} />}
+      <SelectRow
+        label="Asset"
+        value={draft.asset}
+        onChange={(asset) => set({ asset })}
+        options={options}
+        search={SEARCH_ASSETS}
+        error={errors.asset}
+      />
+      {cur && (
+        <ArrivesField label={label} draft={draft} cur={cur} set={set} error={errors.arrives} />
+      )}
     </>
   );
 }
 
-function AccountRows({ ctx, draft, set }: FieldsProps) {
+function AccountRows({ ctx, draft, set, errors }: FieldsProps) {
   const s = ctx.data;
   const arrives = arrivingCur(s, draft);
   const own = [draft.saved?.from, draft.saved?.to];
@@ -380,6 +376,7 @@ function AccountRows({ ctx, draft, set }: FieldsProps) {
       value={draft[side]}
       own={own}
       only={draft.saved?.fixed ? draft.saved.cur : undefined}
+      error={errors[side]}
       onChange={(id) => set({ [side]: id })}
     />
   );
@@ -388,13 +385,27 @@ function AccountRows({ ctx, draft, set }: FieldsProps) {
     <>
       {row("From", "from")}
       {row("To", "to")}
-      {arrives && <ArrivesField label="Arrives" draft={draft} cur={arrives} set={set} />}
+      {arrives && (
+        <ArrivesField
+          label="Arrives"
+          draft={draft}
+          cur={arrives}
+          set={set}
+          error={errors.arrives}
+        />
+      )}
     </>
   );
 }
 
 /* The amount block, or for fixed amounts the record's own as text. */
-function AmountRows({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
+function AmountRows({
+  ctx,
+  draft,
+  set,
+  errors,
+  record,
+}: FieldsProps & { record: Move | undefined }) {
   const saved = draft.saved;
   if (saved?.fixed) {
     return (
@@ -408,6 +419,7 @@ function AmountRows({ ctx, draft, set, record }: FieldsProps & { record: Move | 
       draft={draft.money}
       cur={amountCur(ctx.data, draft)}
       rates={ctx.rates}
+      error={errors.money}
       onChange={(next) => set({ money: next })}
     />
   );
@@ -424,133 +436,100 @@ function AmountHint({ s, draft }: { s: AppState; draft: MoveDraft }) {
   );
 }
 
-function MoveFields({ ctx, draft, set, record }: FieldsProps & { record: Move | undefined }) {
+function MoveFields(props: FieldsProps & { record: Move | undefined }) {
+  const { ctx, draft, set, errors } = props;
   const s = ctx.data;
   const moving = draft.kind === "move";
   const fixed = !!draft.saved?.fixed;
   return (
     <>
-      <input
-        aria-label="What was it?"
-        placeholder={moving ? "What was it? (optional)" : "What was it? (payee or description)"}
+      <TitleField
         value={draft.name}
-        onChange={(event) => set({ name: event.target.value })}
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
+        placeholder={moving ? "What was it? (optional)" : "What was it?"}
+        error={errors.name}
+        onChange={(name) => set({ name })}
       />
-      {!fixed && (
-        <Segmented
-          label="Type"
-          value={draft.kind}
-          onChange={(kind) => set({ kind })}
-          options={TYPES}
-        />
-      )}
       <Rows>
-        <AmountRows ctx={ctx} draft={draft} set={set} record={record} />
-        <AccountRows ctx={ctx} draft={draft} set={set} />
-        <AssetRows ctx={ctx} draft={draft} set={set} record={record} />
-        <Row label="Date">
-          <input
-            type="date"
-            aria-label="Date"
-            value={draft.date}
-            onChange={(event) => set({ date: event.target.value })}
-            className={fieldClass}
+        <AmountRows {...props} />
+        {!fixed && (
+          <TabsRow
+            label="Type"
+            value={draft.kind}
+            onChange={(kind) => set({ kind })}
+            options={TYPES}
           />
-        </Row>
-        {!moving && !fixed && (
-          <Row label="Category">
-            <Select
-              label="Category"
-              value={draft.category}
-              onChange={(category) => set({ category })}
-              options={categoryOptions(s, draft.category)}
-            />
-          </Row>
         )}
+        <DateRow value={draft.date} onChange={(date) => set({ date })} error={errors.date} />
+        {!moving && !fixed && (
+          <CategoryField s={s} value={draft.category} onChange={(category) => set({ category })} />
+        )}
+        <AssetRows {...props} />
+        <AccountRows ctx={ctx} draft={draft} set={set} errors={errors} />
       </Rows>
       <AmountHint s={s} draft={draft} />
-      <BlockTitle>Notes</BlockTitle>
-      <textarea
-        aria-label="Notes"
-        rows={3}
-        placeholder="Add notes…"
-        value={draft.notes}
-        onChange={(event) => set({ notes: event.target.value })}
-        className={`${fieldClass} h-auto w-full py-2`}
-      />
+      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
     </>
   );
 }
 
 type EditNav = Extract<Nav, { kind: "move-edit" }>;
 
-function startDraft(ctx: Ctx, nav: EditNav | null): MoveDraft {
-  const m = moveById(ctx.data, nav?.id);
-  return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav?.preset, ctx.rates);
+function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
+  const m = moveById(ctx.data, nav.id);
+  return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav.preset, ctx.rates);
 }
 
-/* The draft starts again each time the editor is opened. */
-function useMoveDraft(ctx: Ctx, value: EditNav | null) {
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState(() => startDraft(ctx, value));
+function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
+  const { id } = nav;
+  const under: Under = { account: nav.account, asset: nav.asset };
+  // the draft as opened: rates arriving later must not make an untouched one dirty
+  const [opened] = useState(() => startDraft(ctx, nav));
+  const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
-  if (value !== forNav) {
-    setForNav(value);
-    setDraft(startDraft(ctx, value));
-    setTried(false);
-  }
   const set: Patch = (patch) => setDraft((d) => patchDraft(ctx.data, d, patch, ctx.rates));
-  const dirty = contentOf(draft) !== contentOf(startDraft(ctx, value));
-  return { draft, set, dirty, tried, setTried };
-}
-
-export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "move-edit" ? n : null));
-  const { draft, set, dirty, tried, setTried } = useMoveDraft(ctx, value);
-  const id = value?.id ?? null;
-  const problem = goneProblem(ctx.data, draft, id) || moveDraftProblem(ctx.data, draft);
-
-  const save = () => {
-    setTried(true);
-    if (problem) throw new Error(problem);
-    if (id && !dirty) return;
-    const next = draftMove(ctx.data, draft, id ?? uid());
-    ctx.change((s) => {
-      const at = s.moves.findIndex((m) => m.id === next.id);
-      if (at < 0) s.moves.push(next);
-      else s.moves[at] = next;
-    });
-    ctx.notify(id ? "Transaction saved" : "Transaction added");
-  };
-
-  const onClose = () => {
-    const under: Under = { account: value?.account, asset: value?.asset };
-    const page = value?.fromView ? moveById(ctx.data, id) : undefined;
+  const dirty = contentOf(draft) !== contentOf(opened);
+  const errors = moveDraftErrors(ctx.data, draft);
+  const gone = goneProblem(ctx.data, draft, id);
+  const leave = () => {
+    const page = nav.fromView ? moveById(ctx.data, id) : undefined;
     ctx.go(fromPage(page ? { kind: "move", id: page.id } : null, under));
   };
 
+  const save = () => {
+    setTried(true);
+    if (gone || firstError(errors)) return;
+    if (!id || dirty) {
+      const next = draftMove(ctx.data, draft, id ?? uid());
+      ctx.change((s) => {
+        const at = s.moves.findIndex((m) => m.id === next.id);
+        if (at < 0) s.moves.push(next);
+        else s.moves[at] = next;
+      });
+      ctx.notify(id ? "Transaction saved" : "Transaction added");
+    }
+    leave();
+  };
+
   return (
-    <Sheet
-      open={open}
-      title={id ? "Edit Transaction" : "New Transaction"}
+    <EditorPage
+      crumb={`${crumbOf(ctx.data, under)} / ${id ? "Edit" : "New"}`}
       dirty={dirty}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
+      onSave={save}
+      onClose={leave}
     >
-      <MoveFields ctx={ctx} draft={draft} set={set} record={moveById(ctx.data, id)} />
-      {tried && problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {problem}
-        </p>
-      )}
-    </Sheet>
+      <FormError text={tried ? gone : ""} />
+      <MoveFields
+        ctx={ctx}
+        draft={draft}
+        set={set}
+        errors={tried ? errors : {}}
+        record={moveById(ctx.data, id)}
+      />
+    </EditorPage>
   );
+}
+
+/** The editor page of a transaction, new or not. */
+export function MoveEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  return nav?.kind === "move-edit" ? <MoveEditorPage ctx={ctx} nav={nav} /> : null;
 }

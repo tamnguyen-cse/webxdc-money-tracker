@@ -10,8 +10,8 @@ numbers, no syncing with a bank.
 ## Style
 
 - style: liquid-glass
-- library: bilalgursen/liquid-glass@eb79ea7
-- stamp: 2026-12-22
+- library: bilalgursen/liquid-glass@581f1af
+- stamp: 2026-12-25.3
 
 The `sync-app-style` skill's liquid-glass style (`styles/liquid-glass/` there): the kit in
 `src/components/liquid-glass/`, the house adapter in `src/ui/`. To update, run that skill's
@@ -48,29 +48,29 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 
 | Path | What |
 |---|---|
-| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the four-icon dock (Daily, Finances, Splits, Summary), pages and panes, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
+| `src/app.tsx` | Shell: header (or Snaptic's bar row) with the Settings gear, the views (kept mounted), the dock (Daily, Finances, Splits, Summary), tab swipe and keys, the stacked pages (`Layer`) and forms, toaster. Settings is not a tab: the gear or `,` opens it, Back or Escape returns |
 | `src/components/*-view.tsx` | Daily, Finances, Splits, Summary, Settings, and an account's, a loan's and an asset's page |
 | `src/components/account-row.tsx` | The accounts strip at the top of Daily |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
-| `src/components/complete-split.tsx` | The pane that completes a split |
+| `src/components/complete-split.tsx` | The form that completes a split |
 | `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category and asset options |
 | `src/components/finances-view.tsx` | The Finances tab: Loans, Investments and Assets, band, filters, list |
 | `src/components/finances-warnings.tsx`, `asset-row.tsx` | The warnings above the switch; an asset in the list |
 | `src/components/asset-view.tsx` | An asset's page: status, figures, history, upkeep, actions |
 | `src/components/asset-editor.tsx` | A new asset with its buy; an asset's name, colour and purpose |
-| `src/components/asset-entry-sheet.tsx`, `asset-price.tsx` | The panes for its buy, sale or loss, and for its market price |
+| `src/components/asset-entry-sheet.tsx`, `asset-price.tsx` | The forms for its buy, sale or loss, and for its market price |
 | `src/components/loan-view.tsx` | A loan's or investment's page: what is owed, schedule, history, actions |
-| `src/components/loan-entry-sheet.tsx` | The pane to record a payment, lend more or add a charge |
+| `src/components/loan-entry-sheet.tsx` | The form to record a payment, lend more or add a charge |
 | `src/components/loan-editor.tsx`, `loan-terms-fields.tsx` | The deal's editor and its terms |
-| `src/components/loan-sheets.tsx` | What the loan page and panes share (lookup, labels, entry words) |
-| `src/components/*-sheet(s).tsx` | A record's page (`RecordPage`), its editor pane, an expense, About and Help |
-| `src/components/record-page.tsx` | A record's page over the tab: Edit (or the one main action) and a ⋯ menu |
-| `src/components/list-tools.tsx` | The band's tools row (the adapter's `ListTools`, with no + on the Archive or Completed shelf) and "Show more" |
+| `src/components/loan-sheets.tsx` | What the loan page and forms share (lookup, labels, entry words) |
+| `src/components/*-sheet(s).tsx` | A record's page and editor page, an expense's form, About and Help |
+| `src/components/ui.tsx` | The app's own form rows (`SelectRow`, `TabsRow`, `DateRow`, `NotesField`), `EntryList`, `MainButton`, over the `@/ui` ones |
+| `src/components/list-filters.tsx` | The parts of a list's filter menu (Show, filters, Sort, Reset), the empty texts, rows per step |
 | `src/components/icons.tsx` | The app's own line icons, drawn with `Line` from `@/ui` |
-| `src/components/ask.tsx` | Every question and notice (`ask`, `choose`, `tell`, `confirmArchive`, `confirmDelete`): one glass alert |
+| `src/components/remove.ts`, `move-actions.ts` | The delete alert of an account, deal or asset, which offers Archive (tested); deleting a transaction, and which deal or asset owns one |
 | `src/components/liquid-glass/` | The kit, copied verbatim from bilalgursen/liquid-glass at the Style block's pin |
-| `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: Back, the `Back*` popups, `TitleBar`, `TabHero`, theme, `webxdc()`, tempo, toast warm-up, pane glass, shared icons, and every kit component app code uses |
+| `src/ui/` | The house adapter (`@/ui`), copied verbatim from the skill: record and editor pages, dialogs, alerts, pickers, lists, swipes, keys, Back, `TitleBar`, `TabHero`, theme, `webxdc()`, and every kit component app code uses |
 | `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
 | `src/lib/model.ts` | Types, default categories, reading outside data (`parseState`), load and save (tested) |
 | `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()`, `group()`, `expense()` |
@@ -87,7 +87,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/lib/ledger.ts` | Daily's list, filters and totals, a move's words, the Summary's months, the Finances band's loan and asset totals (tested) |
 | `src/lib/storage.ts` | The keys the app writes, the size line, Erase |
 | `src/lib/fx.ts` | Exchange rates: fetched at most every 12 h, cached under `money-tracker-fx` |
-| `src/lib/nav.ts` | Which pane is open (`Nav`), what every view gets (`Ctx`), and the pages a record was opened from (`fromPage`, `carried`) |
+| `src/lib/errors.ts` | What is wrong with a form, by field (tested) |
+| `src/lib/nav.ts` | Which page or form is open (`Nav`), what every view gets (`Ctx`), the pages a record was opened from (`fromPage`, `carried`) and the page in sight (`topPage`) |
 | `src/lib/use-app-data.ts` | React state over localStorage, saving on every change |
 | `data/seed.js` | The starting data of a fresh install (`window.MT_SEED`), synthetic sample only; `public/data` links to it for the dev server |
 | `public/icon.png` | A symlink to `icon.png`, so the page can show it in dev and in the build |
@@ -166,12 +167,12 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
   Reading them as the wallet's or fund's side shows the amount as entered at a wrong rate in a
   wrong currency, and an edit writes that back.
-- **A deal's move is written only on the deal.** Its transaction page offers Open Loan, Open Debt
-  or Open Investment, no Edit or Delete: the transaction editor does not know the deal's sides and
+- **A deal's move is written only on the deal.** Its transaction page offers Open loan, Open debt
+  or Open investment, no Edit or Delete: the transaction editor does not know the deal's sides and
   would break the entry. For the same reason a deal's kind and currency are fixed once it has
   entries. An entry whose deal is gone has nowhere else to go, so its page offers Delete.
 - **An asset's buy, sale and loss are written only on the asset.** Their transaction page offers
-  Open Asset, no Edit or Delete, for the same reason. One whose asset is gone offers Delete.
+  Open asset, no Edit or Delete, for the same reason. One whose asset is gone offers Delete.
 - **Only completing a split writes a move, and only one; a settle-up never does.** A share
   copied into the accounts while the split can still change stays behind when it does, and a
   settle-up would read as spending or income.
@@ -202,26 +203,21 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   dong. Floats summed in whole units drift, and a split's shares stop adding up to the bill.
 - **`data/seed.js` is a classic script, loaded before the module.** Snaptic swaps in the real
   seed from `../_data/money-tracker/`; it must stay a plain file at `data/seed.js` in the build.
-- **Every page, pane, alert and menu registers with `useBackScreen`** (`@/ui`):
-  the messenger's Back leaves the one opened last, and its Close turns into Back only while one
-  is open. A pane with unsaved changes asks first (`Sheet`); the alert closes through its
-  controller (a synthetic Escape does not reach it). Menus come from `@/ui`'s `Back*` wrappers;
-  `GlassSelect` has no `open` prop and stays outside. Anything left out makes Back close the
-  whole app over it. A press on the alert counts as a press outside the pane under it, so
-  `Sheet` ignores dismiss attempts while `asking()`; without that the pane asks its question
-  twice.
-- **A record's page stays open under the editor it opened** (`accountPageId`, `pageNav`,
-  `groupPageId`, `loanPageId`, `assetPageId`), so Save or Cancel lands back on it. Opening the
-  editor in its place would drop the user on the tab behind. An account's page likewise stays
-  under a transaction, a deal, an asset and Borrow opened from it, and an asset's page under a
-  transaction and a deal opened from it. `Nav` carries them as `account` and `asset`, kept by
-  `fromPage` and `carried`; a `go` that drops them closes the pages underneath.
-- **Glass over the page is tinted; glass on a band is clear.** Every pane takes `PANE_GLASS`
-  (tall ones `PANE_PLACE` too, so Snaptic's bar never covers a title); a record page's buttons
-  are `material="tinted"` with `TINTED`, its ⋯ and the options trigger `data-glass-fill` with
-  `TINTED_FILL`. Clear glass there showed the page it is meant to hide and mirrored page text
-  in its rim. A record page also calls `usePageLock`, or a drag over its bar scrolls the list
-  behind it.
+- **Every page, form, alert and menu comes from `@/ui`**, which registers it with
+  `useBackScreen`: the messenger's Back leaves the one opened last, and its Close turns into Back
+  only while one is open. `GlassSelect` has no `open` prop and stays outside. A page or dialog of
+  the app's own makes Back close the whole app over it, and skips the discard question.
+- **A record's page stays mounted under the editor it opened** (`accountPageId`, `pageNav`,
+  `groupPageId`, `loanPageId`, `assetPageId`), so Save or Back lands on it where it was scrolled.
+  An account's page likewise stays under a transaction, a deal, an asset and Borrow opened from it,
+  and an asset's page under a transaction and a deal opened from it. `Nav` carries them as
+  `account` and `asset`, kept by `fromPage` and `carried`; a `go` that drops them closes the pages
+  underneath.
+- **Only the top page is visible** (`Layer` in `app.tsx`, from `topPage`). Glass buttons at the same
+  place in two pages melt into one body, which smears Save over a hidden Edit. A new kind of `Nav`
+  needs its line in `TOP_PAGE`.
+- **Glass over the page is tinted or filled; glass on a band is clear.** `@/ui`'s pages, dialogs and
+  `GlassSelect` do this. Clear glass there shows the page it is meant to hide.
 - **Clear glass needs something to bend.** Over a flat panel use `material="tinted"` with a
   `bg-*` class. `GlassCard` is a small card over colour, never a layout box.
 
@@ -231,15 +227,20 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   fresh copy and `toSorted()` needs ES2023, newer than some messenger web views.
 - Lint: `unicorn/consistent-function-scoping` is off for `data/seed.js` alone: it is a classic
   script, so a helper moved out of its function would become a global of the page.
-- A record opens on its `RecordPage`: one main action in sight (Edit, or Restore, or Open
-  Loan / Debt / Investment; on a loan, Record repayment / payment / return; none on a completed
-  split, which can only be deleted, or on a debt closed by its asset's loss; on an asset, Add
-  upkeep, Repay the debt while pawned, and none once sold or lost; Open Asset on an asset's
-  transaction), every other action in
-  its ⋯ menu, each confirmed by an alert. List rows only open the page.
-- Every editor pane goes through `Sheet` (title, a body that scrolls inside it, footer of
-  `GlassDialogClose` parts with a `value`). Save is a Close part whose `action` throws while the
-  draft has a problem: the pane stays open and shows why.
+- UI patterns are the `sync-app-style` skill's `styles/liquid-glass/RULES.md`; its
+  `rules_check.py money-tracker` must have nothing to fix.
+- An account, transaction, split, deal or asset opens on its `RecordPage` and is edited on an
+  `EditorPage`. What is entered on one of those pages (an expense, a payment, a sale, a price, a
+  balance) is a `FormDialog`. The page's frequent action is a `MainButton` under its first panel:
+  Record repayment / payment / return, Add expense, Add upkeep, Repay the debt, Open loan / debt /
+  investment / asset. A completed split, a debt closed by its asset's loss and a transaction owned
+  by a deal or an asset have no Edit.
+- Entries inside a record (expenses, payments, a deal's history, a sale or loss) are deleted by the
+  ✕ on their line of the page, never from their form.
+- Finances and Splits offer Layout on a wide screen (`useListLayout`, `LAYOUT_KEY`). Every list of
+  transactions stays in one column at any width, so amounts and dates line up.
+- A form reports what is wrong by field (`Errors`): Save marks every bad field and stays open.
+  Something that belongs to no field shows as `FormError`.
 - Files are kebab-case. Imports use the `@/` alias, never `../`.
 - The kit's layout rules hold: rows of 40 or 48 px set by `size`, 8 px or more between glass
   buttons, icons (with `aria-label`) for actions and words for choices, one
@@ -247,7 +248,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   promise of the real work, dialog copy written the way Apple writes an alert (Cancel first,
   verbs on the buttons, `alert` for a question that must be answered).
 - No `window.confirm` / `alert` / `prompt`: they show nothing in Delta Chat on iOS. Ask with
-  `GlassDialog alert` and `createConfirm()`.
+  `ask`, `tell`, `choose` or `confirmDelete` from `@/ui`.
 - Dependencies are pinned exactly; `.npmrc` holds a 24-hour minimum release age and blocks
   install scripts.
 - The app's research (`README.local.md`, `notes.md`, `sources.md`) is gitignored; real data

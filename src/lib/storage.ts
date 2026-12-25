@@ -1,15 +1,24 @@
 import { FX_KEY } from "@/lib/fx";
 import { type AppState, STORAGE_KEY, countsLine } from "@/lib/model";
 
+/** The theme's own key: per device, outside the data and backups (`chooseTheme`). */
+export const THEME_KEY = "money-tracker-theme";
+/** The layout of the lists on a wide screen, per device as well (`useListLayout`). */
+export const LAYOUT_KEY = "money-tracker-layout";
+
 /**
  * Every localStorage key this app writes. Erase clears exactly these; a new key joins here.
  * "money-tracker-cols" is the Prism build's list layout and "money-tracker-v1" the data's key
  * before accounts; neither is written any more, both are still erased.
  */
-/** The theme's own key: per device, outside the data and backups (`chooseTheme`). */
-export const THEME_KEY = "money-tracker-theme";
-
-export const APP_KEYS = [STORAGE_KEY, THEME_KEY, FX_KEY, "money-tracker-cols", "money-tracker-v1"];
+export const APP_KEYS = [
+  STORAGE_KEY,
+  THEME_KEY,
+  LAYOUT_KEY,
+  FX_KEY,
+  "money-tracker-cols",
+  "money-tracker-v1",
+];
 
 /* localStorage holds about 5 MB per origin. Sizes are in characters, which is what browsers
    count against the quota. */

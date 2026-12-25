@@ -1,6 +1,5 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { ask } from "@/components/ask";
 import { closedProblem } from "@/components/loan-entry-sheet";
 import { AccountRows } from "@/components/loan-sheets";
 import {
@@ -9,26 +8,24 @@ import {
   draftTerms,
   termsDraft,
 } from "@/components/loan-terms-fields";
-import { MoneyFields, curOptions } from "@/components/money-fields";
-import { Sheet } from "@/components/sheet";
+import { CurrencyRow, MoneyFields } from "@/components/money-fields";
 import {
-  BlockTitle,
-  ColourChoice,
+  ColourField,
+  DateRow,
+  FormError,
   Hint,
-  Row,
-  Rows,
-  Segmented,
-  Select,
-  fieldClass,
+  NotesField,
+  TabsRow,
+  TextRow,
 } from "@/components/ui";
 import { accountById } from "@/lib/accounts";
 import { assetById, buyOf, endOf, pawnProblem } from "@/lib/assets";
 import { type SideDraft, type SideInput, sideResult, startAccount } from "@/lib/deal-draft";
 import { dealById, defaultColour, writeDeal, writeEntry } from "@/lib/deals";
-import { historyProblem, termsProblem } from "@/lib/loans";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
+import { historyProblem, termsErrors } from "@/lib/loans";
 import {
   type AppState,
-  type Colour,
   type Loan,
   type LoanEntry,
   type LoanKind,
@@ -45,8 +42,8 @@ import {
   moneyResult,
 } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, fromPage, useLatest } from "@/lib/nav";
-import { GlassDialogClose } from "@/ui";
+import { type Ctx, type Nav, fromPage } from "@/lib/nav";
+import { BlockTitle, type Colour, EditorPage, Row, Rows, TitleField, ask } from "@/ui";
 
 type LoanDraft = {
   kind: LoanKind;
@@ -158,13 +155,11 @@ export function draftLoan(d: LoanDraft, id: string, original: Loan | undefined):
 export const dealLocked = (d: LoanDraft, original: Loan | undefined): boolean =>
   !!d.pawnOf || !!original?.entries.length;
 
-function dealProblem(d: LoanDraft, original: Loan | undefined, m: MoneyResult): string {
-  if (!d.person.trim()) return "Say who the deal is with.";
+function startProblem(d: LoanDraft, original: Loan | undefined): string {
   if (!d.start) return "Pick the start date.";
-  if (!original) return m.problem;
+  if (!original) return "";
   const first = original.entries.reduce((a, e) => (e.date < a ? e.date : a), "9999-12-31");
-  if (d.start > first) return `Pick a start on or before the first entry, ${first}.`;
-  return "";
+  return d.start > first ? `Pick a start on or before the first entry, ${first}.` : "";
 }
 
 /**
@@ -196,24 +191,38 @@ const sideInput = (d: LoanDraft, rates: Ctx["rates"]): SideInput => ({
   rates,
 });
 
-/** "" or why the draft cannot be saved; the loan's history is checked under the new terms. */
-export function loanProblem(
+type Field = "form" | "person" | "money" | "start" | "side" | "earn" | "payback" | "compound";
+
+/* The terms and, on a saved deal, whether its history still adds up under them. */
+function dealTermsErrors(d: LoanDraft, original: Loan | undefined, m: MoneyResult): Errors<Field> {
+  const loan = draftLoan(d, original?.id ?? "", original);
+  const terms = termsErrors(loan, original ? firstLend(original.entries) : m.amount);
+  if (firstError(terms) || !original) return terms;
+  return errorsOf({ form: historyProblem(loan) });
+}
+
+/** What stops Save, by field. The terms are judged only once the amount is right. */
+export function loanErrors(
   ctx: Ctx,
   d: LoanDraft,
   original: Loan | undefined,
   m: MoneyResult,
-): string {
+): Errors<Field> {
   const closed = original ? closedProblem(original) : "";
-  if (closed) return closed;
+  if (closed) return { form: closed };
+  const isNew = !original;
   const pawn = pawnDraftProblem(ctx.data, d, original?.start, today());
-  const deal = dealProblem(d, original, m) || pawn;
-  if (deal) return deal;
-  const side = original ? "" : sideResult(ctx.data, d.side, sideInput(d, ctx.rates)).problem;
-  if (side) return side;
-  const loan = draftLoan(d, original?.id ?? "", original);
-  const terms = termsProblem(loan, original ? firstLend(original.entries) : m.amount);
-  return terms || (original ? historyProblem(loan) : "");
+  const own = errorsOf<Field>({
+    person: d.person.trim() ? "" : "Say who the deal is with.",
+    money: isNew ? m.problem : "",
+    start: startProblem(d, original) || pawn,
+    side: isNew ? sideResult(ctx.data, d.side, sideInput(d, ctx.rates)).problem : "",
+  });
+  return own.money || own.start ? own : { ...own, ...dealTermsErrors(d, original, m) };
 }
+
+export const loanProblem = (...args: Parameters<typeof loanErrors>): string =>
+  firstError(loanErrors(...args));
 
 /** True when Save works the deal out again: its terms or its start moved. */
 function recalculates(d: LoanDraft, original: Loan | undefined): boolean {
@@ -222,15 +231,14 @@ function recalculates(d: LoanDraft, original: Loan | undefined): boolean {
   return was !== JSON.stringify(draftTerms(d.terms)) || d.start !== original.start;
 }
 
-/** Asks before Save works the deal out again; throws, keeping the pane open, on Cancel. */
-async function confirmRecalculate(d: LoanDraft, original: Loan | undefined): Promise<void> {
-  if (!recalculates(d, original)) return;
-  const yes = await ask(
+/** Asks before Save works the deal out again; false on Cancel, which keeps the editor open. */
+async function confirmRecalculate(d: LoanDraft, original: Loan | undefined): Promise<boolean> {
+  if (!recalculates(d, original)) return true;
+  return ask(
     "Recalculate this deal from the start?",
     "Interest, the schedule and the totals are worked out again under the new terms.",
     "Recalculate",
   );
-  if (!yes) throw new Error("Not recalculated.");
 }
 
 /** Writes the draft's deal and, when it is new, its first lend. */
@@ -247,117 +255,91 @@ function commit(ctx: Ctx, d: LoanDraft, id: string, original: Loan | undefined) 
   });
 }
 
-/** The pane's draft, reset whenever it opens for another loan. */
-function useLoanDraft(ctx: Ctx, value: EditNav | null) {
-  const original = dealById(ctx.data, value?.id);
-  const initial = () => loanDraft(ctx.data, original, value, ctx.rates);
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState(initial);
-  const [tried, setTried] = useState(false);
-  if (value !== forNav) {
-    setForNav(value);
-    setDraft(initial());
-    setTried(false);
-  }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial());
-  const set = (patch: Partial<LoanDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const m = moneyResult(draft.money, draft.currency);
-  const problem = loanProblem(ctx, draft, original, m);
-  return { original, draft, set, dirty, tried, setTried, problem };
-}
-
 /**
- * Where the closed editor leads; `saved` is the id Save wrote, or null on Cancel. A new deal
- * opens on its page, an edit goes back to the page it came from, Borrow to its account's, and a
- * pawn to its asset's, saved or not.
+ * Where the closed editor leads, saved or not: an edit to the page it came from, Borrow to its
+ * account's, a pawn to its asset's, and a new deal to the list.
  */
-export function closedEditor(
-  value: EditNav | null,
-  saved: string | null,
-  original: string | undefined,
-): Nav {
-  if (value?.pawnOf) return fromPage(null, { account: value.account, asset: value.pawnOf });
-  if (saved && !original) return { kind: "loan", id: saved };
-  if (value?.fromView && original) {
-    return fromPage({ kind: "loan", id: original }, value);
+export function closedEditor(value: EditNav, original: string | undefined): Nav {
+  if (value.pawnOf) {
+    return fromPage(null, {
+      ...(value.account ? { account: value.account } : {}),
+      asset: value.pawnOf,
+    });
   }
-  return value?.preset ? { kind: "account", id: value.preset.account } : null;
+  if (value.fromView && original) return fromPage({ kind: "loan", id: original }, value);
+  return value.preset ? { kind: "account", id: value.preset.account } : null;
 }
 
-/** Creates a loan or investment, or edits its deal and terms. */
-export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "loan-edit" ? n : null));
-  const { original, draft, set, dirty, tried, setTried, problem } = useLoanDraft(ctx, value);
-  const savedId = useRef<string | null>(null);
+const crumbOf = (d: LoanDraft, editing: boolean): string => {
+  if (editing) return "Finances / Edit";
+  return d.pawnOf ? "Finances / Pawn" : "Finances / New";
+};
+
+function LoanEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
+  const original = dealById(ctx.data, nav.id ?? undefined);
+  // the draft as opened: rates arriving later must not make an untouched one dirty
+  const [opened] = useState(() => loanDraft(ctx.data, original, nav, ctx.rates));
+  const [draft, setDraft] = useState(opened);
+  const [tried, setTried] = useState(false);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
+  const set = (patch: Partial<LoanDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const errors = loanErrors(ctx, draft, original, moneyResult(draft.money, draft.currency));
+  const shown = tried ? errors : {};
   const noun = NOUN[draft.kind];
-  const newTitle = draft.pawnOf ? "Pawn Asset" : `New ${noun}`;
+  const leave = () => ctx.go(closedEditor(nav, original?.id));
 
   const save = async () => {
     setTried(true);
-    if (problem) throw new Error(problem);
-    if (original && !dirty) return;
-    await confirmRecalculate(draft, original);
-    const id = original?.id ?? uid();
-    commit(ctx, draft, id, original);
-    /* The pane shows until it has gone, and what it just wrote can make its draft a problem. */
-    setTried(false);
-    savedId.current = id;
-    ctx.notify(original ? "Saved" : draft.pawnOf ? "Asset pawned" : `${noun} added`);
+    if (firstError(errors)) return;
+    if (!original || dirty) {
+      if (!(await confirmRecalculate(draft, original))) return;
+      commit(ctx, draft, original?.id ?? uid(), original);
+      ctx.notify(original ? `${noun} saved` : draft.pawnOf ? "Asset pawned" : `${noun} added`);
+    }
+    leave();
   };
 
-  const onClose = (v: string) =>
-    ctx.go(closedEditor(value, v === "save" ? savedId.current : null, original?.id));
-
   return (
-    <Sheet
-      open={open}
-      title={original ? `Edit ${noun}` : newTitle}
+    <EditorPage
+      crumb={crumbOf(draft, !!original)}
       dirty={dirty}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
+      onSave={() => void save()}
+      onClose={leave}
     >
-      <DealFields ctx={ctx} draft={draft} original={original} set={set} />
+      <FormError text={shown.form} />
+      <DealFields ctx={ctx} draft={draft} original={original} set={set} errors={shown} />
       <BlockTitle>Terms</BlockTitle>
       <TermsFields
         d={draft.terms}
         cur={draft.currency}
         set={(p) => set({ terms: { ...draft.terms, ...p } })}
+        errors={shown}
       />
-      <BlockTitle>Purpose</BlockTitle>
-      <input
-        aria-label="Purpose"
-        placeholder="What is it for? (optional)"
-        value={draft.notes}
-        onChange={(event) => set({ notes: event.target.value })}
-        className={`${fieldClass} w-full shrink-0`}
+      <ColourField
+        value={
+          draft.color ?? accountById(ctx.data, original?.id)?.color ?? defaultColour(draft.kind)
+        }
+        onChange={(color) => set({ color })}
       />
-      {tried && problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {problem}
-        </p>
-      )}
-    </Sheet>
+      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
+    </EditorPage>
   );
 }
 
-function DealFields({
-  ctx,
-  draft,
-  original,
-  set,
-}: {
+/** The editor page of a loan or investment: its deal and terms. */
+export function LoanEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  return nav?.kind === "loan-edit" ? <LoanEditorPage ctx={ctx} nav={nav} /> : null;
+}
+
+type DealProps = {
   ctx: Ctx;
   draft: LoanDraft;
   original: Loan | undefined;
   set: (patch: Partial<LoanDraft>) => void;
-}) {
+  errors: Errors<Field>;
+};
+
+function DealFields({ ctx, draft, original, set, errors }: DealProps) {
   const pawned = !!draft.pawnOf;
   const locked = dealLocked(draft, original);
   const lockedHint = pawned ? PAWN_HINT : LOCKED_HINT;
@@ -374,75 +356,62 @@ function DealFields({
   };
   return (
     <>
-      {!pawned && (
-        <Segmented
-          label="Kind"
-          value={draft.kind}
-          options={KINDS}
-          disabled={locked}
-          onChange={(kind) => set({ kind })}
-        />
-      )}
-      <input
-        aria-label="Person"
-        placeholder={pawned ? "Who holds it?" : PERSON_HINT[draft.kind]}
-        maxLength={40}
+      <TitleField
         value={draft.person}
-        onChange={(event) => set({ person: event.target.value })}
-        className={`${fieldClass} h-12 w-full shrink-0 text-[17px] font-semibold`}
-      />
-      <input
-        aria-label="Name"
-        placeholder="Name this deal (optional)"
-        maxLength={NAME_MAX}
-        value={draft.name}
-        onChange={(event) => set({ name: event.target.value })}
-        className={`${fieldClass} w-full shrink-0`}
+        placeholder={pawned ? "Who holds it?" : PERSON_HINT[draft.kind]}
+        error={errors.person}
+        onChange={(person) => set({ person: person.slice(0, 40) })}
       />
       <Rows>
+        {!pawned &&
+          (locked ? (
+            <Row label="Kind">{KINDS.find((k) => k.value === draft.kind)?.label}</Row>
+          ) : (
+            <TabsRow
+              label="Kind"
+              value={draft.kind}
+              options={KINDS}
+              onChange={(kind) => set({ kind })}
+            />
+          ))}
+        <TextRow
+          label="Name"
+          placeholder="Optional"
+          maxLength={NAME_MAX}
+          value={draft.name}
+          onChange={(name) => set({ name })}
+        />
         {!original && (
           <MoneyFields
             draft={draft.money}
             cur={draft.currency}
             rates={ctx.rates}
+            error={errors.money}
             onChange={(money) => set({ money })}
           />
         )}
-        <Row label="Start">
-          <input
-            type="date"
-            aria-label="Start date"
-            value={draft.start}
-            onChange={(event) => set({ start: event.target.value })}
-            className={fieldClass}
-          />
-        </Row>
+        <DateRow
+          label="Start"
+          value={draft.start}
+          onChange={(start) => set({ start })}
+          error={errors.start}
+        />
         {!original && (
           <AccountRows
             ctx={ctx}
             draft={draft.side}
             input={sideInput(draft, ctx.rates)}
             onChange={chooseSide}
+            error={errors.side}
           />
         )}
-        <Row label="Currency">
-          <Select
-            label="Currency of this deal"
-            value={draft.currency}
-            disabled={locked}
-            onChange={(v) => set({ ...withCurrency(v as Cur), currencySet: true })}
-            options={curOptions(draft.currency)}
-            className="w-44"
-          />
-        </Row>
+        <CurrencyRow
+          value={draft.currency}
+          locked={locked}
+          onChange={(currency) => set({ ...withCurrency(currency), currencySet: true })}
+        />
       </Rows>
       <Hint>{locked ? lockedHint : "Amounts and interest are kept in this currency."}</Hint>
-      <ColourChoice
-        value={
-          draft.color ?? accountById(ctx.data, original?.id)?.color ?? defaultColour(draft.kind)
-        }
-        onChange={(color) => set({ color })}
-      />
     </>
   );
 }

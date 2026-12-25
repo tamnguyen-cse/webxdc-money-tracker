@@ -50,20 +50,10 @@ it("offers what each status allows", () => {
     "Pawn",
     "Mark as lost",
     "Set market price",
-    "Edit",
-    "Archive",
-    "Delete",
   ]);
-  expect(assetActions("pawned", false)).toEqual([
-    "Not redeemed",
-    "Add upkeep",
-    "Set market price",
-    "Edit",
-    "Archive",
-    "Delete",
-  ]);
-  expect(assetActions("sold", false)).toEqual(["Add upkeep", "Edit", "Archive", "Delete"]);
-  expect(assetActions("lost", true)).toEqual(["Delete Forever"]);
+  expect(assetActions("pawned", false)).toEqual(["Not redeemed", "Add upkeep", "Set market price"]);
+  expect(assetActions("sold", false)).toEqual(["Add upkeep"]);
+  expect(assetActions("lost", true)).toEqual([]);
 });
 
 describe("deleteDetail", () => {

@@ -15,6 +15,7 @@
  * whenever, and each instalment's interest follows the base actually owed during its period.
  */
 
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import {
   type Earn,
   type Loan,
@@ -662,18 +663,30 @@ function compoundProblem(t: Terms): string {
   return "";
 }
 
+type TermsLoan = Pick<Loan, "kind" | "start" | "terms">;
+
 /**
- * "" or why these terms cannot be saved. `firstLend` is the first amount lent, in whole units
- * like the terms' `total`.
+ * What is wrong with these terms, by the part of the form it belongs to. `firstLend` is the first
+ * amount lent, in whole units like the terms' `total`.
  */
-export function termsProblem(
-  loan: Pick<Loan, "kind" | "start" | "terms">,
+export function termsErrors(
+  loan: TermsLoan,
   firstLend: number,
-): string {
+): Errors<"earn" | "payback" | "compound"> {
   const raw: unknown = loan.terms;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "The deal has no terms.";
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { earn: "The deal has no terms." };
+  }
   const t = raw as Terms;
-  if (!EARNS.has(t.earn)) return "Choose how the deal earns.";
-  if (!PAYBACKS.has(t.payback)) return "Choose how the deal is paid back.";
-  return earnProblem(t, firstLend) || paybackProblem(t, loan.start) || compoundProblem(t);
+  if (!EARNS.has(t.earn)) return { earn: "Choose how the deal earns." };
+  if (!PAYBACKS.has(t.payback)) return { payback: "Choose how the deal is paid back." };
+  return errorsOf({
+    earn: earnProblem(t, firstLend),
+    payback: paybackProblem(t, loan.start),
+    compound: compoundProblem(t),
+  });
 }
+
+/** "" or the first reason these terms cannot be saved. */
+export const termsProblem = (loan: TermsLoan, firstLend: number): string =>
+  firstError(termsErrors(loan, firstLend));

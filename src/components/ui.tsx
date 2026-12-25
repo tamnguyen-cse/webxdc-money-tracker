@@ -1,57 +1,48 @@
 import type { ReactNode } from "react";
 
-import { COLOURS, type Colour } from "@/lib/model";
+import {
+  type Colour,
+  BlockTitle,
+  CloseIcon,
+  ColourPicker,
+  FIELD,
+  FieldError,
+  GlassButton,
+  GlassSelect,
+  GlassTabs,
+  Row,
+} from "@/ui";
 
-/* Plain building blocks: the panels, rows and fields that hold the glass controls. Glass goes
-   on the controls; everything here is ordinary markup with its own background. */
+/* The app's own plain blocks and field rows, over the shared ones in "@/ui". */
 
-export function Pill({ text, colour }: { text: string; colour: Colour }) {
-  if (!text) return null;
+/** A solid fill of each colour: a chart's bar, the dot by an account's name. */
+export const SWATCH: Record<Colour, string> = {
+  gray: "bg-neutral-400",
+  brown: "bg-amber-800 dark:bg-amber-700",
+  orange: "bg-orange-500",
+  yellow: "bg-yellow-500",
+  lime: "bg-lime-500",
+  green: "bg-green-500",
+  cyan: "bg-cyan-500",
+  blue: "bg-blue-500",
+  indigo: "bg-indigo-500",
+  purple: "bg-purple-500",
+  pink: "bg-pink-500",
+  red: "bg-red-500",
+};
+
+/** The colour of an account or asset beside its name. */
+export const Dot = ({ colour }: { colour: Colour }) => (
+  <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${SWATCH[colour]}`} />
+);
+
+/* White on a page, a soft fill in a dialog's glass, as the shared `Rows`. */
+const SURFACE =
+  "rounded-2xl bg-current/5 not-in-data-glass-skip:bg-white dark:not-in-data-glass-skip:bg-neutral-900";
+
+export function Panel({ children }: { children: ReactNode }) {
   return (
-    <span
-      className={`tag-${colour} inline-flex h-[22px] max-w-full items-center truncate rounded-full px-2.5 text-[11.5px] leading-none font-semibold whitespace-nowrap`}
-    >
-      {text}
-    </span>
-  );
-}
-
-/** The colour of an account: a row of swatches. */
-export function ColourChoice({
-  value,
-  onChange,
-}: {
-  value: Colour;
-  onChange: (c: Colour) => void;
-}) {
-  return (
-    <div
-      role="radiogroup"
-      aria-label="Colour"
-      className="grid grid-cols-5 justify-items-center gap-2"
-    >
-      {COLOURS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={value === c}
-          aria-label={c}
-          onClick={() => onChange(c)}
-          className="grid size-8 place-items-center rounded-full ring-blue-500 aria-checked:ring-2"
-        >
-          <span className="size-5 rounded-full" style={{ background: `var(--tag-${c}-tx)` }} />
-        </button>
-      ))}
-    </div>
-  );
-}
-
-export function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <section className={`rounded-3xl bg-white p-4 shadow-sm dark:bg-neutral-900 ${className}`}>
-      {children}
-    </section>
+    <section className="rounded-2xl bg-white p-4 shadow-sm dark:bg-neutral-900">{children}</section>
   );
 }
 
@@ -65,132 +56,288 @@ export function SectionTitle({ children }: { children: ReactNode }) {
 
 export function Hint({ children, warn = false }: { children: ReactNode; warn?: boolean }) {
   return (
-    <p className={`text-sm ${warn ? "text-orange-600 dark:text-orange-400" : "text-neutral-500"}`}>
+    <p
+      className={`px-1 text-sm ${warn ? "text-orange-600 dark:text-orange-400" : "text-neutral-500 dark:text-neutral-400"}`}
+    >
       {children}
     </p>
   );
 }
 
-/** A label on the leading edge and its value or control on the trailing one. */
-export function Row({ label, children }: { label: string; children: ReactNode }) {
+export function Banner({ children }: { children: ReactNode }) {
+  return <div className={`${SURFACE} p-3 text-sm`}>{children}</div>;
+}
+
+/** A record's own frequent action, full width under its first panel. */
+export function MainButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (
-    <div className="flex min-h-12 items-center justify-between gap-3 border-b border-black/5 py-1.5 last:border-b-0 dark:border-white/10">
-      <span className="shrink-0 text-sm text-neutral-500">{label}</span>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-1.5 text-right">
-        {children}
-      </div>
-    </div>
+    <GlassButton
+      size="lg"
+      material="tinted"
+      className="w-full bg-[#0088ff] text-white"
+      onClick={onClick}
+    >
+      {children}
+    </GlassButton>
   );
 }
 
-/** A group of rows on a soft fill, inside a dialog's pane. */
-export function Rows({ children }: { children: ReactNode }) {
-  return <div className="soft rounded-2xl bg-current/5 px-3.5">{children}</div>;
+/** A record's notes at the end of its page. */
+export function NotesBlock({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <>
+      <BlockTitle>Notes</BlockTitle>
+      <p className="px-1 text-[15px] break-words whitespace-pre-line">{text}</p>
+    </>
+  );
 }
 
-export const fieldClass =
-  "h-10 min-w-0 rounded-xl bg-current/8 px-3 outline-none placeholder:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[#3291FF] aria-invalid:outline-2 aria-invalid:outline-red-500 disabled:opacity-50";
-
-export function Select({
+/** The notes at the end of a form. */
+export function NotesField({
   value,
   onChange,
-  options,
-  label,
-  className = "",
-  disabled = false,
 }: {
   value: string;
   onChange: (value: string) => void;
-  options: { value: string; label: string }[];
-  label: string;
-  className?: string;
-  disabled?: boolean;
 }) {
   return (
-    <select
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(event) => onChange(event.target.value)}
-      className={`${fieldClass} max-w-full pr-8 ${className}`}
-    >
-      {options.map((o) => (
-        <option key={o.value} value={o.value}>
-          {o.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <BlockTitle>Notes</BlockTitle>
+      <textarea
+        aria-label="Notes"
+        rows={3}
+        placeholder="Add notes…"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`${SURFACE} w-full p-4 outline-none placeholder:text-current/50 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#3291FF]`}
+      />
+    </>
   );
 }
 
-/** One choice among a few, side by side: plain segments inside a dialog's pane. */
-export function Segmented<T extends string>({
+/**
+ * What stops Save and belongs to no single field. It is marked `aria-invalid`, so a Save that does
+ * not go through moves to it.
+ */
+export function FormError({ text }: { text: string | undefined }) {
+  if (!text) return null;
+  return (
+    <div role="group" tabIndex={-1} aria-invalid="true" className="px-1 outline-none">
+      <FieldError>{text}</FieldError>
+    </div>
+  );
+}
+
+/** A labelled line of text in a form. */
+export function TextRow({
+  label,
+  value,
+  onChange,
+  placeholder,
+  maxLength,
+  error,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  maxLength?: number;
+  error?: string | undefined;
+}) {
+  return (
+    <Row label={label} error={error}>
+      <input
+        type="text"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        placeholder={placeholder}
+        maxLength={maxLength}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`w-52 max-w-full text-right ${FIELD}`}
+      />
+    </Row>
+  );
+}
+
+export function DateRow({
+  label = "Date",
+  value,
+  onChange,
+  min,
+  error,
+}: {
+  label?: string;
+  value: string;
+  onChange: (value: string) => void;
+  min?: string;
+  error?: string | undefined;
+}) {
+  return (
+    <Row label={label} error={error}>
+      <input
+        type="date"
+        aria-label={label}
+        aria-invalid={error ? true : undefined}
+        min={min}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className={`w-44 ${FIELD}`}
+      />
+    </Row>
+  );
+}
+
+export type Option = { value: string; label: string; group?: string };
+
+/* The kit's select reads "" as nothing chosen, and here it is a choice ("None"). */
+const EMPTY = "~";
+
+/** One value of a list that is long or holds records; `search` names what the list holds. */
+export function SelectRow({
+  label,
   value,
   onChange,
   options,
-  label,
-  disabled = false,
+  search,
+  error,
 }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: readonly Option[];
+  /** "Search accounts…": always for records, else from ten options. */
+  search?: string;
+  error?: string | undefined;
+}) {
+  return (
+    <Row label={label} error={error}>
+      <div
+        role="group"
+        aria-label={label}
+        tabIndex={error ? -1 : undefined}
+        aria-invalid={error ? true : undefined}
+        className={`w-52 max-w-full rounded-full text-left outline-none aria-invalid:outline-2 aria-invalid:outline-solid aria-invalid:outline-red-500`}
+      >
+        <GlassSelect
+          label={<span className="sr-only">{label}</span>}
+          value={value || EMPTY}
+          onValueChange={(v) => v !== null && onChange(v === EMPTY ? "" : v)}
+          options={options.map((o) => ({ ...o, value: o.value || EMPTY }))}
+          search={search}
+          className="w-full !gap-0"
+        />
+      </div>
+    </Row>
+  );
+}
+
+/** One of two to four words, side by side; the label is over them, as they take the full width. */
+export function TabsRow<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
   value: T;
   onChange: (value: T) => void;
   options: readonly { value: T; label: string }[];
-  label: string;
-  disabled?: boolean;
 }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      aria-disabled={disabled || undefined}
-      className="flex rounded-xl bg-current/8 p-0.5 aria-disabled:opacity-50"
-    >
-      {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          disabled={disabled}
-          onClick={() => onChange(o.value)}
-          className="h-9 flex-1 rounded-[10px] px-2.5 text-sm font-medium whitespace-nowrap aria-checked:bg-white aria-checked:shadow-sm dark:aria-checked:bg-neutral-600"
+    <div className="flex flex-col gap-2 border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10">
+      <span className="text-sm text-neutral-500 dark:text-neutral-400">{label}</span>
+      <GlassTabs
+        aria-label={label}
+        value={value}
+        onValueChange={onChange}
+        options={options}
+        className="w-full [&>[role=radio]]:flex-1 [&>[role=radio]]:px-2"
+      />
+    </div>
+  );
+}
+
+/** The colour of a record, in its editor. */
+export function ColourField({
+  value,
+  onChange,
+}: {
+  value: Colour;
+  onChange: (colour: Colour) => void;
+}) {
+  return (
+    <>
+      <BlockTitle>Color</BlockTitle>
+      <div className={`${SURFACE} p-2`}>
+        <ColourPicker value={value} onChange={onChange} />
+      </div>
+    </>
+  );
+}
+
+/** One line of a record's history or expenses. */
+export type EntryItem = {
+  key: string;
+  title: string;
+  detail: string;
+  amount: string;
+  /** Left out where it can no longer be changed. */
+  onOpen?: (() => void) | undefined;
+  onDelete?: (() => void) | undefined;
+};
+
+/** A record's own entries, in one panel: a tap opens one's form, ✕ asks to delete it. */
+export function EntryList({ items }: { items: readonly EntryItem[] }) {
+  return (
+    <ul className={`flex flex-col overflow-hidden ${SURFACE}`}>
+      {items.map((e) => (
+        <li
+          key={e.key}
+          className="flex items-center border-b border-black/5 last:border-b-0 dark:border-white/10"
         >
-          {o.label}
-        </button>
+          <button
+            type="button"
+            disabled={!e.onOpen}
+            onClick={e.onOpen}
+            className={`flex min-h-11 min-w-0 flex-1 items-start justify-between gap-3 py-2.5 pl-4 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-[#3291FF] ${e.onDelete ? "pr-3" : "pr-4"}`}
+          >
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{e.title}</span>
+              <span className="block text-sm text-neutral-500 dark:text-neutral-400">
+                {e.detail}
+              </span>
+            </span>
+            <span className="shrink-0 tabular-nums">{e.amount}</span>
+          </button>
+          {e.onDelete && <RemoveButton label={`Delete ${e.title}`} onClick={e.onDelete} />}
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
-/** The scrolling part of a dialog's pane: the pane itself never scrolls. */
-export function SheetBody({ children }: { children: ReactNode }) {
-  return (
-    <div className="-mx-[22px] flex min-h-0 flex-col gap-4 overflow-y-auto px-[22px] py-1 *:shrink-0">
-      {children}
-    </div>
-  );
-}
-
-export function BlockTitle({ children }: { children: ReactNode }) {
-  return (
-    <h3 className="-mb-2 px-1 text-xs font-semibold tracking-wide uppercase opacity-60">
-      {children}
-    </h3>
-  );
-}
-
-/** A plain red text button at the end of a dialog's body: the footer keeps Cancel and the main action. */
-export function DangerButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+/** The ✕ at the end of a line. */
+export function RemoveButton({
+  label,
+  disabled = false,
+  onClick,
+}: {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
+      aria-label={label}
+      title={label}
+      disabled={disabled}
       onClick={onClick}
-      className="soft h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
+      className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full text-neutral-400 outline-none hover:bg-black/5 hover:text-red-600 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-[#3291FF] disabled:pointer-events-none disabled:opacity-30 dark:hover:bg-white/10 [&_svg]:size-4"
     >
-      {children}
+      <CloseIcon />
     </button>
   );
-}
-
-export function Banner({ children }: { children: ReactNode }) {
-  return <div className="soft rounded-2xl bg-current/5 p-3 text-sm">{children}</div>;
 }

@@ -1,10 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { ask, confirmDelete, tell } from "@/components/ask";
 import { AccountRows, ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
 import { MoneyFields } from "@/components/money-fields";
-import { Sheet } from "@/components/sheet";
-import { BlockTitle, DangerButton, Hint, Row, Rows, fieldClass } from "@/components/ui";
+import { DateRow, FormError, Hint, NotesField } from "@/components/ui";
 import { archiveAccount } from "@/lib/accounts";
 import {
   type SavedSide,
@@ -30,7 +28,7 @@ import {
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { minor, money, moneyMinor, unitOf } from "@/lib/money";
 import { type Ctx, type Nav, carried, useLatest } from "@/lib/nav";
-import { GlassDialogClose, Switch } from "@/ui";
+import { FormDialog, Rows, Switch, ask, confirmDelete, tell } from "@/ui";
 
 type EntryDraft = {
   date: string;
@@ -94,9 +92,16 @@ export const closedProblem = (loan: Loan): string =>
 export const deleteEntryProblem = (loan: Loan, id: string): string =>
   closedProblem(loan) || historyProblem(withEntry(loan, id, null));
 
-type Made = { entry: LoanEntry | null; side: EntrySide; problem: string };
+type Field = "money" | "date" | "side" | "form";
+/** `field` is the one the problem is about. */
+type Made = { entry: LoanEntry | null; side: EntrySide; problem: string; field: Field };
 const NO_SIDE: EntrySide = { account: "", amount: 0 };
-const refused = (problem: string): Made => ({ entry: null, side: NO_SIDE, problem });
+const refused = (problem: string, field: Field): Made => ({
+  entry: null,
+  side: NO_SIDE,
+  problem,
+  field,
+});
 
 /** The entry the draft makes and the account side it uses, or why it cannot be saved. */
 export function makeEntry(
@@ -107,11 +112,13 @@ export function makeEntry(
   d: EntryDraft,
 ): Made {
   const closed = closedProblem(loan);
-  if (closed) return refused(closed);
+  if (closed) return refused(closed, "form");
   const m = moneyResult(d.money, loan.currency);
-  if (m.problem) return refused(m.problem);
-  if (!d.date) return refused("Pick a date.");
-  if (d.date < loan.start) return refused(`Pick a date on or after ${loan.start}.`);
+  if (m.problem) return refused(m.problem, "money");
+  if (!d.date) return refused("Pick a date.", "date");
+  if (d.date < loan.start) {
+    return refused(`Pick a date on or after ${loan.start}.`, "date");
+  }
   const e: LoanEntry = { id, date: d.date, kind, amount: m.amount, notes: d.notes.trim() };
   if (kind === "lend" && loan.terms.payback === "equal") e.spread = d.spread;
   keepOrig(e, m.orig);
@@ -119,16 +126,16 @@ export function makeEntry(
   if (kind === "repay") {
     const most = maxPayment(loan, d.date, id);
     if (minor(m.amount, loan.currency) > most) {
-      return refused(`At most ${moneyMinor(most, loan.currency)}`);
+      return refused(`At most ${moneyMinor(most, loan.currency)}.`, "money");
     }
   }
   // a charge moves no money, so it has no account
   const original = loan.entries.find((x) => x.id === id);
   const input = sideInput(ctx, loan, d, original);
   const used = kind === "charge" ? null : sideResult(ctx.data, d.side, input);
-  if (used?.problem) return refused(used.problem);
+  if (used?.problem) return refused(used.problem, "side");
   const problem = historyProblem(withEntry(loan, id, e));
-  return { entry: e, side: used?.side ?? NO_SIDE, problem };
+  return { entry: e, side: used?.side ?? NO_SIDE, problem, field: "form" };
 }
 
 /** The loan the pane is for, the entry it edits (if any), and the entry's kind. */
@@ -144,9 +151,27 @@ function entryText(loan: Loan | undefined, kind: LoanEntryKind, editing: boolean
   const words = ENTRY_WORDS[kind][loan?.kind ?? "lent"];
   return {
     name: words.name,
-    title: editing ? `Edit ${words.name}` : words.add,
-    saved: editing ? "Saved" : `${words.name} recorded`,
+    title: editing ? `Edit ${words.name.toLowerCase()}` : words.add,
+    saved: editing ? "Entry saved" : "Entry added",
   };
+}
+
+/** Deletes one of a deal's entries once confirmed, unless its history needs it. */
+export async function runDeleteEntry(ctx: Ctx, loan: Loan, e: LoanEntry): Promise<void> {
+  const problem = deleteEntryProblem(loan, e.id);
+  if (problem) return tell("This entry can’t be deleted", problem);
+  const drop = (s: AppState) => {
+    s.moves = s.moves.filter((m) => m.id !== e.id);
+  };
+  const change = balanceChange(ctx.data, drop);
+  const sure = await confirmDelete({
+    name: `${ENTRY_WORDS[e.kind][loan.kind].name} · ${money(e.amount, loan.currency)}`,
+    canArchive: false,
+    ...(change ? { detail: `${change[0]?.toUpperCase()}${change.slice(1)}.` } : {}),
+  });
+  if (!sure) return;
+  ctx.change(drop);
+  ctx.notify("Entry deleted");
 }
 
 async function offerArchive(ctx: Ctx, loan: Loan, savedText: string) {
@@ -158,92 +183,61 @@ async function offerArchive(ctx: Ctx, loan: Loan, savedText: string) {
   if (!yes) return ctx.notify(savedText);
   ctx.change((s) => archiveAccount(s, loan.id, today()));
   ctx.go(null);
-  ctx.notify("Archived");
+  ctx.notify(loan.kind === "invested" ? "Investment archived" : "Loan archived");
 }
 
-/** The pane's draft, reset whenever it opens for another entry. */
+/** The form's draft, reset whenever it opens for another entry. */
 function useEntryDraft(ctx: Ctx, value: EntryNav | null) {
   const { loan, original, kind } = pickEntry(ctx.data, value);
-  const initial = () => (loan ? entryDraft(ctx, loan, original, kind) : null);
+  const fresh = () => ({
+    id: original?.id ?? uid(),
+    draft: loan ? entryDraft(ctx, loan, original, kind) : null,
+    text: entryText(loan, kind, !!original),
+  });
   const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState(initial);
+  // as opened: a new entry is saved while the form closes, which must not retitle it
+  const [opened, setOpened] = useState(fresh);
+  const [draft, setDraft] = useState(opened.draft);
   const [tried, setTried] = useState(false);
-  const [newId, setNewId] = useState(uid);
   if (value !== forNav) {
     setForNav(value);
-    setDraft(initial());
+    const next = fresh();
+    setOpened(next);
+    setDraft(next.draft);
     setTried(false);
-    setNewId(uid());
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(initial());
+  const dirty = JSON.stringify(draft) !== JSON.stringify(opened.draft);
   const set = (patch: Partial<EntryDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
-  const id = original?.id ?? newId;
-  const made = loan && draft ? makeEntry(ctx, loan, kind, id, draft) : null;
-  return { loan, original, kind, draft, set, dirty, tried, setTried, made };
+  const made = loan && draft ? makeEntry(ctx, loan, kind, opened.id, draft) : null;
+  return { loan, original, kind, draft, set, dirty, tried, setTried, made, text: opened.text };
 }
 
 /** Records or edits one money entry of a loan: a payment, more lent, or a charge. */
 export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "loan-entry" ? n : null));
-  const { loan, original, kind, draft, set, dirty, tried, setTried, made } = useEntryDraft(
+  const { loan, original, kind, draft, set, dirty, tried, setTried, made, text } = useEntryDraft(
     ctx,
     value,
   );
-  const text = entryText(loan, kind, !!original);
-  const paidOff = useRef(false);
   const at = carried(ctx, value ?? {});
+  const leave = () => at.go(loan ? { kind: "loan", id: loan.id } : null);
 
   const save = () => {
     setTried(true);
-    if (!loan || !made) return;
-    const { entry, side, problem } = made;
-    if (!entry || problem) throw new Error(problem);
-    paidOff.current = false;
+    if (!loan || !made?.entry || made.problem) return;
+    const { entry, side } = made;
+    leave();
     if (original && !dirty) return;
     const next = withEntry(loan, entry.id, entry);
-    paidOff.current = !loanState(loan, today()).paidOff && loanState(next, today()).paidOff;
     ctx.change((s) => writeEntry(s, loan.id, entry, side));
     // a payment that pays it off is followed by the offer to archive it instead
-    if (!paidOff.current) ctx.notify(text.saved);
-  };
-
-  const back = () => at.go(loan ? { kind: "loan", id: loan.id } : null);
-  const onClose = (v: string) => {
-    back();
-    if (v === "save" && paidOff.current && loan) void offerArchive(at, loan, text.saved);
-  };
-
-  const remove = async () => {
-    if (!loan || !original) return;
-    const problem = deleteEntryProblem(loan, original.id);
-    if (problem) return tell("This entry can’t be deleted.", problem);
-    const label = `${text.name} of ${money(original.amount, loan.currency)}`;
-    const drop = (s: AppState) => {
-      s.moves = s.moves.filter((m) => m.id !== original.id);
-    };
-    const change = balanceChange(ctx.data, drop);
-    const detail = change ? `${change[0]?.toUpperCase()}${change.slice(1)}.` : "";
-    if (!(await confirmDelete(label, detail))) return;
-    ctx.change(drop);
-    back();
-    ctx.notify("Deleted");
+    const paidOff = !loanState(loan, today()).paidOff && loanState(next, today()).paidOff;
+    if (paidOff) void offerArchive(at, loan, text.saved);
+    else ctx.notify(text.saved);
   };
 
   return (
-    <Sheet
-      open={open}
-      title={text.title}
-      dirty={dirty}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
-    >
+    <FormDialog open={open} title={text.title} dirty={dirty} onSave={save} onClose={leave}>
       {loan && draft && (
         <EntryFields
           loan={loan}
@@ -253,27 +247,14 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
           ctx={ctx}
           set={set}
           input={sideInput(ctx, loan, draft, original)}
+          wrong={open && tried && made?.problem ? { field: made.field, text: made.problem } : null}
         />
       )}
-      {tried && made?.problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {made.problem}
-        </p>
-      )}
-      {original && <DangerButton onClick={() => void remove()}>Delete</DangerButton>}
-    </Sheet>
+    </FormDialog>
   );
 }
 
-function EntryFields({
-  loan,
-  kind,
-  editing,
-  draft,
-  ctx,
-  set,
-  input,
-}: {
+type FieldsProps = {
   loan: Loan;
   kind: LoanEntryKind;
   editing: string | undefined;
@@ -281,33 +262,37 @@ function EntryFields({
   ctx: Ctx;
   set: (patch: Partial<EntryDraft>) => void;
   input: SideInput;
-}) {
+  /** The problem to show, once Save was tried. */
+  wrong: { field: Field; text: string } | null;
+};
+
+function EntryFields({ loan, kind, editing, draft, ctx, set, input, wrong }: FieldsProps) {
   const most = kind === "repay" && draft.date ? maxPayment(loan, draft.date, editing) : null;
+  const errorOf = (field: Field) => (wrong?.field === field ? wrong.text : undefined);
   return (
     <>
+      <FormError text={errorOf("form")} />
       <Rows>
         <MoneyFields
           draft={draft.money}
           cur={loan.currency}
           rates={ctx.rates}
+          error={errorOf("money")}
           onChange={(m) => set({ money: m })}
         />
-        <Row label="Date">
-          <input
-            type="date"
-            aria-label="Date"
-            min={loan.start}
-            value={draft.date}
-            onChange={(event) => set({ date: event.target.value })}
-            className={fieldClass}
-          />
-        </Row>
+        <DateRow
+          min={loan.start}
+          value={draft.date}
+          onChange={(date) => set({ date })}
+          error={errorOf("date")}
+        />
         {kind !== "charge" && (
           <AccountRows
             ctx={ctx}
             draft={draft.side}
             input={input}
             onChange={(side) => set({ side })}
+            error={errorOf("side")}
           />
         )}
       </Rows>
@@ -325,15 +310,7 @@ function EntryFields({
           onChange={(spread) => set({ spread })}
         />
       )}
-      <BlockTitle>Notes</BlockTitle>
-      <textarea
-        aria-label="Notes"
-        rows={2}
-        placeholder="Add notes…"
-        value={draft.notes}
-        onChange={(event) => set({ notes: event.target.value })}
-        className={`${fieldClass} h-auto w-full py-2`}
-      />
+      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
     </>
   );
 }

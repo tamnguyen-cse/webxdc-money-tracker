@@ -65,6 +65,12 @@ export const ChevronIcon = () => (
   </Line>
 );
 
+export const CheckIcon = () => (
+  <Line>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Line>
+);
+
 export const CloseIcon = () => (
   <Line>
     <path d="M6 6l12 12M18 6L6 18" />

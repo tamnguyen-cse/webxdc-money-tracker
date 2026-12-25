@@ -12,8 +12,8 @@ export type MovePreset = {
 };
 
 /**
- * Which pane is open. A record opens read-only first; its editor goes back to the view it was
- * opened from (`fromView`), and an expense's editor back to its split. `account` and `asset` on a
+ * Which page or pane is open. A record opens read-only first; its editor goes back to the view it
+ * was opened from (`fromView`), and an expense's editor back to its split. `account` and `asset` on a
  * move or a deal, and `account` on an asset, are the pages it was opened from (see `Under`).
  */
 export type Nav =
@@ -103,6 +103,10 @@ export function fromPage(next: Nav, under: Under): Nav {
   }
 }
 
+/** The account page an asset's page, editor or form was opened from. */
+export const accountUnder = (n: { account?: string } | null): Under =>
+  n?.account ? { account: n.account } : {};
+
 /** `ctx` whose navigation keeps the pages a record was opened from. */
 export const carried = (ctx: Ctx, under: Under): Ctx => ({
   ...ctx,
@@ -127,6 +131,33 @@ export function assetPageId(nav: Nav): string | null {
       return null;
   }
 }
+
+/** The full-screen pages. An editor is one too, over the page it was opened from. */
+export type PageKind = "account" | "asset" | "move" | "group" | "loan" | "editor";
+
+const TOP_PAGE: Record<NonNullable<Nav>["kind"], PageKind | null> = {
+  account: "account",
+  "set-balance": "account",
+  "account-edit": "editor",
+  asset: "asset",
+  "asset-entry": "asset",
+  "asset-price": "asset",
+  "asset-edit": "editor",
+  move: "move",
+  "move-edit": "editor",
+  group: "group",
+  "expense-edit": "group",
+  "group-complete": "group",
+  "group-edit": "editor",
+  loan: "loan",
+  "loan-entry": "loan",
+  "loan-edit": "editor",
+  about: null,
+  help: null,
+};
+
+/** The page in sight: the ones under it stay mounted, but hidden (`Layer` in `app.tsx`). */
+export const topPage = (nav: Nav): PageKind | null => (nav ? TOP_PAGE[nav.kind] : null);
 
 /**
  * The last value `pick` found in `nav`, kept while its pane closes, so the pane keeps its

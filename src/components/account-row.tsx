@@ -1,9 +1,10 @@
-import { Pill } from "@/components/ui";
+import { Dot } from "@/components/ui";
 import { balances, defaultAccountId, everydayAccounts } from "@/lib/accounts";
 import { splitEstimate } from "@/lib/covering";
 import { type Account, today } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
+import { Pill } from "@/ui";
 
 const CARD =
   "rounded-2xl bg-white p-3 shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900";
@@ -21,10 +22,7 @@ function AccountCard({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: numbe
         className={`${CARD} flex w-40 flex-col items-start gap-1 text-left`}
       >
         <span className="flex w-full items-center gap-1.5 text-sm text-neutral-500">
-          <span
-            className="size-2.5 shrink-0 rounded-full"
-            style={{ background: `var(--tag-${a.color}-tx)` }}
-          />
+          <Dot colour={a.color} />
           <span className="truncate">{a.name}</span>
         </span>
         <span
@@ -40,7 +38,7 @@ function AccountCard({ ctx, a, balance }: { ctx: Ctx; a: Account; balance: numbe
         {balance < 0 && !a.archived && (
           <span className="text-xs font-medium text-red-600 dark:text-red-400">Overspent</span>
         )}
-        {isDefault && <Pill text="Default" colour="blue" />}
+        {isDefault && <Pill colour="blue">Default</Pill>}
       </button>
     </li>
   );

@@ -2,9 +2,15 @@ import { useState } from "react";
 
 import { AccountRow } from "@/components/account-row";
 import { WalletIcon } from "@/components/icons";
-import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
+import {
+  ResetFilters,
+  STEP,
+  ShowFilter,
+  SortFilter,
+  SubFilter,
+  emptyText,
+} from "@/components/list-filters";
 import { MoveRow } from "@/components/move-row";
-import { Hint } from "@/components/ui";
 import { balances, everydayAccounts, isEveryday } from "@/lib/accounts";
 import {
   type MoveFilter,
@@ -19,64 +25,13 @@ import {
 import { type Account, type AppState, monthName, plural, today } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
-import {
-  GlassMenuGroup,
-  GlassMenuItem,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
-  GlassMenuSeparator,
-  GlassMenuSub,
-  GlassMenuSubContent,
-  GlassMenuSubTrigger,
-  TabHero,
-} from "@/ui";
+import { EmptyPanel, GlassMenuSeparator, GrowingList, ListTools, TabHero } from "@/ui";
 
-const TYPES: [MoveType, string][] = [
-  ["expense", "Spending"],
-  ["income", "Income"],
-  ["move", "Move"],
+const TYPES: { value: MoveType; label: string }[] = [
+  { value: "expense", label: "Spending" },
+  { value: "income", label: "Income" },
+  { value: "move", label: "Move" },
 ];
-
-type Option = { value: string; label: string };
-
-/* One filter as a submenu; "*" stands for no choice. */
-function SubFilter({
-  label,
-  all,
-  value,
-  options,
-  onPick,
-}: {
-  label: string;
-  all: string;
-  value: string;
-  options: Option[];
-  onPick: (value: string) => void;
-}) {
-  const chosen = options.find((o) => o.value === value);
-  return (
-    <GlassMenuSub>
-      <GlassMenuSubTrigger>
-        {label}
-        {chosen ? `: ${chosen.label}` : ""}
-      </GlassMenuSubTrigger>
-      <GlassMenuSubContent className="max-h-80 overflow-y-auto">
-        <GlassMenuRadioGroup
-          value={value || "*"}
-          onValueChange={(v: string) => onPick(v === "*" ? "" : v)}
-        >
-          <GlassMenuRadioItem value="*">{all}</GlassMenuRadioItem>
-          {options.map((o) => (
-            <GlassMenuRadioItem key={o.value} value={o.value}>
-              {o.label}
-            </GlassMenuRadioItem>
-          ))}
-        </GlassMenuRadioGroup>
-      </GlassMenuSubContent>
-    </GlassMenuSub>
-  );
-}
 
 /* What there is to filter by, so no option leads to an empty list. */
 function filterOptions(s: AppState) {
@@ -94,56 +49,44 @@ function filterOptions(s: AppState) {
   };
 }
 
+type Sort = "newest" | "oldest";
+const SORTS = [
+  { value: "newest", label: "Newest first" },
+  { value: "oldest", label: "Oldest first" },
+] as const satisfies readonly { value: Sort; label: string }[];
+
 type FiltersProps = {
   data: AppState;
   f: MoveFilter;
   set: (patch: Partial<MoveFilter>) => void;
   shelf: boolean;
   onShelf: (shelf: boolean) => void;
-  filtered: boolean;
-  onClear: () => void;
+  sort: Sort;
+  onSort: (sort: Sort) => void;
+  changed: boolean;
+  onReset: () => void;
 };
 
-function ShelfFilter({ data, shelf, onShelf }: Pick<FiltersProps, "data" | "shelf" | "onShelf">) {
-  return (
-    <GlassMenuGroup>
-      <GlassMenuLabel>Accounts</GlassMenuLabel>
-      <GlassMenuRadioGroup
-        value={shelf ? "archive" : "active"}
-        onValueChange={(v: string) => onShelf(v === "archive")}
-      >
-        <GlassMenuRadioItem value="active">
-          Active ({everydayAccounts(data).length})
-        </GlassMenuRadioItem>
-        <GlassMenuRadioItem value="archive">
-          Archived ({everydayAccounts(data, true).length})
-        </GlassMenuRadioItem>
-      </GlassMenuRadioGroup>
-    </GlassMenuGroup>
-  );
-}
-
-function Filters({ data, f, set, shelf, onShelf, filtered, onClear }: FiltersProps) {
+/* Transactions are not archived: Show picks which accounts the strip above them holds. */
+function Filters(props: FiltersProps) {
+  const { data, f, set, shelf, onShelf, sort, onSort, changed, onReset } = props;
   const options = filterOptions(data);
   return (
     <>
-      <ShelfFilter data={data} shelf={shelf} onShelf={onShelf} />
+      <ShowFilter
+        shelf={shelf}
+        onShelf={onShelf}
+        active={`Active accounts (${everydayAccounts(data).length})`}
+        shelved={`Archive (${everydayAccounts(data, true).length})`}
+      />
       <GlassMenuSeparator />
-      <GlassMenuGroup>
-        <GlassMenuLabel>Type</GlassMenuLabel>
-        <GlassMenuRadioGroup
-          value={f.type || "all"}
-          onValueChange={(v: string) => set({ type: v === "all" ? "" : (v as MoveType) })}
-        >
-          <GlassMenuRadioItem value="all">All types</GlassMenuRadioItem>
-          {TYPES.map(([value, label]) => (
-            <GlassMenuRadioItem key={value} value={value}>
-              {label}
-            </GlassMenuRadioItem>
-          ))}
-        </GlassMenuRadioGroup>
-      </GlassMenuGroup>
-      <GlassMenuSeparator />
+      <SubFilter
+        label="Type"
+        all="All types"
+        value={f.type}
+        options={TYPES}
+        onPick={(type) => set({ type: type as MoveFilter["type"] })}
+      />
       <SubFilter
         label="Account"
         all="All accounts"
@@ -165,12 +108,8 @@ function Filters({ data, f, set, shelf, onShelf, filtered, onClear }: FiltersPro
         options={options.months}
         onPick={(month) => set({ month })}
       />
-      {filtered && (
-        <>
-          <GlassMenuSeparator />
-          <GlassMenuItem onSelect={onClear}>Clear filters</GlassMenuItem>
-        </>
-      )}
+      <SortFilter value={sort} options={SORTS} onPick={onSort} />
+      <ResetFilters changed={changed} onReset={onReset} />
     </>
   );
 }
@@ -217,6 +156,7 @@ export function bandFigures(data: AppState, rates: Rates | null) {
       },
       { value: figure(sums.expense), label: "spent this month" },
       { value: figure(sums.income), label: "income this month" },
+      { value: figure(sums.income - sums.expense), label: "net this month" },
     ],
     archived:
       shelved.length > old.missing ? `${moneyMinor(old.total, cur)} in archived accounts` : "",
@@ -234,40 +174,19 @@ function totalsLine(data: AppState, f: MoveFilter, shown: number, rates: Rates |
   );
 }
 
-function emptyText(filtered: boolean, accounts: number): string {
-  if (filtered) return "Nothing matches these filters.";
-  if (!accounts) return "Create your first account, then add what you spend.";
-  return "Nothing here yet — add the first transaction with +.";
-}
-
 export function DailyView({ ctx }: { ctx: Ctx }) {
   const [f, setF] = useState<MoveFilter>(NO_FILTER);
   const [shelf, setShelf] = useState(false);
-  const [shown, setShown] = useState(PAGE);
-  const set = (patch: Partial<MoveFilter>) => {
-    setF((x) => ({ ...x, ...patch }));
-    setShown(PAGE);
-  };
+  const [sort, setSort] = useState<Sort>("newest");
+  const set = (patch: Partial<MoveFilter>) => setF((x) => ({ ...x, ...patch }));
   const { data, rates } = ctx;
   const accounts = everydayAccounts(data).length;
+  const archived = everydayAccounts(data, true).length;
   const band = bandFigures(data, rates);
-  const list = dailyMoves(data, f);
-  const filtered = Object.values(f).some(Boolean);
-
-  const filters = (
-    <Filters
-      data={data}
-      f={f}
-      set={set}
-      shelf={shelf}
-      onShelf={setShelf}
-      filtered={filtered || shelf}
-      onClear={() => {
-        set({ ...NO_FILTER, q: f.q });
-        setShelf(false);
-      }}
-    />
-  );
+  const newest = dailyMoves(data, f);
+  const list = sort === "newest" ? newest : [...newest].reverse();
+  const filtered = !!(f.type || f.cat || f.month || f.account);
+  const changed = filtered || shelf || sort !== "newest";
   const add = () =>
     ctx.go(
       accounts
@@ -281,7 +200,7 @@ export function DailyView({ ctx }: { ctx: Ctx }) {
         tone="indigo"
         icon={<WalletIcon />}
         title="Daily"
-        summary={plural(accounts, "account")}
+        summary={plural(accounts, "account") + (archived ? ` · ${archived} archived` : "")}
         kicker="Your money"
         stats={band.stats}
       >
@@ -290,30 +209,51 @@ export function DailyView({ ctx }: { ctx: Ctx }) {
         <ListTools
           query={f.q}
           onQuery={(q) => set({ q })}
-          filters={filters}
-          filtered={filtered || shelf}
+          searchLabel="Search transactions"
+          menu={
+            <Filters
+              data={data}
+              f={f}
+              set={set}
+              shelf={shelf}
+              onShelf={setShelf}
+              sort={sort}
+              onSort={setSort}
+              changed={changed}
+              onReset={() => {
+                set({ ...NO_FILTER, q: f.q });
+                setShelf(false);
+                setSort("newest");
+              }}
+            />
+          }
+          menuChanged={changed}
           newLabel={accounts ? "New transaction" : "New account"}
-          onNew={add}
+          onNew={shelf ? null : add}
         />
       </TabHero>
       {band.note && <p className="mb-2 px-1 text-sm text-neutral-500">{band.note}</p>}
-      {list.length > 0 && filtered && (
+      {list.length > 0 && (filtered || f.q.trim()) && (
         <p className="mb-2 px-1 text-sm text-neutral-500">
           {totalsLine(data, f, list.length, rates)}
         </p>
       )}
       {list.length === 0 ? (
-        <div className="py-10 text-center">
-          <Hint>{emptyText(filtered, accounts)}</Hint>
-        </div>
+        <EmptyPanel>
+          {accounts || filtered || f.q.trim()
+            ? emptyText("transactions", { query: f.q, filtered, shelf: false })
+            : "No accounts yet. Add one with +."}
+        </EmptyPanel>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {list.slice(0, shown).map((m) => (
-            <MoveRow key={m.id} ctx={ctx} m={m} />
-          ))}
-        </ul>
+        <GrowingList
+          items={list}
+          step={STEP}
+          resetKey={JSON.stringify([f, sort])}
+          keyOf={(m) => m.id}
+        >
+          {(m) => <MoveRow ctx={ctx} m={m} />}
+        </GrowingList>
       )}
-      <ShowMore shown={shown} total={list.length} onMore={() => setShown((n) => n + PAGE)} />
     </>
   );
 }

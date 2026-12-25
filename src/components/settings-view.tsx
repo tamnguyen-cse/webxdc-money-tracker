@@ -1,15 +1,12 @@
 import { type ReactNode, useState } from "react";
 
-import { ask, tell } from "@/components/ask";
 import { BackupIcon, BoxIcon, HelpIcon, RestoreIcon } from "@/components/icons";
-import { curOptions } from "@/components/money-fields";
+import { SEARCH_CURRENCIES, curOptions } from "@/components/money-fields";
 import { APP_VERSION } from "@/components/info-sheets";
-import { Hint, Panel, Pill, SectionTitle, Select, SheetBody, fieldClass } from "@/components/ui";
+import { Hint, Panel, SectionTitle } from "@/components/ui";
 import { fxLine, refreshFx, useFx } from "@/lib/fx";
 import {
   type AppState,
-  COLOURS,
-  type ListValue,
   SYSTEM_CATEGORIES,
   countsLine,
   plural,
@@ -21,22 +18,26 @@ import type { Ctx } from "@/lib/nav";
 import { THEME_KEY, eraseAll, storageLine } from "@/lib/storage";
 import { pickJsonFile, shareFile } from "@/lib/webxdc";
 import {
+  COLOURS,
   ChevronIcon,
+  type Colour,
+  ColourPicker,
+  FIELD,
+  FieldError,
   GlassActionButton,
+  GlassButton,
+  GlassSelect,
   GlassSlideToConfirm,
   GlassTabs,
-  GlassDialog,
-  GlassDialogClose,
-  GlassDialogContent,
-  GlassDialogFooter,
-  GlassDialogTitle,
-  useBackScreen,
-  type Theme,
+  InfoDialog,
+  Pill,
   THEMES,
+  type Theme,
+  ValueDialog,
+  ask,
   chooseTheme,
   currentTheme,
-  PANE_GLASS,
-  PANE_PLACE,
+  tell,
 } from "@/ui";
 
 /** How many records use a category: each move once, and each split expense. */
@@ -49,35 +50,10 @@ export function usedBy(s: AppState, name: string): number {
 
 const isSystem = (name: string) => (SYSTEM_CATEGORIES as readonly string[]).includes(name);
 
-/* Each choice is the category's own pill in that colour, the current one ringed. */
-function ColourChoice({
-  value,
-  onPick,
-}: {
-  value: ListValue;
-  onPick: (color: ListValue["color"]) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label="Colour" className="flex flex-wrap gap-2">
-      {COLOURS.map((c) => (
-        <button
-          key={c}
-          type="button"
-          role="radio"
-          aria-checked={value.color === c}
-          aria-label={c}
-          onClick={() => onPick(c)}
-          className="grid h-11 max-w-full place-items-center rounded-full px-1.5 ring-current/60 aria-checked:ring-2"
-        >
-          <Pill text={value.name} colour={c} />
-        </button>
-      ))}
-    </div>
-  );
-}
+const usedLine = (n: number) => `${plural(n, "record")} ${n === 1 ? "uses" : "use"} it`;
 
 /** One category's pane: its colour and Remove. Changes apply at once. */
-function CategorySheet({
+function CategoryPane({
   ctx,
   target,
   onClose,
@@ -86,58 +62,42 @@ function CategorySheet({
   target: string | null;
   onClose: () => void;
 }) {
-  const [last, setLast] = useState(target);
-  if (target && target !== last) setLast(target);
-  const shown = target ?? last;
-  const v = ctx.data.settings.categories.find((x) => x.name === shown);
-  useBackScreen(!!target && !!v, onClose);
-  const paint = (color: ListValue["color"]) =>
+  const v = ctx.data.settings.categories.find((x) => x.name === target);
+  // one the app books under has no Remove, so it takes a pane of its own while it closes too
+  const [system, setSystem] = useState("");
+  if (v && isSystem(v.name) && system !== v.name) setSystem(v.name);
+  const used = v ? usedBy(ctx.data, v.name) : 0;
+  const paint = (color: Colour) =>
     ctx.change((s) => {
-      const x = s.settings.categories.find((y) => y.name === shown);
+      const x = s.settings.categories.find((y) => y.name === target);
       if (x) x.color = color;
     });
   const remove = async () => {
     if (!v) return;
-    const used = usedBy(ctx.data, v.name);
-    if (
-      used &&
-      !(await ask(`Remove “${v.name}”?`, `${plural(used, "record")} use it and keep it.`, "Remove"))
-    ) {
-      return;
-    }
+    const note = `${usedLine(used)} and ${used === 1 ? "keeps" : "keep"} it.`;
+    if (used && !(await ask(`Remove “${v.name}”?`, note, "Remove"))) return;
     ctx.change((s) => {
       s.settings.categories = s.settings.categories.filter((y) => y.name !== v.name);
     });
     onClose();
+    ctx.notify("Category removed");
   };
+  const fixed = !!v && isSystem(v.name);
   return (
-    <GlassDialog open={!!target && !!v} onOpenChange={(open) => !open && onClose()}>
-      <GlassDialogContent {...PANE_GLASS} className={PANE_PLACE}>
-        <GlassDialogTitle>{v?.name ?? ""}</GlassDialogTitle>
-        {v && (
-          <SheetBody>
-            <ColourChoice value={v} onPick={paint} />
-            {isSystem(v.name) ? (
-              <Hint>Repayments are recorded under it, so it stays in the list.</Hint>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void remove()}
-                  className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-red-600 dark:text-red-400"
-                >
-                  Remove category
-                </button>
-                <Hint>Removing it keeps it on records that already use it.</Hint>
-              </>
-            )}
-          </SheetBody>
-        )}
-        <GlassDialogFooter>
-          <GlassDialogClose variant="solid">Done</GlassDialogClose>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
+    <>
+      <InfoDialog open={fixed} title={system} onClose={onClose}>
+        <ColourPicker value={v?.color ?? "gray"} onChange={paint} />
+        <Hint>The app records under it, so it stays in the list.</Hint>
+      </InfoDialog>
+      <ValueDialog
+        value={v && !fixed ? { name: v.name, colour: v.color } : null}
+        noun="category"
+        note={used ? `${usedLine(used)}. Removing it keeps it on them.` : "No record uses it."}
+        onColour={paint}
+        onRemove={() => void remove()}
+        onClose={onClose}
+      />
+    </>
   );
 }
 
@@ -160,6 +120,7 @@ function CategoriesPanel({ ctx, onPick }: { ctx: Ctx; onPick: (name: string) => 
     });
     setName("");
     setNote("");
+    ctx.notify("Category added");
   };
   return (
     <Panel>
@@ -173,8 +134,9 @@ function CategoriesPanel({ ctx, onPick }: { ctx: Ctx; onPick: (name: string) => 
               onClick={() => onPick(t.name)}
               className="flex min-h-11 w-full items-center justify-between gap-2 border-b border-black/5 py-1.5 text-left last:border-b-0 dark:border-white/10"
             >
-              <Pill text={t.name} colour={t.color} />
-              <span className="flex items-center gap-2 text-sm text-neutral-500 [&>svg]:size-4">
+              <Pill colour={t.color}>{t.name}</Pill>
+              <span className="flex items-center gap-2 text-sm text-neutral-500 tabular-nums [&>svg]:size-4">
+                {usedBy(ctx.data, t.name)}
                 <ChevronIcon />
               </span>
             </button>
@@ -190,17 +152,25 @@ function CategoriesPanel({ ctx, onPick }: { ctx: Ctx; onPick: (name: string) => 
       >
         <input
           aria-label="New category"
+          aria-invalid={note ? true : undefined}
           placeholder="New category"
           maxLength={40}
           value={name}
-          onChange={(event) => setName(event.target.value)}
-          className={`${fieldClass} flex-1`}
+          onChange={(event) => {
+            setName(event.target.value);
+            setNote("");
+          }}
+          className={`${FIELD} flex-1`}
         />
-        <button type="submit" className="h-10 rounded-xl bg-current/8 px-4 font-medium">
+        <GlassButton type="submit" material="tinted" className="bg-[#0088ff] text-white">
           Add
-        </button>
+        </GlassButton>
       </form>
-      {note && <Hint warn>{note}</Hint>}
+      {note && (
+        <div className="mt-2">
+          <FieldError>{note}</FieldError>
+        </div>
+      )}
     </Panel>
   );
 }
@@ -257,7 +227,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
         `Money Tracker backup · ${today()}`,
       );
     } catch (error) {
-      await tell("The backup failed.", error instanceof Error ? error.message : String(error));
+      await tell("The backup failed", error instanceof Error ? error.message : String(error));
     }
   };
 
@@ -269,7 +239,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       p = JSON.parse(text);
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      await tell("The file is not a backup.", `It could not be read as JSON (${why}).`);
+      await tell("The file is not a backup", `It could not be read as JSON (${why}).`);
       return;
     }
     const next = readBackup(p);
@@ -319,16 +289,17 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
           accounts and splits.
         </Hint>
         <div className="my-3">
-          <Select
-            label="Main currency"
+          <GlassSelect
+            label={<span className="sr-only">Main currency</span>}
+            search={SEARCH_CURRENCIES}
             value={ctx.data.settings.currency}
-            onChange={(c) =>
+            onValueChange={(c) =>
               ctx.change((s) => {
                 if (CUR_CODES.includes(c as Cur)) s.settings.currency = c as Cur;
               })
             }
             options={curOptions(ctx.data.settings.currency)}
-            className="w-full"
+            className="w-full !gap-0"
           />
         </div>
         <Hint>
@@ -348,13 +319,13 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             resetAfter={2500}
             onAction={() => refreshFx(true)}
           >
-            Refresh Rates
+            Refresh rates
           </GlassActionButton>
         </div>
       </Panel>
 
       <CategoriesPanel ctx={ctx} onPick={setEditing} />
-      <CategorySheet ctx={ctx} target={editing} onClose={() => setEditing(null)} />
+      <CategoryPane ctx={ctx} target={editing} onClose={() => setEditing(null)} />
 
       <Panel>
         <SectionTitle>Data</SectionTitle>
@@ -416,7 +387,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       <Panel>
         <SectionTitle>About</SectionTitle>
         <SetRow
-          icon={<img src="./icon.png" alt="" />}
+          icon={<img src="icon.png" alt="" />}
           title="Money Tracker"
           sub={`Version ${APP_VERSION} · what it does, your data, what’s new`}
           onClick={() => ctx.go({ kind: "about" })}

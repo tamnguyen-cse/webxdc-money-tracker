@@ -85,7 +85,7 @@ describe("entryDeleteDetail", () => {
     const s = owned();
     writeAssetEntry(s, "x", entry("sell", "2026-06-01", 1700));
     expect(entryDeleteDetail(s, "x", DAY)).toBe(
-      "You can’t undo this. The balance of Bank changes. It goes back to Owning.",
+      "The balance of Bank changes. It goes back to Owning.",
     );
     // pawned on another device: that debt was owed all along
     pawn(s);
@@ -96,7 +96,7 @@ describe("entryDeleteDetail", () => {
     pawn(s);
     writeAssetEntry(s, "x", entry("lose", "2026-06-01", 0, NONE));
     expect(entryDeleteDetail(s, "x", DAY)).toBe(
-      "You can’t undo this. It goes back to Pawned, and its debt is owed again.",
+      "It goes back to Pawned, and its debt is owed again.",
     );
   });
   it("goes back to Owning when the debt was paid off after the loss", () => {
@@ -131,4 +131,18 @@ it("keeps a saved sale's own rate when there is no exchange rate", () => {
     entry: { amount: 200000, side: { account: "bank", amount: 1200 } },
     problem: "",
   });
+});
+
+it("says which field stops a sale", () => {
+  const s = owned();
+  const bike = s.accounts.find((a) => a.id === "x")!;
+  const ctx: Ctx = { data: s, change: vi.fn(), rates: null, go: vi.fn(), notify: vi.fn() };
+  const draft = { ...entryDraft(ctx, bike, undefined), date: "2026-06-01" };
+  const made = (over: object) => makeEntry(ctx, bike, "sell", { ...draft, ...over }, undefined);
+  const money = { ...draft.money, text: "1700" };
+  const side = { account: "bank", typed: null };
+  expect(made({ side })).toMatchObject({ entry: null, field: "money" });
+  expect(made({ money, side: { account: "", typed: null } })).toMatchObject({ field: "side" });
+  expect(made({ money, side, date: "2026-01-01" })).toMatchObject({ field: "date" });
+  expect(made({ money, side })).toMatchObject({ problem: "" });
 });

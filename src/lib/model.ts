@@ -19,25 +19,10 @@
  */
 
 import { type Cur, isCode } from "@/lib/money";
+import { type Colour, colourOf } from "@/ui/colours";
 
 export const STORAGE_KEY = "money-tracker-v2";
 export const ME = "me";
-
-export const COLOURS = [
-  "gray",
-  "brown",
-  "orange",
-  "yellow",
-  "green",
-  "cyan",
-  "blue",
-  "purple",
-  "pink",
-  "red",
-] as const;
-export type Colour = (typeof COLOURS)[number];
-export const colourOf = (c: unknown): Colour =>
-  COLOURS.includes(c as Colour) ? (c as Colour) : "gray";
 
 export type Orig = { cur: Cur; amount: number; rate: number };
 export type Expr = { amount?: string };

@@ -1,8 +1,10 @@
-/* The options of the category, account and asset pickers, for `Select`. */
+/* The category picker, and the options of the account and asset ones. */
 
+import { SelectRow } from "@/components/ui";
 import { accountName, selectable } from "@/lib/accounts";
 import { assetById, assetsOf } from "@/lib/assets";
-import type { AppState } from "@/lib/model";
+import { type AppState, colourIn } from "@/lib/model";
+import { ChoicePopover, Row } from "@/ui";
 
 type Option = { value: string; label: string };
 
@@ -15,6 +17,42 @@ export function categoryOptions(s: AppState, value: string) {
   const names = [...new Set([...s.settings.categories.map((c) => c.name), value].filter(Boolean))];
   return [{ value: "", label: "None" }, ...names.map((v) => ({ value: v, label: v }))];
 }
+
+/* A popover of pills takes about ten; a longer list needs its search. */
+const PILLS_MAX = 10;
+
+/** The category of a record: pills while there are few, else a list to search. */
+export function CategoryRow({
+  s,
+  value,
+  onChange,
+}: {
+  s: AppState;
+  value: string;
+  onChange: (category: string) => void;
+}) {
+  const options = categoryOptions(s, value);
+  if (options.length > PILLS_MAX) {
+    return (
+      <SelectRow
+        label="Category"
+        value={value}
+        onChange={onChange}
+        options={options}
+        search="Search categories…"
+      />
+    );
+  }
+  const pills = options.map((o) => ({ ...o, colour: colourIn(s, o.value) }));
+  return (
+    <Row label="Category">
+      <ChoicePopover title="Category" value={value} options={pills} onChange={onChange} />
+    </Row>
+  );
+}
+
+export const SEARCH_ACCOUNTS = "Search accounts…";
+export const SEARCH_ASSETS = "Search assets…";
 
 /**
  * The wallets and funds in use, plus the record's own `value` when it is archived or has not
