@@ -1,19 +1,9 @@
 import { useState } from "react";
 
-import { ask } from "@/components/ask";
-import { MoneyFields } from "@/components/money-fields";
-import { categoryOptions } from "@/components/pickers";
-import { Sheet } from "@/components/sheet";
-import {
-  BlockTitle,
-  DangerButton,
-  Hint,
-  Row,
-  Rows,
-  Segmented,
-  Select,
-  fieldClass,
-} from "@/components/ui";
+import { MoneyFields, PaidInRows } from "@/components/money-fields";
+import { CategoryRow } from "@/components/pickers";
+import { DateRow, Hint, NotesField, SelectRow, TabsRow, TextRow } from "@/components/ui";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import {
   type AppState,
   type Expense,
@@ -38,7 +28,7 @@ import {
 } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { openSplit, removeExpense, shareCents } from "@/lib/splits";
-import { GlassDialogClose } from "@/ui";
+import { Checkbox, FIELD, FieldError, FormDialog, Row, Rows, confirmDelete } from "@/ui";
 
 const MODE_LABELS = [
   { value: "even", label: "Evenly" },
@@ -91,79 +81,128 @@ function shareable(g: Group, d: ExpDraft) {
   return { mode: d.mode, parts: partNumbers(g, d), amount: draftAmount(d.money, g.currency) || 0 };
 }
 
-function expProblem(g: Group, d: ExpDraft): string {
+type Field = "title" | "money" | "date" | "parts";
+
+/* What is wrong with the split of an amount that is itself right. */
+function partsProblem(g: Group, d: ExpDraft, amount: number): string {
   if (d.mode === "exact" && Object.values(d.parts).some(calcInvalid)) {
     return "An amount can't be worked out — fix the formula.";
   }
-  if (!d.title.trim()) return "Say what it was first (the title).";
-  const m = moneyResult(d.money, g.currency);
-  if (m.problem) return m.problem;
-  if (!d.date) return "Pick a date.";
-  const sh = shareCents(g, { ...shareable(g, d), amount: m.amount });
+  const sh = shareCents(g, { ...shareable(g, d), amount });
   const got = sum(Object.values(sh));
   if (!Object.keys(sh).length) return "Put at least one person in the split.";
-  if (d.mode === "exact" && got !== minor(m.amount, g.currency)) {
-    return `The exact amounts add up to ${moneyMinor(got, g.currency)}, not ${money(m.amount, g.currency)}.`;
+  if (d.mode === "exact" && got !== minor(amount, g.currency)) {
+    return `The exact amounts add up to ${moneyMinor(got, g.currency)}, not ${money(amount, g.currency)}.`;
   }
   return "";
 }
 
-function SplitTable({
-  g,
-  d,
-  onPart,
-}: {
+export function expErrors(g: Group, d: ExpDraft): Errors<Field> {
+  const m = moneyResult(d.money, g.currency);
+  return errorsOf({
+    title: d.title.trim() ? "" : "Say what it was first.",
+    money: m.problem,
+    date: d.date ? "" : "Pick a date.",
+    parts: m.problem ? "" : partsProblem(g, d, m.amount),
+  });
+}
+
+/** Deletes an expense once confirmed. */
+export async function runDeleteExpense(ctx: Ctx, g: Group, e: Expense): Promise<void> {
+  const name = `${e.title} (${money(e.amount, g.currency)})`;
+  if (!(await confirmDelete({ name, canArchive: false }))) return;
+  ctx.change((s) => removeExpense(s, g.id, e.id));
+  ctx.notify("Expense deleted");
+}
+
+const MODE_HINT: Record<SplitMode, string> = {
+  even: "Tick who shares it.",
+  shares: "Give someone 2 shares if they cover two people.",
+  exact: "Type each person's amount; they must add up to the bill.",
+};
+
+type PartProps = {
+  mode: SplitMode;
+  name: string;
+  text: string;
+  /** What this person pays, in words. */
+  share: string;
+  onPart: (text: string) => void;
+};
+
+/** One person's part: a tick when the split is even, else a number. */
+function PartRow({ mode, name, text, share, onPart }: PartProps) {
+  const paid = <span className="shrink-0 text-sm tabular-nums opacity-70">{share}</span>;
+  if (mode === "even") {
+    return (
+      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-black/5 py-1.5 last:border-b-0 dark:border-white/10">
+        <Checkbox label={name} checked={+text > 0} onChange={(on) => onPart(on ? "1" : "0")} />
+        {paid}
+      </div>
+    );
+  }
+  return (
+    <Row label={name}>
+      {paid}
+      <input
+        type="text"
+        inputMode="decimal"
+        aria-label={name}
+        aria-invalid={(mode === "exact" && calcInvalid(text)) || undefined}
+        placeholder="0"
+        value={text === "0" ? "" : text}
+        onChange={(event) => onPart(calcClean(event.target.value))}
+        className={`${FIELD} w-24 text-right tabular-nums`}
+      />
+    </Row>
+  );
+}
+
+type SplitProps = {
   g: Group;
   d: ExpDraft;
+  onMode: (mode: SplitMode) => void;
   onPart: (id: string, text: string) => void;
-}) {
+  error: string | undefined;
+};
+
+function SplitFields({ g, d, onMode, onPart, error }: SplitProps) {
   const x = shareable(g, d);
   const sh = shareCents(g, x);
   const total = sum(Object.values(sh));
   const left = minor(x.amount, g.currency) - total;
   const fmt = (c: number) => moneyMinor(c, g.currency);
+  const off = d.mode === "exact" && !!left;
   return (
     <>
-      <Hint>
-        {d.mode === "even"
-          ? "Tick who shares it."
-          : d.mode === "shares"
-            ? "Give someone 2 shares if they cover two people."
-            : "Type each person's amount; they must add up to the bill."}
-      </Hint>
-      <Rows>
-        {g.people.map((p) => {
-          const text = d.parts[p.id] ?? "0";
-          const c = sh[p.id] ?? 0;
-          return (
-            <Row key={p.id} label={p.name}>
-              <span className="w-24 text-sm tabular-nums opacity-70">{c ? fmt(c) : "—"}</span>
-              {d.mode === "even" ? (
-                <input
-                  type="checkbox"
-                  aria-label={p.name}
-                  checked={+text > 0}
-                  onChange={(event) => onPart(p.id, event.target.checked ? "1" : "0")}
-                  className="size-6 accent-[#3291FF]"
-                />
-              ) : (
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  aria-label={p.name}
-                  aria-invalid={(d.mode === "exact" && calcInvalid(text)) || undefined}
-                  placeholder="0"
-                  value={text === "0" ? "" : text}
-                  onChange={(event) => onPart(p.id, calcClean(event.target.value))}
-                  className={`${fieldClass} w-24 text-right tabular-nums`}
-                />
-              )}
-            </Row>
-          );
-        })}
-      </Rows>
-      <Hint warn={d.mode === "exact" && !!left}>
-        {d.mode === "exact" && left
+      <div
+        role="group"
+        aria-label="Split"
+        tabIndex={error ? -1 : undefined}
+        aria-invalid={error ? true : undefined}
+        className="rounded-2xl outline-none aria-invalid:outline-2 aria-invalid:outline-solid aria-invalid:outline-red-500"
+      >
+        <Rows>
+          <TabsRow label="Split" value={d.mode} onChange={onMode} options={MODE_LABELS} />
+          {g.people.map((p) => {
+            const c = sh[p.id] ?? 0;
+            return (
+              <PartRow
+                key={p.id}
+                mode={d.mode}
+                name={p.name}
+                text={d.parts[p.id] ?? "0"}
+                share={c ? fmt(c) : "—"}
+                onPart={(text) => onPart(p.id, text)}
+              />
+            );
+          })}
+        </Rows>
+      </div>
+      {error && <FieldError>{error}</FieldError>}
+      <Hint warn={off}>
+        {MODE_HINT[d.mode]}{" "}
+        {off
           ? `${left > 0 ? `${fmt(left)} still to assign` : `${fmt(-left)} too much`} of ${money(x.amount, g.currency)}`
           : `Shares add up to ${fmt(total)}.`}
       </Hint>
@@ -171,176 +210,182 @@ function SplitTable({
   );
 }
 
+/* Switching keeps who is in; exact starts from the even split of the current amount. */
+function partsFor(g: Group, d: ExpDraft, mode: SplitMode): Record<string, string> {
+  const nums = partNumbers(g, d);
+  const even = shareCents(g, { ...shareable(g, d), mode: "even" });
+  return Object.fromEntries(
+    Object.keys(nums).map((id) => {
+      if (!((nums[id] ?? 0) > 0)) return [id, "0"];
+      return [id, mode === "exact" ? String((even[id] ?? 0) / unitOf(g.currency)) : "1"];
+    }),
+  );
+}
+
+function saveExpense(s: AppState, g: Group, id: string, d: ExpDraft): void {
+  const grp = openSplit(s, g.id);
+  const m = moneyResult(d.money, g.currency);
+  if (!grp || m.problem) return;
+  let rec = grp.expenses.find((x) => x.id === id);
+  if (!rec) {
+    rec = { id } as Expense;
+    grp.expenses.push(rec);
+  }
+  Object.assign(rec, {
+    title: d.title.trim(),
+    amount: m.amount,
+    date: d.date,
+    payer: d.payer,
+    category: d.category,
+    mode: d.mode,
+    parts: Object.fromEntries(Object.entries(partNumbers(g, d)).filter(([, v]) => v > 0)),
+    notes: d.notes,
+  });
+  keepOrig(rec, m.orig);
+  keepExpr(rec, m.expr);
+  grp.updated = today();
+}
+
+type FieldsProps = {
+  ctx: Ctx;
+  g: Group;
+  draft: ExpDraft;
+  set: (patch: Partial<ExpDraft>) => void;
+  errors: Errors<Field>;
+};
+
+/** What has a good default, so most expenses never need it: the day, the currency and notes. */
+function MoreFields({ ctx, g, draft, set, errors }: FieldsProps) {
+  const own = draft.money.inCur === g.currency;
+  const [open, setOpen] = useState(() => !!draft.notes || draft.date !== today());
+  if (!open && !errors.date) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-blue-600 dark:text-blue-400"
+      >
+        Date, currency and notes
+      </button>
+    );
+  }
+  return (
+    <>
+      <Rows>
+        <DateRow value={draft.date} onChange={(date) => set({ date })} error={errors.date} />
+        {own && (
+          <PaidInRows
+            draft={draft.money}
+            cur={g.currency}
+            rates={ctx.rates}
+            onChange={(m) => set({ money: m })}
+          />
+        )}
+      </Rows>
+      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
+    </>
+  );
+}
+
+function ExpenseFields(props: FieldsProps) {
+  const { ctx, g, draft, set, errors } = props;
+  return (
+    <>
+      <Rows>
+        <TextRow
+          label="What"
+          placeholder="Dinner"
+          value={draft.title}
+          error={errors.title}
+          onChange={(title) => set({ title })}
+        />
+        <MoneyFields
+          short
+          draft={draft.money}
+          cur={g.currency}
+          rates={ctx.rates}
+          error={errors.money}
+          onChange={(m) => set({ money: m })}
+        />
+        <SelectRow
+          label="Paid by"
+          value={draft.payer}
+          onChange={(payer) => set({ payer })}
+          options={g.people.map((p) => ({ value: p.id, label: p.name }))}
+          search="Search people…"
+        />
+        <CategoryRow
+          s={ctx.data}
+          value={draft.category}
+          onChange={(category) => set({ category })}
+        />
+      </Rows>
+      <SplitFields
+        g={g}
+        d={draft}
+        error={errors.parts}
+        onMode={(mode) => {
+          if (mode !== draft.mode) set({ mode, parts: partsFor(g, draft, mode) });
+        }}
+        onPart={(id, text) => set({ parts: { ...draft.parts, [id]: text } })}
+      />
+      <MoreFields {...props} />
+    </>
+  );
+}
+
+/** The form of a split's expense, new or not. */
 export function ExpenseEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "expense-edit" ? n : null));
   const g = ctx.data.groups.find((x) => x.id === value?.group);
   const original = g?.expenses.find((x) => x.id === value?.id);
+  const fresh = () => (g ? expDraft(g, original, ctx.rates) : null);
   const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState<ExpDraft | null>(() =>
-    g ? expDraft(g, original, ctx.rates) : null,
-  );
+  // the draft as opened: rates arriving later must not make an untouched one dirty
+  const [opened, setOpened] = useState(fresh);
+  const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
+  const [round, setRound] = useState(0);
   if (value !== forNav) {
     setForNav(value);
-    setDraft(g ? expDraft(g, original, ctx.rates) : null);
+    const next = fresh();
+    setOpened(next);
+    setDraft(next);
     setTried(false);
+    setRound(round + 1);
   }
-  const dirty = !!g && JSON.stringify(draft) !== JSON.stringify(expDraft(g, original, ctx.rates));
-  const set = (patch: Partial<ExpDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
-  const problem = g && draft ? expProblem(g, draft) : "";
-
-  /* Switching keeps who is in; exact starts from the even split of the current amount. */
-  const chooseMode = (mode: SplitMode) => {
-    if (!g || !draft || mode === draft.mode) return;
-    const nums = partNumbers(g, draft);
-    const evenSh = shareCents(g, { ...shareable(g, draft), mode: "even" });
-    const parts = Object.fromEntries(
-      Object.keys(nums).map((id) => {
-        const on = (nums[id] ?? 0) > 0;
-        if (!on) return [id, "0"];
-        return [id, mode === "exact" ? String((evenSh[id] ?? 0) / unitOf(g.currency)) : "1"];
-      }),
-    );
-    set({ mode, parts });
-  };
+  const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
+  const errors = g && draft ? expErrors(g, draft) : {};
+  const leave = () => ctx.go(g ? { kind: "group", id: g.id } : null);
 
   const save = () => {
     setTried(true);
-    if (!g || !draft) return;
-    if (problem) throw new Error(problem);
-    const m = moneyResult(draft.money, g.currency);
-    if (m.problem) throw new Error(m.problem);
-    const eid = original?.id ?? uid();
-    const parts = Object.fromEntries(
-      Object.entries(partNumbers(g, draft)).filter(([, v]) => v > 0),
-    );
-    ctx.change((s: AppState) => {
-      const grp = openSplit(s, g.id);
-      if (!grp) return;
-      let rec = grp.expenses.find((x) => x.id === eid);
-      if (!rec) {
-        rec = { id: eid } as Expense;
-        grp.expenses.push(rec);
-      }
-      Object.assign(rec, {
-        title: draft.title.trim(),
-        amount: m.amount,
-        date: draft.date,
-        payer: draft.payer,
-        category: draft.category,
-        mode: draft.mode,
-        parts,
-        notes: draft.notes,
-      });
-      keepOrig(rec, m.orig);
-      keepExpr(rec, m.expr);
-      grp.updated = today();
-    });
-    ctx.notify(original ? "Expense saved" : "Expense added");
+    if (!g || !draft || firstError(errors)) return;
+    if (!original || dirty) {
+      ctx.change((s) => saveExpense(s, g, original?.id ?? uid(), draft));
+      ctx.notify(original ? "Expense saved" : "Expense added");
+    }
+    leave();
   };
-
-  const remove = async () => {
-    if (!g || !original) return;
-    const yes = await ask(
-      `Delete “${original.title}” (${money(original.amount, g.currency)})?`,
-      "You can’t undo this.",
-      "Delete",
-    );
-    if (!yes) return;
-    ctx.change((s) => removeExpense(s, g.id, original.id));
-    ctx.go({ kind: "group", id: g.id });
-    ctx.notify("Expense deleted");
-  };
-
-  const backToGroup = () => ctx.go(g ? { kind: "group", id: g.id } : null);
 
   return (
-    <Sheet
+    <FormDialog
       open={open && !!g}
-      title={original ? "Edit Expense" : "New Expense"}
+      title={value?.id ? "Edit expense" : "New expense"}
       dirty={dirty}
-      onClose={backToGroup}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
+      onSave={save}
+      onClose={leave}
     >
       {g && draft && (
-        <>
-          <input
-            aria-label="What was it?"
-            placeholder="What was it? (e.g. Dinner)"
-            value={draft.title}
-            onChange={(event) => set({ title: event.target.value })}
-            className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
-          />
-          <Rows>
-            <MoneyFields
-              draft={draft.money}
-              cur={g.currency}
-              rates={ctx.rates}
-              onChange={(m) => set({ money: m })}
-            />
-            <Row label="Date">
-              <input
-                type="date"
-                aria-label="Date"
-                value={draft.date}
-                onChange={(event) => set({ date: event.target.value })}
-                className={fieldClass}
-              />
-            </Row>
-            <Row label="Paid by">
-              <Select
-                label="Paid by"
-                value={draft.payer}
-                onChange={(payer) => set({ payer })}
-                options={g.people.map((p) => ({ value: p.id, label: p.name }))}
-              />
-            </Row>
-            <Row label="Category">
-              <Select
-                label="Category"
-                value={draft.category}
-                onChange={(category) => set({ category })}
-                options={categoryOptions(ctx.data, draft.category)}
-              />
-            </Row>
-          </Rows>
-          <Hint>Your share counts as spending once the split is completed.</Hint>
-          <BlockTitle>Split</BlockTitle>
-          <Segmented
-            label="How to split it"
-            value={draft.mode}
-            onChange={chooseMode}
-            options={MODE_LABELS}
-          />
-          <SplitTable
-            g={g}
-            d={draft}
-            onPart={(id, text) => set({ parts: { ...draft.parts, [id]: text } })}
-          />
-          <BlockTitle>Notes</BlockTitle>
-          <textarea
-            aria-label="Notes"
-            rows={3}
-            placeholder="Add notes…"
-            value={draft.notes}
-            onChange={(event) => set({ notes: event.target.value })}
-            className={`${fieldClass} h-auto w-full py-2`}
-          />
-          {tried && problem && (
-            <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-              {problem}
-            </p>
-          )}
-          {original && <DangerButton onClick={() => void remove()}>Delete Expense</DangerButton>}
-        </>
+        <ExpenseFields
+          key={round}
+          ctx={ctx}
+          g={g}
+          draft={draft}
+          set={(patch) => setDraft((d) => (d ? { ...d, ...patch } : d))}
+          errors={tried ? errors : {}}
+        />
       )}
-    </Sheet>
+    </FormDialog>
   );
 }

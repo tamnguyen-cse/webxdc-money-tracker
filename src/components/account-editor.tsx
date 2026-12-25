@@ -1,8 +1,7 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { curOptions } from "@/components/money-fields";
-import { Sheet } from "@/components/sheet";
-import { ColourChoice, Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
+import { CurrencyRow } from "@/components/money-fields";
+import { ColourField, DateRow, Hint, TabsRow, TextRow } from "@/components/ui";
 import {
   accountById,
   addAccount,
@@ -11,15 +10,8 @@ import {
   isEveryday,
   setBalance,
 } from "@/lib/accounts";
-import {
-  type Account,
-  type AppState,
-  COLOURS,
-  type Colour,
-  type EverydayType,
-  today,
-  uid,
-} from "@/lib/model";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
+import { type Account, type AppState, type EverydayType, today, uid } from "@/lib/model";
 import {
   type Cur,
   calcClean,
@@ -31,7 +23,7 @@ import {
   unitOf,
 } from "@/lib/money";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
-import { GlassDialogClose } from "@/ui";
+import { COLOURS, type Colour, EditorPage, FIELD, FormDialog, Row, Rows, TitleField } from "@/ui";
 
 type AccountDraft = {
   type: EverydayType;
@@ -82,11 +74,18 @@ function targetProblem(d: AccountDraft): string {
   return "A target is above zero. Leave it empty for none.";
 }
 
-export function draftProblem(d: AccountDraft, isNew: boolean): string {
-  if (!d.name.trim()) return "Name the account.";
-  if (isNew && calcInvalid(d.balance)) return BAD_FORMULA;
-  return targetProblem(d);
+type Field = "name" | "balance" | "target";
+
+export function draftErrors(d: AccountDraft, isNew: boolean): Errors<Field> {
+  return errorsOf({
+    name: d.name.trim() ? "" : "Name the account.",
+    balance: isNew && calcInvalid(d.balance) ? BAD_FORMULA : "",
+    target: targetProblem(d),
+  });
 }
+
+export const draftProblem = (d: AccountDraft, isNew: boolean): string =>
+  firstError(draftErrors(d, isNew));
 
 function fieldsOf(d: AccountDraft) {
   return {
@@ -121,40 +120,48 @@ export function saveAccount(
   if (isNew && d.balance.trim()) setBalance(s, id, readCalc(d.balance).n, today(), uid());
 }
 
-/* A full keyboard, not the decimal pad: iOS's pad has no minus. */
-function AmountField({
+function AmountRow({
   label,
   value,
   cur,
   onChange,
+  error,
+  signed = false,
 }: {
   label: string;
   value: string;
   cur: Cur;
   onChange: (value: string) => void;
+  error?: string | undefined;
+  /** May be below zero: a full keyboard, as iOS's decimal pad has no minus. */
+  signed?: boolean;
 }) {
   const read = readAs(value, cur);
-  const input = (
-    <input
-      type="text"
-      autoComplete="off"
-      spellCheck={false}
-      enterKeyHint="done"
-      aria-label={label}
-      aria-invalid={calcInvalid(value) || undefined}
-      placeholder="0.00"
-      value={value}
-      onChange={(event) => onChange(calcClean(event.target.value))}
-      className={`${fieldClass} w-36 text-right tabular-nums`}
-    />
-  );
   return (
-    <div className="flex flex-col items-end gap-1">
-      {input}
-      {read && <span className="text-sm text-neutral-500 tabular-nums">{read}</span>}
-    </div>
+    <Row label={label} error={error}>
+      <input
+        type="text"
+        inputMode={signed ? "text" : "decimal"}
+        autoComplete="off"
+        spellCheck={false}
+        enterKeyHint="done"
+        aria-label={label}
+        aria-invalid={calcInvalid(value) || !!error || undefined}
+        placeholder="0.00"
+        value={value}
+        onChange={(event) => onChange(calcClean(event.target.value))}
+        className={`${FIELD} w-36 text-right tabular-nums`}
+      />
+      <span className="text-sm opacity-60">{cur}</span>
+      {read && <span className="w-full text-sm tabular-nums opacity-70">{read}</span>}
+    </Row>
   );
 }
+
+const TYPES = [
+  { value: "wallet", label: "Wallet" },
+  { value: "fund", label: "Fund" },
+] as const;
 
 type FieldsProps = {
   draft: AccountDraft;
@@ -162,169 +169,126 @@ type FieldsProps = {
   isNew: boolean;
   /** Set once the account has moves: its type and currency stay. */
   locked: boolean;
+  errors: Errors<Field>;
 };
 
-function MoneyRows({ draft, set, isNew, locked }: FieldsProps) {
+function AccountFields({ draft, set, isNew, locked, errors }: FieldsProps) {
+  const fund = draft.type === "fund";
   return (
-    <Rows>
-      <Row label="Currency">
-        <Select
-          label="Currency of this account"
-          value={draft.currency}
-          disabled={locked}
-          onChange={(v) => set({ currency: v as Cur })}
-          options={curOptions(draft.currency)}
-          className="w-44"
-        />
-      </Row>
-      {isNew && (
-        <Row label="Balance now">
-          <AmountField
+    <>
+      <TitleField
+        value={draft.name}
+        placeholder="New account"
+        error={errors.name}
+        onChange={(name) => set({ name: name.slice(0, 40) })}
+      />
+      <Hint>A name such as Bank, Card or Cash, never an account number.</Hint>
+      <Rows>
+        {isNew && (
+          <AmountRow
             label="Balance now"
             cur={draft.currency}
             value={draft.balance}
+            signed
+            error={errors.balance}
             onChange={(balance) => set({ balance })}
           />
-        </Row>
-      )}
-      {draft.type === "fund" && (
-        <>
-          <Row label="Target">
-            <AmountField
+        )}
+        {locked ? (
+          <Row label="Type">{fund ? "Fund" : "Wallet"}</Row>
+        ) : (
+          <TabsRow
+            label="Type"
+            value={draft.type}
+            onChange={(type) => set({ type })}
+            options={TYPES}
+          />
+        )}
+        <TextRow
+          label="Purpose"
+          placeholder="What is it for?"
+          value={draft.purpose}
+          onChange={(purpose) => set({ purpose })}
+        />
+        {fund && (
+          <>
+            <AmountRow
               label="Target"
               cur={draft.currency}
               value={draft.target}
+              error={errors.target}
               onChange={(target) => set({ target })}
             />
-          </Row>
-          <Row label="Target date">
-            <input
-              type="date"
-              aria-label="Target date"
+            <DateRow
+              label="Target date"
               value={draft.targetDate}
-              onChange={(event) => set({ targetDate: event.target.value })}
-              className={fieldClass}
+              onChange={(targetDate) => set({ targetDate })}
             />
-          </Row>
-        </>
-      )}
-    </Rows>
-  );
-}
-
-function AccountFields(props: FieldsProps) {
-  const { draft, set, locked } = props;
-  return (
-    <>
-      <Segmented
-        label="Type"
-        value={draft.type}
-        disabled={locked}
-        onChange={(type) => set({ type })}
-        options={[
-          { value: "wallet", label: "Wallet" },
-          { value: "fund", label: "Fund" },
-        ]}
-      />
+          </>
+        )}
+        <CurrencyRow
+          value={draft.currency}
+          locked={locked}
+          onChange={(currency) => set({ currency })}
+        />
+      </Rows>
       <Hint>
-        {draft.type === "fund"
-          ? "Money set aside for one purpose."
-          : "Money you spend from: a bank, a card, cash."}
+        {fund ? "Money set aside for one purpose." : "Money you spend from: a bank, a card, cash."}
+        {locked && " Type and currency are fixed once the account has transactions."}
       </Hint>
-      <input
-        aria-label="Name of the account"
-        placeholder="Name (Bank, Card, Cash…)"
-        maxLength={40}
-        value={draft.name}
-        onChange={(event) => set({ name: event.target.value })}
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
-      />
-      <Hint>A name only, never an account number.</Hint>
-      <input
-        aria-label="Purpose"
-        placeholder="What is it for? (optional)"
-        value={draft.purpose}
-        onChange={(event) => set({ purpose: event.target.value })}
-        className={`${fieldClass} w-full`}
-      />
-      <MoneyRows {...props} />
-      {locked && <Hint>Type and currency are fixed once the account has transactions.</Hint>}
-      <ColourChoice value={draft.color} onChange={(color) => set({ color })} />
+      <ColourField value={draft.color} onChange={(color) => set({ color })} />
     </>
   );
 }
 
-function Problem({ text }: { text: string }) {
-  return (
-    <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-      {text}
-    </p>
-  );
-}
+type EditNav = Extract<Nav, { kind: "account-edit" }>;
 
-function SaveFooter({ save }: { save: () => void }) {
-  return (
-    <>
-      <GlassDialogClose>Cancel</GlassDialogClose>
-      <GlassDialogClose variant="solid" value="save" action={save}>
-        Save
-      </GlassDialogClose>
-    </>
-  );
-}
-
-/** The new and edit pane of a wallet or fund. */
-export function AccountEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "account-edit" ? n : null));
-  const id = value?.id ?? null;
+function AccountEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
+  const { id } = nav;
   const original = accountById(ctx.data, id ?? undefined);
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState(() => accountDraft(ctx.data, original));
+  const [opened] = useState(() => accountDraft(ctx.data, original));
+  const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
-  if (value !== forNav) {
-    setForNav(value);
-    setDraft(accountDraft(ctx.data, original));
-    setTried(false);
-  }
-  const savedId = useRef("");
-  const dirty = JSON.stringify(draft) !== JSON.stringify(accountDraft(ctx.data, original));
-  const problem = draftProblem(draft, !id);
+  const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
+  const errors = draftErrors(draft, !id);
+  const leave = () =>
+    ctx.go(nav.fromView && original ? { kind: "account", id: original.id } : null);
 
   const save = () => {
     setTried(true);
-    if (problem) throw new Error(problem);
-    if (id && !dirty) return;
-    const target = { id: id ?? uid(), isNew: !id };
-    ctx.change((s) => saveAccount(s, target, draft));
-    savedId.current = target.id;
-    ctx.notify(id ? "Account saved" : "Account added");
-  };
-
-  const onClose = (v: string) => {
-    if (v === "save" && !id) return ctx.go({ kind: "account", id: savedId.current });
-    ctx.go(value?.fromView && original ? { kind: "account", id: original.id } : null);
+    if (firstError(errors)) return;
+    if (!id || dirty) {
+      const target = { id: id ?? uid(), isNew: !id };
+      ctx.change((s) => saveAccount(s, target, draft));
+      ctx.notify(id ? "Account saved" : "Account added");
+    }
+    leave();
   };
 
   return (
-    <Sheet
-      open={open}
-      title={id ? "Edit Account" : "New Account"}
+    <EditorPage
+      crumb={id ? "Daily / Edit" : "Daily / New"}
       dirty={dirty}
-      onClose={onClose}
-      footer={<SaveFooter save={save} />}
+      onSave={save}
+      onClose={leave}
     >
       <AccountFields
         draft={draft}
         set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
         isNew={!id}
         locked={!!id && currencyLocked(ctx.data, id)}
+        errors={tried ? errors : {}}
       />
-      {tried && problem && <Problem text={problem} />}
-    </Sheet>
+    </EditorPage>
   );
 }
 
-/** The balance today in whole units, as the Set Balance field starts. */
+/** The editor page of a wallet or fund, new or not. */
+export function AccountEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  return nav?.kind === "account-edit" ? <AccountEditorPage ctx={ctx} nav={nav} /> : null;
+}
+
+/** The balance today in whole units, as the Set balance field starts. */
 function balanceText(s: AppState, a: Account | undefined): string {
   return a ? String(balanceOf(s, a.id, today()) / unitOf(a.currency)) : "";
 }
@@ -334,13 +298,13 @@ function balanceProblem(text: string): string {
   return calcInvalid(text) ? BAD_FORMULA : "";
 }
 
-/** The Set Balance pane: what the account holds today, recorded as a correction. */
+/** The Set balance form: what the account holds today, recorded as a correction. */
 export function SetBalancePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, value } = useLatest(nav, (n) => (n?.kind === "set-balance" ? n : null));
   const found = accountById(ctx.data, value?.id);
   const a = found && isEveryday(found) ? found : undefined;
   const [forNav, setForNav] = useState(value);
-  /* The text the pane opened with: a move synced meanwhile must not make it look edited. */
+  /* The text the form opened with: a move synced meanwhile must not make it look edited. */
   const [opened, setOpened] = useState(() => balanceText(ctx.data, a));
   const [text, setText] = useState(opened);
   const [tried, setTried] = useState(false);
@@ -353,35 +317,31 @@ export function SetBalancePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   }
   const problem = balanceProblem(text);
   const dirty = text !== opened;
+  const leave = () => ctx.go(a ? { kind: "account", id: a.id } : null);
 
   const save = () => {
     setTried(true);
-    if (problem) throw new Error(problem);
-    if (!a || !dirty) return;
-    ctx.change((s) => setBalance(s, a.id, readCalc(text).n, today(), uid()));
-    ctx.notify("Balance set");
+    if (problem) return;
+    if (a && dirty) {
+      ctx.change((s) => setBalance(s, a.id, readCalc(text).n, today(), uid()));
+      ctx.notify("Balance set");
+    }
+    leave();
   };
 
   return (
-    <Sheet
-      open={open}
-      title="Set Balance"
-      dirty={dirty}
-      onClose={() => ctx.go(a ? { kind: "account", id: a.id } : null)}
-      footer={<SaveFooter save={save} />}
-    >
+    <FormDialog open={open} title="Set balance" dirty={dirty} onSave={save} onClose={leave}>
       <Rows>
-        <Row label={a ? `${a.name} (${a.currency})` : "Balance"}>
-          <AmountField
-            label="Balance"
-            cur={a?.currency ?? ctx.data.settings.currency}
-            value={text}
-            onChange={setText}
-          />
-        </Row>
+        <AmountRow
+          label="Balance"
+          cur={a?.currency ?? ctx.data.settings.currency}
+          value={text}
+          signed
+          error={tried ? problem : undefined}
+          onChange={setText}
+        />
       </Rows>
       <Hint>Records the difference. It counts as neither spending nor income.</Hint>
-      {tried && problem && <Problem text={problem} />}
-    </Sheet>
+    </FormDialog>
   );
 }

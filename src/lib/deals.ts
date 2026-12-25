@@ -12,7 +12,6 @@ import { type LoanState, loanSplits, loanState } from "@/lib/loans";
 import {
   type Account,
   type AppState,
-  type Colour,
   type DealType,
   type Loan,
   type LoanEntry,
@@ -23,6 +22,7 @@ import {
   today,
 } from "@/lib/model";
 import { minor } from "@/lib/money";
+import type { Colour } from "@/ui/colours";
 
 export const DEAL_KIND: Record<DealType, LoanKind> = {
   loan: "lent",

@@ -1,10 +1,8 @@
-import { Sheet } from "@/components/sheet";
-import { BlockTitle, Pill, Row, Rows } from "@/components/ui";
 import { STORAGE_KEY, countsLine } from "@/lib/model";
 import { type Ctx, type Nav, useLatest } from "@/lib/nav";
 import { fmtSize, storageUse } from "@/lib/storage";
 import { inMessenger } from "@/lib/webxdc";
-import { GlassDialogClose } from "@/ui";
+import { BlockTitle, InfoDialog, Pill, Row, Rows } from "@/ui";
 
 /* About and Help: read-only panes opened from Settings. Add a CHANGES entry (newest first) for
    every build handed out: the top one is the version shown everywhere. */
@@ -35,6 +33,17 @@ const ABOUT = {
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions
    table. */
 const CHANGES = [
+  {
+    v: "3.1.0",
+    date: "2026-12-25",
+    what:
+      "Adding and editing an account, transaction, split, loan, investment or asset is now a " +
+      "full page, and Save marks every field that needs fixing. Swipe sideways to change tab, " +
+      "and down to close a page. Lists grow as you scroll and can be sorted. Delete also offers " +
+      "Archive, and expenses, payments and history entries are deleted from their line on the " +
+      "page. The tab bar shows names, long choices can be searched, and there are two more " +
+      "colors. Keyboard shortcuts are back.",
+  },
   {
     v: "3.0.0",
     date: "2026-12-24",
@@ -170,8 +179,8 @@ const HELP: [string, string][] = [
   ],
   [
     "Archive and back up",
-    "The ⋯ menu of an account, loan, investment or asset archives it, hiding it without losing " +
-      "it; the filter menu shows the archive. Settings → Make a backup saves everything in one " +
+    "Delete on an account, loan, investment or asset also offers Archive, which hides it without " +
+      "losing it; the filter menu shows the archive. Settings → Make a backup saves everything in one " +
       "file.",
   ],
 ];
@@ -212,7 +221,7 @@ function AboutBody({ ctx }: { ctx: Ctx }) {
         {CHANGES.map((c) => (
           <li key={c.v} className="text-sm">
             <span className="flex items-center gap-2">
-              <Pill text={c.v} colour="purple" />
+              <Pill colour="purple">{c.v}</Pill>
               <span className="opacity-60">{c.date}</span>
             </span>
             <span className="mt-1 block">{c.what}</span>
@@ -234,6 +243,19 @@ function AboutBody({ ctx }: { ctx: Ctx }) {
   );
 }
 
+const KEYS: [string, string][] = [
+  ["1–4", "Change tab"],
+  [",", "Settings"],
+  ["N", "New"],
+  ["/", "Search"],
+  ["↑ ↓", "Move between rows"],
+  ["Enter", "Open, then edit"],
+  ["⌘ ⌫", "Delete the open record"],
+  ["⌘ Enter", "Save"],
+  ["Esc", "Back"],
+  ["?", "Help"],
+];
+
 function HelpBody() {
   const touch = matchMedia("(hover: none)").matches;
   return (
@@ -251,12 +273,25 @@ function HelpBody() {
           </li>
         ))}
       </ol>
+      {!touch && (
+        <>
+          <BlockTitle>Keyboard</BlockTitle>
+          <Rows>
+            {KEYS.map(([key, what]) => (
+              <Row key={key} label={what}>
+                <kbd className="font-sans font-medium">{key}</kbd>
+              </Row>
+            ))}
+          </Rows>
+        </>
+      )}
       {touch && (
         <>
           <BlockTitle>On a phone or tablet</BlockTitle>
           <ul className="flex list-disc flex-col gap-1.5 pl-5 text-sm">
-            <li>Switch tabs from the glass dock at the bottom.</li>
-            <li>The messenger’s Back closes what is open: a menu, a pane, a record’s page.</li>
+            <li>Swipe sideways, or use the bar at the bottom, to change tab.</li>
+            <li>Swipe down from the top of a record’s page to close it.</li>
+            <li>The messenger’s Back closes what is open: a menu, a form, a record’s page.</li>
           </ul>
         </>
       )}
@@ -267,15 +302,14 @@ function HelpBody() {
 export function InfoSheets({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const about = useLatest(nav, (n) => (n?.kind === "about" ? n : null));
   const help = useLatest(nav, (n) => (n?.kind === "help" ? n : null));
-  const close = <GlassDialogClose variant="solid">Done</GlassDialogClose>;
   return (
     <>
-      <Sheet open={about.open} title="About" onClose={() => ctx.go(null)} footer={close}>
+      <InfoDialog open={about.open} title="About" onClose={() => ctx.go(null)}>
         <AboutBody ctx={ctx} />
-      </Sheet>
-      <Sheet open={help.open} title="Help" onClose={() => ctx.go(null)} footer={close}>
+      </InfoDialog>
+      <InfoDialog open={help.open} title="Help" onClose={() => ctx.go(null)}>
         <HelpBody />
-      </Sheet>
+      </InfoDialog>
     </>
   );
 }

@@ -1,9 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
-import { confirmArchive, confirmDelete, tell } from "@/components/ask";
+import { runDeleteEntry } from "@/components/loan-entry-sheet";
 import { ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
+import { askRemoval } from "@/components/remove";
+import { Banner, EntryList, Hint, MainButton, NotesBlock } from "@/components/ui";
 import { accountById, accountName, archiveAccount } from "@/lib/accounts";
 import { assetById } from "@/lib/assets";
 import { balanceChange } from "@/lib/deal-draft";
@@ -18,7 +18,6 @@ import {
 import { type Instalment, type LoanState, owedNow, reminderText, shortDate } from "@/lib/loans";
 import {
   type AppState,
-  type Colour,
   type Earn,
   type Loan,
   type LoanEntry,
@@ -33,7 +32,7 @@ import {
 import { type Cur, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, type Under, carried } from "@/lib/nav";
 import { inMessenger, shareText } from "@/lib/webxdc";
-import { GlassButton, TINTED } from "@/ui";
+import { BlockTitle, type Colour, type PageAction, Pill, RecordPage, Row, Rows, tell } from "@/ui";
 
 const KIND_LABEL: Record<LoanKind, string> = {
   lent: "Lent",
@@ -78,7 +77,7 @@ const PAYBACK_WORDS: Record<Payback, (t: Terms) => string> = {
 /** The deal's kind, in the colour chosen for it. */
 export function KindPill({ s, loan }: { s: AppState; loan: Loan }) {
   const colour = accountById(s, loan.id)?.color ?? defaultColour(loan.kind);
-  return <Pill text={KIND_LABEL[loan.kind]} colour={colour} />;
+  return <Pill colour={colour}>{KIND_LABEL[loan.kind]}</Pill>;
 }
 
 /** Whether it is over, and how; null while it runs. */
@@ -171,7 +170,7 @@ function Schedule({ loan, st, asOf }: { loan: Loan; st: LoanState; asOf: string 
           return (
             <Row key={i.date} label={shortDate(i.date, asOf)}>
               <span className="tabular-nums">{moneyMinor(i.interest + i.base, loan.currency)}</span>
-              {tag && <Pill text={tag.text} colour={tag.colour} />}
+              {tag && <Pill colour={tag.colour}>{tag.text}</Pill>}
             </Row>
           );
         })}
@@ -199,36 +198,18 @@ function History({ loan, st, ctx, asOf }: BodyProps) {
   const list = [...loan.entries].sort(
     (a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id),
   );
-  return (
-    <div className="soft flex flex-col overflow-hidden rounded-2xl bg-current/5">
-      {list.map((e) => {
-        const detail = entryDetail(loan, st, e);
-        return (
-          <button
-            key={e.id}
-            type="button"
-            disabled={!!loan.archived || loan.closed !== undefined}
-            onClick={() => ctx.go({ kind: "loan-entry", loan: loan.id, entry: e.kind, id: e.id })}
-            className="flex items-start justify-between gap-3 border-b border-black/5 px-3.5 py-2.5 text-left last:border-b-0 dark:border-white/10"
-          >
-            <span className="min-w-0">
-              <span className="block truncate font-medium">
-                {ENTRY_WORDS[e.kind][loan.kind].name}
-              </span>
-              <span className="block text-sm opacity-60">
-                {shortDate(e.date, asOf)}
-                {detail ? ` · ${detail}` : ""}
-              </span>
-            </span>
-            <span className="shrink-0 tabular-nums">
-              {e.kind === "repay" ? "−" : "+"}
-              {money(e.amount, loan.currency)}
-            </span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  const fixed = !!loan.archived || loan.closed !== undefined;
+  const items = list.map((e) => ({
+    key: e.id,
+    title: ENTRY_WORDS[e.kind][loan.kind].name,
+    detail: [shortDate(e.date, asOf), entryDetail(loan, st, e)].filter(Boolean).join(" · "),
+    amount: `${e.kind === "repay" ? "−" : "+"}${money(e.amount, loan.currency)}`,
+    onOpen: fixed
+      ? undefined
+      : () => ctx.go({ kind: "loan-entry", loan: loan.id, entry: e.kind, id: e.id }),
+    onDelete: fixed ? undefined : () => void runDeleteEntry(ctx, loan, e),
+  }));
+  return <EntryList items={items} />;
 }
 
 /* The page stays under the editors it opens (its terms, an entry), so closing one lands on it. */
@@ -247,53 +228,48 @@ function deleteDetail(data: Ctx["data"], loan: Loan): string {
   return change ? `${goes}, and ${change}.` : `${goes}.`;
 }
 
-/** Confirm deleting a loan or investment (and its entries) and remove it from state. */
+const nounOf = (loan: Loan): string => (loan.kind === "invested" ? "Investment" : "Loan");
+
+/** Deletes or archives a deal once confirmed; `onDone` runs after it is gone. */
 export async function runDeleteLoan(ctx: Ctx, loan: Loan, onDone?: () => void): Promise<void> {
-  const problem = dealDeleteProblem(ctx.data, loan.id);
-  if (problem) return tell(`“${loanLabel(loan)}” can’t be deleted`, problem);
-  if (!(await confirmDelete(loanLabel(loan), deleteDetail(ctx.data, loan)))) return;
-  ctx.change((s) => removeDeal(s, loan.id));
+  const picked = await askRemoval({
+    name: loanLabel(loan),
+    archived: !!loan.archived,
+    deleteProblem: dealDeleteProblem(ctx.data, loan.id),
+    detail: deleteDetail(ctx.data, loan),
+  });
+  if (!picked) return;
   onDone?.();
-  ctx.notify("Deleted");
+  ctx.change((s) =>
+    picked === "archive" ? archiveAccount(s, loan.id, today()) : removeDeal(s, loan.id),
+  );
+  ctx.notify(`${nounOf(loan)} ${picked === "archive" ? "archived" : "deleted"}`);
 }
 
 function loanActions(ctx: Ctx, loan: Loan, st: LoanState) {
-  const close = () => ctx.go(null);
-  const setArchived = (on: boolean) =>
+  const restore = () => {
     ctx.change((s) => {
-      if (on) return archiveAccount(s, loan.id, today());
       delete accountById(s, loan.id)?.archived;
     });
-  const archive = async () => {
-    if (!(await confirmArchive(loanLabel(loan)))) return;
-    setArchived(true);
-    close();
-    ctx.notify("Archived");
+    ctx.notify(`${nounOf(loan)} restored`);
   };
-  const restore = () => {
-    setArchived(false);
-    ctx.notify("Restored");
-  };
-  const remove = () => runDeleteLoan(ctx, loan, close);
   const remind = async () => {
     try {
       await shareText(reminderText(loan, st, today()));
-      if (!inMessenger()) ctx.notify("Copied");
+      if (!inMessenger()) ctx.notify("Reminder copied");
     } catch (error) {
-      await tell("The reminder could not be shared.", String(error));
+      await tell("The reminder could not be shared", String(error));
     }
   };
-  return { archive, restore, remove, remind };
+  return { restore, remind };
 }
-
-type Actions = ReturnType<typeof loanActions>;
 
 /* The menu is as wide as its longest line, and a full name can push it off the screen. */
 const shortName = (name: string): string =>
   name.length > 24 ? `${name.slice(0, 23).trimEnd()}…` : name;
 
 /* A pawn leads to its asset in every state: that is where it is marked lost or deleted. */
-function openAsset(ctx: Ctx, loan: Loan): MoreAction[] {
+function openAsset(ctx: Ctx, loan: Loan): PageAction[] {
   const asset = assetById(ctx.data, loan.pawnOf);
   if (!asset) return [];
   return [
@@ -301,55 +277,29 @@ function openAsset(ctx: Ctx, loan: Loan): MoreAction[] {
   ];
 }
 
-export function moreActions(ctx: Ctx, loan: Loan, st: LoanState, act: Actions): MoreAction[] {
-  const del = { label: "Delete", run: () => void act.remove(), destructive: true };
+/** The deal's own entries of the ⋯ menu; nothing can be recorded on a closed or archived one. */
+export function ownActions(
+  ctx: Ctx,
+  loan: Loan,
+  st: LoanState,
+  remind: () => Promise<void>,
+): PageAction[] {
   const asset = openAsset(ctx, loan);
-  if (loan.archived) return [...asset, { ...del, label: "Delete Forever" }];
-  const archive = { label: "Archive", run: () => void act.archive() };
-  if (loan.closed !== undefined) return [...asset, archive, del];
+  if (loan.archived || loan.closed !== undefined) return asset;
   const entry = (kind: LoanEntryKind) => () =>
     ctx.go({ kind: "loan-entry", loan: loan.id, entry: kind, id: null });
-  const more: MoreAction[] = [];
+  const own: PageAction[] = [];
   /* Owing on it again would pawn an asset that came back: one since sold, or pawned anew. */
   if (!(loan.pawnOf && st.paidOff)) {
-    more.push(
+    own.push(
       { label: MORE_LABEL[loan.kind], run: entry("lend") },
       { label: "Add charge", run: entry("charge") },
     );
   }
   if (st.overdueCount > 0 && loan.kind !== "borrowed") {
-    more.push({ label: "Share reminder", run: () => void act.remind() });
+    own.push({ label: "Share reminder", run: () => void remind() });
   }
-  more.push(
-    {
-      label: "Edit terms",
-      run: () => ctx.go({ kind: "loan-edit", id: loan.id, fromView: true }),
-    },
-    ...asset,
-    archive,
-    del,
-  );
-  return more;
-}
-
-function MainAction({ ctx, loan, act }: { ctx: Ctx; loan: Loan; act: Actions }) {
-  if (loan.archived) {
-    return (
-      <GlassButton material="tinted" className={TINTED} onClick={act.restore}>
-        Restore
-      </GlassButton>
-    );
-  }
-  if (loan.closed !== undefined) return null;
-  return (
-    <GlassButton
-      material="tinted"
-      className={TINTED}
-      onClick={() => ctx.go({ kind: "loan-entry", loan: loan.id, entry: "repay", id: null })}
-    >
-      {RECORD_LABEL[loan.kind]}
-    </GlassButton>
-  );
+  return [...own, ...asset];
 }
 
 type Note = { pills: { text: string; colour: Colour }[]; text: string };
@@ -368,7 +318,7 @@ export function statusNote(loan: Loan, st: LoanState): Note | null {
   if (!status) return null;
   const text = isUnredeemed(loan)
     ? "Its asset was lost, so nothing more is owed."
-    : "Nothing is owed. Archive it from ⋯ when you are done with it.";
+    : "Nothing is owed. Delete in the ⋯ menu also offers to archive it.";
   return { pills: [status], text };
 }
 
@@ -379,7 +329,7 @@ function StatusNote({ loan, st }: { loan: Loan; st: LoanState }): ReactNode {
     <Banner>
       {note.pills.map((p) => (
         <Fragment key={p.text}>
-          <Pill {...p} />{" "}
+          <Pill colour={p.colour}>{p.text}</Pill>{" "}
         </Fragment>
       ))}
       {note.text}
@@ -399,15 +349,17 @@ function LoanBody({ ctx, loan, st, asOf }: BodyProps) {
       </p>
       <StatusNote loan={loan} st={st} />
       <Summary ctx={ctx} loan={loan} st={st} asOf={asOf} />
+      {!loan.archived && loan.closed === undefined && (
+        <MainButton
+          onClick={() => ctx.go({ kind: "loan-entry", loan: loan.id, entry: "repay", id: null })}
+        >
+          {RECORD_LABEL[loan.kind]}
+        </MainButton>
+      )}
       <Schedule loan={loan} st={st} asOf={asOf} />
       <BlockTitle>History</BlockTitle>
       <History loan={loan} st={st} ctx={ctx} asOf={asOf} />
-      {loan.notes && (
-        <>
-          <BlockTitle>Purpose</BlockTitle>
-          <p className="px-1 whitespace-pre-line">{loan.notes}</p>
-        </>
-      )}
+      <NotesBlock text={loan.notes} />
     </>
   );
 }
@@ -415,15 +367,23 @@ function LoanBody({ ctx, loan, st, asOf }: BodyProps) {
 function LoanPage({ ctx, loan, crumb }: { ctx: Ctx; loan: Loan; crumb: string }) {
   const asOf = today();
   const st = dealState(loan, asOf);
-  const act = loanActions(ctx, loan, st);
+  const { restore, remind } = loanActions(ctx, loan, st);
+  const close = () => ctx.go(null);
+  const edit = () => ctx.go({ kind: "loan-edit", id: loan.id, fromView: true });
+  /* A debt closed by its asset's loss is read-only: it offers no Edit. */
+  const main = loan.archived
+    ? { onRestore: restore }
+    : loan.closed === undefined
+      ? { onEdit: edit }
+      : {};
   return (
     <RecordPage
-      open
-      crumb={crumb}
+      crumb={loan.archived ? `${crumb} / Archive` : crumb}
       title={loanLabel(loan)}
-      main={<MainAction ctx={ctx} loan={loan} act={act} />}
-      more={moreActions(ctx, loan, st, act)}
-      onClose={() => ctx.go(null)}
+      {...main}
+      actions={ownActions(ctx, loan, st, remind)}
+      onDelete={() => void runDeleteLoan(ctx, loan, close)}
+      onClose={close}
     >
       <LoanBody ctx={ctx} loan={loan} st={st} asOf={asOf} />
     </RecordPage>

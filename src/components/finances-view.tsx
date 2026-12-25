@@ -3,9 +3,18 @@ import { type ReactNode, useState } from "react";
 import { AssetRow } from "@/components/asset-row";
 import { FinancesWarnings } from "@/components/finances-warnings";
 import { HandCoinsIcon } from "@/components/icons";
-import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
+import {
+  BY_NAME_SORT,
+  NAME_SORTS,
+  type NameSort,
+  ResetFilters,
+  STEP,
+  ShowFilter,
+  SortFilter,
+  SubFilter,
+  emptyText,
+} from "@/components/list-filters";
 import { KindPill, dealStatus, pawnWords, runDeleteLoan } from "@/components/loan-view";
-import { Hint, Pill } from "@/components/ui";
 import { assetsOf } from "@/lib/assets";
 import { dealState, dealsOf } from "@/lib/deals";
 import { type AssetTotals, type LoanTotals, assetTotals, loanTotals } from "@/lib/ledger";
@@ -14,37 +23,35 @@ import { type AppState, type Loan, type LoanKind, live, plural, today } from "@/
 import { type Cur, moneyMinor } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
 import {
-  CloseIcon,
-  GlassMenuGroup,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
+  EmptyPanel,
+  GlassMenuSeparator,
   GlassTabs,
+  GrowingList,
+  ListTools,
+  Pill,
+  RowCard,
   TabHero,
 } from "@/ui";
 
 type Section = "loans" | "investments" | "assets";
 type Which = "all" | "lent" | "borrowed";
 
-type SectionText = { tab: string; noun: string; kicker: string; empty: string };
+type SectionText = { tab: string; noun: string; kicker: string };
 const SECTIONS: Record<Section, SectionText> = {
   loans: {
     tab: "Loans",
     noun: "loan",
     kicker: "Your loans",
-    empty: "No loans yet — add one with + for money you lent or borrowed.",
   },
   investments: {
     tab: "Investments",
     noun: "investment",
     kicker: "Your investments",
-    empty: "No investments yet — add one with + for a deposit, a share or a bond.",
   },
   assets: {
     tab: "Assets",
     noun: "asset",
     kicker: "Your assets",
-    empty: "No assets yet — add one with + for a motorbike, gold or land.",
   },
 };
 const TABS = (Object.keys(SECTIONS) as Section[]).map((value) => ({
@@ -62,81 +69,78 @@ function rowLine(s: AppState, loan: Loan, st: LoanState, asOf: string): string {
 function LoanRow({ loan, ctx, asOf }: { loan: Loan; ctx: Ctx; asOf: string }) {
   const st = dealState(loan, asOf);
   const status = dealStatus(loan, st);
-  const owed = owedNow(st);
   const label = loan.name || loan.person;
   return (
-    <li className="group relative">
-      <button
-        type="button"
-        onClick={() => ctx.go({ kind: "loan", id: loan.id })}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900"
-      >
-        <span className="flex items-baseline justify-between gap-3">
-          <span className="truncate font-medium">{loan.name || loan.person}</span>
-          <span className="shrink-0 font-medium tabular-nums">
-            {moneyMinor(owed, loan.currency)}
-          </span>
+    <RowCard
+      name={label}
+      onOpen={() => ctx.go({ kind: "loan", id: loan.id })}
+      onDelete={() => void runDeleteLoan(ctx, loan)}
+    >
+      <span className="flex w-full items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-semibold">{label}</span>
+        <span className="shrink-0 font-semibold tabular-nums">
+          {moneyMinor(owedNow(st), loan.currency)}
         </span>
-        <span className="flex flex-wrap gap-1.5">
-          <KindPill s={ctx.data} loan={loan} />
-          {st.overdueCount > 0 && <Pill text="Overdue" colour="orange" />}
-          {status && <Pill {...status} />}
+      </span>
+      <span className="flex flex-wrap gap-1.5">
+        <KindPill s={ctx.data} loan={loan} />
+        {st.overdueCount > 0 && <Pill colour="orange">Overdue</Pill>}
+        {status && <Pill colour={status.colour}>{status.text}</Pill>}
+      </span>
+      <span className="text-sm text-neutral-500">{rowLine(ctx.data, loan, st, asOf)}</span>
+      {loan.notes && (
+        <span className="line-clamp-2 text-sm whitespace-pre-line text-neutral-500">
+          {loan.notes}
         </span>
-        <span className="text-sm text-neutral-500">{rowLine(ctx.data, loan, st, asOf)}</span>
-      </button>
-      <button
-        type="button"
-        aria-label={`Delete ${label}`}
-        title="Delete"
-        onClick={() => void runDeleteLoan(ctx, loan)}
-        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
-      >
-        <CloseIcon />
-      </button>
-    </li>
+      )}
+    </RowCard>
   );
 }
 
+const WHICH = [
+  { value: "lent", label: "Lent" },
+  { value: "borrowed", label: "Borrowed" },
+];
+
+type FilterState = { which: Which; shelf: boolean; sort: NameSort };
+const DEFAULTS: FilterState = { which: "all", shelf: false, sort: "name" };
+
 function FinanceFilters({
   byKind,
-  which,
-  onWhich,
-  shelf,
-  onShelf,
+  f,
+  set,
+  changed,
   active,
   archived,
 }: {
   /** Offers Lent and Borrowed. */
   byKind: boolean;
-  which: Which;
-  onWhich: (v: Which) => void;
-  shelf: boolean;
-  onShelf: (v: boolean) => void;
+  f: FilterState;
+  set: (patch: Partial<FilterState>) => void;
+  changed: boolean;
   active: number;
   archived: number;
 }) {
   return (
     <>
+      <ShowFilter
+        shelf={f.shelf}
+        onShelf={(shelf) => set({ shelf })}
+        active={`Active (${active})`}
+        shelved={`Archive (${archived})`}
+      />
+      <GlassMenuSeparator />
       {byKind && (
-        <GlassMenuGroup>
-          <GlassMenuLabel>Kind</GlassMenuLabel>
-          <GlassMenuRadioGroup value={which} onValueChange={(v: string) => onWhich(v as Which)}>
-            <GlassMenuRadioItem value="all">All</GlassMenuRadioItem>
-            <GlassMenuRadioItem value="lent">Lent</GlassMenuRadioItem>
-            <GlassMenuRadioItem value="borrowed">Borrowed</GlassMenuRadioItem>
-          </GlassMenuRadioGroup>
-        </GlassMenuGroup>
+        <SubFilter
+          label="Kind"
+          all="All kinds"
+          value={f.which === "all" ? "" : f.which}
+          options={WHICH}
+          onPick={(v) => set({ which: (v || "all") as Which })}
+        />
       )}
-      <GlassMenuGroup>
-        <GlassMenuLabel>Show</GlassMenuLabel>
-        <GlassMenuRadioGroup
-          value={shelf ? "archive" : "active"}
-          onValueChange={(v: string) => onShelf(v === "archive")}
-        >
-          <GlassMenuRadioItem value="active">Active ({active})</GlassMenuRadioItem>
-          <GlassMenuRadioItem value="archive">Archive ({archived})</GlassMenuRadioItem>
-        </GlassMenuRadioGroup>
-      </GlassMenuGroup>
+      <SortFilter value={f.sort} options={NAME_SORTS} onPick={(sort) => set({ sort })} />
+      <ResetFilters changed={changed} onReset={() => set(DEFAULTS)} />
     </>
   );
 }
@@ -148,7 +152,7 @@ function loanStats(t: LoanTotals, cur: Cur) {
   return [
     { value: dash(t.owedToYou, cur), label: "owed to you" },
     { value: dash(t.youOwe, cur), label: "you owe" },
-    { value: String(t.overdue), label: "overdue" },
+    { value: t.overdue ? String(t.overdue) : "—", label: "overdue" },
     { value: net, label: "net" },
   ];
 }
@@ -163,9 +167,8 @@ function investmentStats(t: LoanTotals, nextPayout: string | undefined, cur: Cur
 }
 
 const assetStats = (t: AssetTotals, cur: Cur) => [
-  { value: String(t.owned), label: "owned" },
   { value: dash(t.paid, cur), label: "paid for them" },
-  { value: String(t.pawned), label: "pawned" },
+  { value: t.pawned ? String(t.pawned) : "—", label: "pawned" },
 ];
 
 type Counts = { count: number; archived: number; missing: number };
@@ -187,11 +190,6 @@ export function summaryLine(section: Section, nothing: boolean, c: Counts): stri
   return [count, archived, missing].filter(Boolean).join(" · ");
 }
 
-function emptyText(needle: string, q: string, shelf: boolean, section: Section) {
-  if (needle) return `Nothing matches “${q}”.`;
-  return shelf ? "Nothing archived." : SECTIONS[section].empty;
-}
-
 function earliestNext(loans: Loan[], asOf: string): string | undefined {
   return live(loans)
     .map((l) => dealState(l, asOf).next?.date)
@@ -211,7 +209,8 @@ function newRecord(section: Section, which: Which): Nav {
 type Item = {
   id: string;
   archived?: string;
-  title: string;
+  name: string;
+  updated: string;
   words: string;
   kind?: LoanKind;
   row: () => ReactNode;
@@ -221,10 +220,11 @@ function dealItem(l: Loan, ctx: Ctx, asOf: string): Item {
   return {
     id: l.id,
     archived: l.archived,
-    title: l.name || l.person,
-    words: `${l.person} ${l.name || ""}`,
+    name: l.name || l.person,
+    updated: l.updated,
+    words: `${l.person} ${l.name || ""} ${l.notes}`,
     kind: l.kind,
-    row: () => <LoanRow key={l.id} loan={l} ctx={ctx} asOf={asOf} />,
+    row: () => <LoanRow loan={l} ctx={ctx} asOf={asOf} />,
   };
 }
 
@@ -237,9 +237,10 @@ function sectionOf(ctx: Ctx, section: Section, asOf: string) {
     const items = assetsOf(data).map((a): Item => ({
       id: a.id,
       archived: a.archived,
-      title: a.name,
-      words: a.name,
-      row: () => <AssetRow key={a.id} asset={a} ctx={ctx} asOf={asOf} />,
+      name: a.name,
+      updated: a.updated,
+      words: `${a.name} ${a.purpose}`,
+      row: () => <AssetRow asset={a} ctx={ctx} asOf={asOf} />,
     }));
     return { items, stats: assetStats(t, cur), missing: t.missing };
   }
@@ -253,12 +254,12 @@ function sectionOf(ctx: Ctx, section: Section, asOf: string) {
   return { items: deals.map((l) => dealItem(l, ctx, asOf)), stats, missing: t.missing };
 }
 
-function visible(items: Item[], f: { shelf: boolean; which: Which; needle: string }): Item[] {
+function visible(items: Item[], f: FilterState & { needle: string }): Item[] {
   return items
     .filter((x) => !!x.archived === f.shelf)
     .filter((x) => f.which === "all" || x.kind === f.which)
     .filter((x) => !f.needle || x.words.toLowerCase().includes(f.needle))
-    .sort((a, b) => a.title.localeCompare(b.title));
+    .sort(BY_NAME_SORT[f.sort]);
 }
 
 const isEmpty = (s: AppState): boolean => !dealsOf(s).length && !assetsOf(s).length;
@@ -266,22 +267,16 @@ const isEmpty = (s: AppState): boolean => !dealsOf(s).length && !assetsOf(s).len
 export function FinancesView({ ctx }: { ctx: Ctx }) {
   const [section, setSection] = useState<Section>("loans");
   const [q, setQ] = useState("");
-  const [kind, setKind] = useState<Which>("all");
-  const [shelf, setShelf] = useState(false);
-  const [shown, setShown] = useState(PAGE);
+  const [f, setF] = useState(DEFAULTS);
   const { items, stats, missing } = sectionOf(ctx, section, today());
-  const which = section === "loans" ? kind : "all";
-  const needle = q.trim().toLowerCase();
+  const byKind = section === "loans";
+  const which = byKind ? f.which : "all";
+  const { shelf, sort } = f;
+  const { noun, kicker } = SECTIONS[section];
   const count = live(items).length;
   const archived = items.length - count;
-  const list = visible(items, { shelf, which, needle });
-  /* Another list starts at its first page again. */
-  const relist =
-    <T,>(set: (v: T) => void) =>
-    (v: T) => {
-      set(v);
-      setShown(PAGE);
-    };
+  const list = visible(items, { shelf, which, sort, needle: q.trim().toLowerCase() });
+  const changed = shelf || which !== "all" || sort !== DEFAULTS.sort;
 
   return (
     <>
@@ -290,46 +285,59 @@ export function FinancesView({ ctx }: { ctx: Ctx }) {
         icon={<HandCoinsIcon />}
         title="Finances"
         summary={summaryLine(section, isEmpty(ctx.data), { count, archived, missing })}
-        kicker={shelf ? "Archive" : SECTIONS[section].kicker}
-        stats={stats}
+        kicker={shelf ? "Archive" : kicker}
+        stats={
+          shelf
+            ? [
+                { value: String(archived), label: "archived" },
+                { value: String(count), label: "active" },
+              ]
+            : stats
+        }
       >
         <FinancesWarnings ctx={ctx} />
         <GlassTabs
           aria-label="Finances section"
           value={section}
-          onValueChange={relist((v: string) => {
-            setSection(v as Section);
-            setShelf(false);
-          })}
+          onValueChange={(v) => {
+            setSection(v);
+            setF((x) => ({ ...x, shelf: false }));
+          }}
           options={TABS}
         />
         <ListTools
           query={q}
-          onQuery={relist(setQ)}
-          filters={
+          onQuery={setQ}
+          searchLabel={`Search ${noun}s`}
+          menu={
             <FinanceFilters
-              byKind={section === "loans"}
-              which={which}
-              onWhich={relist(setKind)}
-              shelf={shelf}
-              onShelf={relist(setShelf)}
+              byKind={byKind}
+              f={f}
+              set={(patch) => setF((x) => ({ ...x, ...patch }))}
+              changed={changed}
               active={count}
               archived={archived}
             />
           }
-          filtered={shelf || which !== "all"}
-          newLabel={`New ${SECTIONS[section].noun}`}
+          menuChanged={changed}
+          newLabel={`New ${noun}`}
           onNew={shelf ? null : () => ctx.go(newRecord(section, which))}
         />
       </TabHero>
       {list.length === 0 ? (
-        <div className="py-10 text-center">
-          <Hint>{emptyText(needle, q, shelf, section)}</Hint>
-        </div>
+        <EmptyPanel>
+          {emptyText(`${noun}s`, { query: q, filtered: which !== "all", shelf })}
+        </EmptyPanel>
       ) : (
-        <ul className="flex flex-col gap-2">{list.slice(0, shown).map((x) => x.row())}</ul>
+        <GrowingList
+          items={list}
+          step={STEP}
+          resetKey={[section, q, which, shelf, sort].join("|")}
+          keyOf={(x) => x.id}
+        >
+          {(x) => x.row()}
+        </GrowingList>
       )}
-      <ShowMore shown={shown} total={list.length} onMore={() => setShown((n) => n + PAGE)} />
     </>
   );
 }

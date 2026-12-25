@@ -1,9 +1,8 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { AccountRows } from "@/components/loan-sheets";
-import { MoneyFields, curOptions } from "@/components/money-fields";
-import { Sheet } from "@/components/sheet";
-import { ColourChoice, Hint, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { CurrencyRow, MoneyFields } from "@/components/money-fields";
+import { ColourField, DateRow, Hint, TextRow } from "@/components/ui";
 import { accountById, addAccount } from "@/lib/accounts";
 import { type AssetEntry, assetById, assetEntryProblem, writeAssetEntry } from "@/lib/assets";
 import {
@@ -13,19 +12,12 @@ import {
   sideResult,
   startAccount,
 } from "@/lib/deal-draft";
-import {
-  type Account,
-  type AppState,
-  type Colour,
-  keepExpr,
-  keepOrig,
-  today,
-  uid,
-} from "@/lib/model";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
+import { type Account, type AppState, keepExpr, keepOrig, today, uid } from "@/lib/model";
 import { type MoneyDraft, autoRate, moneyDraft, moneyResult } from "@/lib/money-draft";
-import { type Cur, curLabel } from "@/lib/money";
-import { type Ctx, type Nav, fromPage, useLatest } from "@/lib/nav";
-import { GlassDialogClose } from "@/ui";
+import type { Cur } from "@/lib/money";
+import { type Ctx, type Nav, accountUnder, fromPage } from "@/lib/nav";
+import { type Colour, EditorPage, Rows, TitleField } from "@/ui";
 
 /** The choice of no account for a buy. */
 export const ALREADY_OWNED = "Already owned";
@@ -66,22 +58,29 @@ const sideInput = (d: AssetDraft, rates: Ctx["rates"]): SideInput => ({
   rates,
 });
 
-/** "" or why the draft cannot be saved; an edited asset only needs its name. */
-export function assetProblem(
+type Field = "name" | "money" | "side" | "date";
+
+/** What stops Save, by field; an edited asset only needs its name. */
+export function assetErrors(
   s: AppState,
   d: AssetDraft,
   isNew: boolean,
   rates: Ctx["rates"],
-): string {
-  if (!d.name.trim()) return "Name it first.";
-  if (!isNew) return "";
-  const { problem } = moneyResult(d.money, d.currency);
-  if (problem) return problem;
-  if (d.side.account === NOT_CHOSEN) return CHOOSE_PAYER;
+): Errors<Field> {
+  const name = d.name.trim() ? "" : "Name it first.";
+  if (!isNew) return errorsOf({ name });
   const used = sideResult(s, d.side, sideInput(d, rates));
-  if (used.problem) return used.problem;
-  return assetEntryProblem(s, "", { kind: "buy", date: d.date, side: used.side }, today());
+  const unpaid = d.side.account === NOT_CHOSEN ? CHOOSE_PAYER : used.problem;
+  return errorsOf({
+    name,
+    money: moneyResult(d.money, d.currency).problem,
+    side: unpaid,
+    date: assetEntryProblem(s, "", { kind: "buy", date: d.date, side: used.side }, today()),
+  });
 }
+
+export const assetProblem = (...args: Parameters<typeof assetErrors>): string =>
+  firstError(assetErrors(...args));
 
 const fieldsOf = (d: AssetDraft) => ({
   name: d.name.trim(),
@@ -101,33 +100,14 @@ export function addAsset(s: AppState, id: string, d: AssetDraft, rates: Ctx["rat
   writeAssetEntry(s, id, buy);
 }
 
-/** What stops Save, under the pane's fields. */
-export function Problem({ text }: { text: string }) {
-  return (
-    <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-      {text}
-    </p>
-  );
-}
-
-export function SaveFooter({ save }: { save: () => void }) {
-  return (
-    <>
-      <GlassDialogClose>Cancel</GlassDialogClose>
-      <GlassDialogClose variant="solid" value="save" action={save}>
-        Save
-      </GlassDialogClose>
-    </>
-  );
-}
-
 type FieldsProps = {
   ctx: Ctx;
   draft: AssetDraft;
   set: (patch: Partial<AssetDraft>) => void;
+  errors: Errors<Field>;
 };
 
-function BuyFields({ ctx, draft, set }: FieldsProps) {
+function BuyRows({ ctx, draft, set, errors }: FieldsProps) {
   // an amount typed in the asset's currency follows it; one typed in another keeps its own
   const withCurrency = (currency: Cur): Partial<AssetDraft> => {
     const m = draft.money;
@@ -141,133 +121,115 @@ function BuyFields({ ctx, draft, set }: FieldsProps) {
   };
   return (
     <>
-      <Rows>
-        <MoneyFields
-          draft={draft.money}
-          cur={draft.currency}
-          rates={ctx.rates}
-          onChange={(money) => set({ money })}
-        />
-        <Row label="Bought">
-          <input
-            type="date"
-            aria-label="Bought"
-            value={draft.date}
-            onChange={(event) => set({ date: event.target.value })}
-            className={fieldClass}
-          />
-        </Row>
-        <AccountRows
-          ctx={ctx}
-          draft={draft.side}
-          input={sideInput(draft, ctx.rates)}
-          onChange={chooseSide}
-          none={ALREADY_OWNED}
-          label="Paid from"
-        />
-        <Row label="Currency">
-          <Select
-            label="Currency of this asset"
-            value={draft.currency}
-            onChange={(v) => set({ ...withCurrency(v as Cur), currencySet: true })}
-            options={curOptions(draft.currency)}
-            className="w-44"
-          />
-        </Row>
-      </Rows>
-      <Hint>Buying is not spending. Its price and upkeep are kept in this currency.</Hint>
+      <MoneyFields
+        draft={draft.money}
+        cur={draft.currency}
+        rates={ctx.rates}
+        error={errors.money}
+        onChange={(money) => set({ money })}
+      />
+      <DateRow
+        label="Bought"
+        value={draft.date}
+        onChange={(date) => set({ date })}
+        error={errors.date}
+      />
+      <AccountRows
+        ctx={ctx}
+        draft={draft.side}
+        input={sideInput(draft, ctx.rates)}
+        onChange={chooseSide}
+        none={ALREADY_OWNED}
+        label="Paid from"
+        error={errors.side}
+      />
+      <CurrencyRow
+        value={draft.currency}
+        onChange={(currency) => set({ ...withCurrency(currency), currencySet: true })}
+      />
     </>
   );
 }
 
 function AssetFields(props: FieldsProps & { original: Account | undefined }) {
-  const { draft, set, original } = props;
+  const { draft, set, original, errors } = props;
   return (
     <>
-      <input
-        aria-label="Name of the asset"
-        placeholder="Name (Motorbike, Gold, Phone…)"
-        maxLength={60}
+      <TitleField
         value={draft.name}
-        onChange={(event) => set({ name: event.target.value })}
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
+        placeholder="New asset"
+        error={errors.name}
+        onChange={(name) => set({ name: name.slice(0, 60) })}
       />
-      {original ? (
-        <>
-          <Rows>
-            <Row label="Currency">{curLabel(original.currency)}</Row>
-          </Rows>
-          <Hint>Change its price or date under History.</Hint>
-        </>
-      ) : (
-        <BuyFields {...props} />
-      )}
-      <ColourChoice value={draft.color} onChange={(color) => set({ color })} />
-      <input
-        aria-label="Purpose"
-        placeholder="What is it for? (optional)"
-        value={draft.purpose}
-        onChange={(event) => set({ purpose: event.target.value })}
-        className={`${fieldClass} w-full`}
-      />
+      <Rows>
+        {original ? (
+          <CurrencyRow value={original.currency} locked onChange={() => {}} />
+        ) : (
+          <BuyRows {...props} />
+        )}
+        <TextRow
+          label="Purpose"
+          placeholder="What is it for?"
+          value={draft.purpose}
+          onChange={(purpose) => set({ purpose })}
+        />
+      </Rows>
+      <Hint>
+        {original
+          ? "Change its price or date under History, on its page."
+          : "Buying is not spending. Its price and upkeep are kept in this currency."}
+      </Hint>
+      <ColourField value={draft.color} onChange={(color) => set({ color })} />
     </>
   );
 }
 
-/** Adds an asset with its buy, or edits an asset's name, colour and purpose. */
-export function AssetEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "asset-edit" ? n : null));
-  const id = value?.id ?? null;
+type EditNav = Extract<Nav, { kind: "asset-edit" }>;
+
+function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
+  const { id } = nav;
   const original = assetById(ctx.data, id ?? undefined);
-  const [forNav, setForNav] = useState(value);
   // the draft as opened: rates arriving later must not make an untouched one dirty
-  const [opened, setOpened] = useState(() => assetDraft(ctx.data, original, ctx.rates));
+  const [opened] = useState(() => assetDraft(ctx.data, original, ctx.rates));
   const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
-  if (value !== forNav) {
-    setForNav(value);
-    const next = assetDraft(ctx.data, original, ctx.rates);
-    setOpened(next);
-    setDraft(next);
-    setTried(false);
-  }
-  const savedId = useRef("");
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
-  const problem = assetProblem(ctx.data, draft, !id, ctx.rates);
+  const errors = assetErrors(ctx.data, draft, !id, ctx.rates);
+  const leave = () => ctx.go(fromPage(id ? { kind: "asset", id } : null, accountUnder(nav)));
 
   const save = () => {
     setTried(true);
-    if (problem) throw new Error(problem);
-    if (id && !dirty) return;
-    savedId.current = id ?? uid();
-    ctx.change((s) => {
-      if (!id) return addAsset(s, savedId.current, draft, ctx.rates);
-      const a = assetById(s, id);
-      if (a) Object.assign(a, fieldsOf(draft));
-    });
-    ctx.notify(id ? "Asset saved" : "Asset added");
-  };
-
-  const onClose = (v: string) => {
-    const page = id ?? (v === "save" ? savedId.current : null);
-    ctx.go(fromPage(page ? { kind: "asset", id: page } : null, { account: value?.account }));
+    if (firstError(errors)) return;
+    if (!id || dirty) {
+      ctx.change((s) => {
+        if (!id) return addAsset(s, uid(), draft, ctx.rates);
+        const a = assetById(s, id);
+        if (a) Object.assign(a, fieldsOf(draft));
+      });
+      ctx.notify(id ? "Asset saved" : "Asset added");
+    }
+    leave();
   };
 
   return (
-    <Sheet
-      open={open}
-      title={id ? "Edit Asset" : "New Asset"}
+    <EditorPage
+      crumb={id ? "Finances / Edit" : "Finances / New"}
       dirty={dirty}
-      onClose={onClose}
-      footer={<SaveFooter save={save} />}
+      onSave={save}
+      onClose={leave}
     >
       <AssetFields
         ctx={ctx}
         draft={draft}
         set={(patch) => setDraft((d) => ({ ...d, ...patch }))}
         original={original}
+        errors={tried ? errors : {}}
       />
-      {tried && problem && <Problem text={problem} />}
-    </Sheet>
+    </EditorPage>
   );
+}
+
+/** Adds an asset with its buy, or edits an asset's name, colour and purpose. */
+export function AssetEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  return nav?.kind === "asset-edit" ? <AssetEditorPage ctx={ctx} nav={nav} /> : null;
 }

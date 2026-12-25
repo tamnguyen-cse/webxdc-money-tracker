@@ -1,10 +1,8 @@
-import { useState } from "react";
-
-import { confirmArchive, confirmDelete, tell } from "@/components/ask";
-import { PAGE, ShowMore } from "@/components/list-tools";
+import { runDeleteEnd } from "@/components/asset-entry-sheet";
+import { STEP } from "@/components/list-filters";
 import { MoveRow } from "@/components/move-row";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
+import { askRemoval } from "@/components/remove";
+import { Banner, type EntryItem, EntryList, Hint, MainButton } from "@/components/ui";
 import { accountById, accountName, archiveAccount } from "@/lib/accounts";
 import {
   type AssetState,
@@ -23,10 +21,19 @@ import { balanceChange } from "@/lib/deal-draft";
 import { isUnredeemed } from "@/lib/deals";
 import { moveSigned } from "@/lib/ledger";
 import { loanState, shortDate } from "@/lib/loans";
-import { type Account, type AppState, type Colour, type Loan, type Move, today } from "@/lib/model";
+import { type Account, type AppState, type Loan, type Move, today } from "@/lib/model";
 import { minor, money, moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, assetPageId, carried } from "@/lib/nav";
-import { GlassButton, TINTED } from "@/ui";
+import { type Ctx, type Nav, accountUnder, assetPageId, carried } from "@/lib/nav";
+import {
+  BlockTitle,
+  type Colour,
+  GrowingList,
+  type PageAction,
+  Pill,
+  RecordPage,
+  Row,
+  Rows,
+} from "@/ui";
 
 /** How each status reads, on the page and in the list. */
 export const ASSET_STATUS: Record<AssetStatus, { text: string; colour: Colour }> = {
@@ -50,11 +57,9 @@ const STATUS_ACTIONS: Record<AssetStatus, string[]> = {
   lost: ["Add upkeep"],
 };
 
-/** The labels of the ⋯ menu, in order. */
-export function assetActions(status: AssetStatus, archived: boolean): string[] {
-  if (archived) return ["Delete Forever"];
-  return [...STATUS_ACTIONS[status], "Edit", "Archive", "Delete"];
-}
+/** The labels of its own actions in the ⋯ menu, in order; an archived one is restored first. */
+export const assetActions = (status: AssetStatus, archived: boolean): string[] =>
+  archived ? [] : STATUS_ACTIONS[status];
 
 /** What the delete alert says goes, changes or stays; "" when it has no records here. */
 export function deleteDetail(s: AppState, asset: Account): string {
@@ -79,14 +84,25 @@ export function deleteDetail(s: AppState, asset: Account): string {
     .join(" ");
 }
 
-/** Deletes an asset once confirmed, unless a pawn debt is open; `onDone` runs after it is gone. */
+/**
+ * Deletes or archives an asset once confirmed, unless a pawn debt is open; `onDone` runs after it
+ * is gone.
+ */
 export async function runDeleteAsset(ctx: Ctx, asset: Account, onDone?: () => void): Promise<void> {
   const problem = pawnProblem(ctx.data, asset.id, today());
-  if (problem) return tell(`“${asset.name}” can’t be deleted`, problem);
-  if (!(await confirmDelete(asset.name, deleteDetail(ctx.data, asset)))) return;
-  ctx.change((s) => removeAsset(s, asset.id));
+  const picked = await askRemoval({
+    name: asset.name,
+    archived: !!asset.archived,
+    deleteProblem: problem,
+    archiveProblem: problem,
+    detail: deleteDetail(ctx.data, asset),
+  });
+  if (!picked) return;
   onDone?.();
-  ctx.notify("Asset deleted");
+  ctx.change((s) =>
+    picked === "archive" ? archiveAccount(s, asset.id, today()) : removeAsset(s, asset.id),
+  );
+  ctx.notify(picked === "archive" ? "Asset archived" : "Asset deleted");
 }
 
 /** One line of the page's history; `to` is where a tap leads. */
@@ -161,7 +177,7 @@ function Figures({ a, st, pawns, asOf }: FiguresProps) {
   return (
     <Rows>
       <Row label="Status">
-        <Pill text={status.text} colour={status.colour} />
+        <Pill colour={status.colour}>{status.text}</Pill>
       </Row>
       {st.buy !== null && <MoneyRow label="Bought for" text={m(st.buy)} />}
       {st.upkeep > 0 && <MoneyRow label="Upkeep" text={m(st.upkeep)} />}
@@ -182,11 +198,9 @@ function Figures({ a, st, pawns, asOf }: FiguresProps) {
       {known && st.cashLeft !== null && (
         <MoneyRow label="Cash after the debt" text={`about ${m(st.cashLeft)}`} />
       )}
-      {a.purpose && (
-        <Row label="Purpose">
-          <span className="min-w-0 break-words">{a.purpose}</span>
-        </Row>
-      )}
+      <Row label="Purpose">
+        {a.purpose && <span className="min-w-0 break-words">{a.purpose}</span>}
+      </Row>
     </Rows>
   );
 }
@@ -198,8 +212,8 @@ function Notes({ ctx, a, st, pawns }: { ctx: Ctx; a: Account; st: AssetState; pa
     <>
       {a.archived && (
         <Banner>
-          <Pill text={`Archived ${a.archived}`} colour="gray" /> Hidden from the list. Restore it to
-          use it again.
+          <Pill colour="gray">Archived {a.archived}</Pill> Hidden from the list. Restore it to use
+          it again.
         </Banner>
       )}
       {st.status === "sold" && open && (
@@ -241,58 +255,41 @@ function Missing({ st, pawns }: { st: AssetState; pawns: Loan[] }) {
 function History({ ctx, a, asOf }: { ctx: Ctx; a: Account; asOf: string }) {
   const list = historyOf(ctx.data, a, asOf);
   if (!list.length) return <Hint>Nothing recorded yet.</Hint>;
-  return (
-    <div className="soft flex flex-col overflow-hidden rounded-2xl bg-current/5">
-      {list.map((r) => (
-        <button
-          key={r.key}
-          type="button"
-          disabled={!!a.archived && r.to?.kind === "asset-entry"}
-          onClick={() => ctx.go(r.to)}
-          className="flex items-start justify-between gap-3 border-b border-black/5 px-3.5 py-2.5 text-left last:border-b-0 dark:border-white/10"
-        >
-          <span className="min-w-0">
-            <span className="block truncate font-medium">{r.title}</span>
-            <span className="block text-sm opacity-60">{r.detail}</span>
-          </span>
-          <span className="shrink-0 tabular-nums">{r.amount}</span>
-        </button>
-      ))}
-    </div>
-  );
+  const items = list.map(({ key, title, detail, amount, to }): EntryItem => {
+    const own = to?.kind === "asset-entry";
+    const fixed = own && !!a.archived;
+    // the buy goes only with its asset, and a pawn is deleted on its own page
+    const canDelete = own && to.entry !== "buy" && !fixed;
+    return {
+      key,
+      title,
+      detail,
+      amount,
+      onOpen: fixed ? undefined : () => ctx.go(to),
+      onDelete: canDelete ? () => void runDeleteEnd(ctx, a) : undefined,
+    };
+  });
+  return <EntryList items={items} />;
 }
 
 function Upkeep({ ctx, a }: { ctx: Ctx; a: Account }) {
-  const [shown, setShown] = useState(PAGE);
   const list = upkeepOf(ctx.data, a.id, ALL_DATES)
     .reverse()
     .sort((x, y) => y.date.localeCompare(x.date));
   if (!list.length) return <Hint>No upkeep yet.</Hint>;
   return (
     <div>
-      <ul className="flex flex-col gap-2">
-        {list.slice(0, shown).map((m) => (
-          <MoveRow key={m.id} ctx={ctx} m={m} />
-        ))}
-      </ul>
-      <ShowMore shown={shown} total={list.length} onMore={() => setShown(shown + PAGE)} />
+      <GrowingList items={list} step={STEP} resetKey={a.id} keyOf={(m) => m.id}>
+        {(m) => <MoveRow ctx={ctx} m={m} />}
+      </GrowingList>
     </div>
   );
 }
 
-/* `ctx` keeps this page under what it opens; `leave` goes to the page under this one. */
-function pageActions(ctx: Ctx, a: Account, leave: () => void): Record<string, () => void> {
+/* `ctx` keeps this page under what it opens. */
+function pageActions(ctx: Ctx, a: Account): Record<string, () => void> {
   const entry = (kind: "sell" | "lose") => () =>
     ctx.go({ kind: "asset-entry", id: a.id, entry: kind });
-  const archive = async () => {
-    const problem = pawnProblem(ctx.data, a.id, today());
-    if (problem) return tell(`“${a.name}” can’t be archived`, problem);
-    if (!(await confirmArchive(a.name))) return;
-    ctx.change((s) => archiveAccount(s, a.id, today()));
-    leave();
-    ctx.notify("Asset archived");
-  };
-  const remove = () => void runDeleteAsset(ctx, a, leave);
   return {
     Sell: entry("sell"),
     Pawn: () =>
@@ -307,23 +304,18 @@ function pageActions(ctx: Ctx, a: Account, leave: () => void): Record<string, ()
         preset: { kind: "spend", asset: a.id },
       }),
     "Set market price": () => ctx.go({ kind: "asset-price", id: a.id }),
-    Edit: () => ctx.go({ kind: "asset-edit", id: a.id }),
-    Archive: () => void archive(),
-    Delete: remove,
-    "Delete Forever": remove,
   };
 }
 
-function mainAction(ctx: Ctx, a: Account, st: AssetState, pawns: Loan[], addUpkeep: () => void) {
-  if (a.archived) {
-    const restore = () => {
-      ctx.change((s) => {
-        delete accountById(s, a.id)?.archived;
-      });
-      ctx.notify("Asset restored");
-    };
-    return { label: "Restore", run: restore };
-  }
+/** The action under the figures: upkeep while it is yours, the debt while it is pawned. */
+function mainAction(
+  ctx: Ctx,
+  a: Account,
+  st: AssetState,
+  pawns: Loan[],
+  addUpkeep: () => void,
+): PageAction | null {
+  if (a.archived) return null;
   const debt = pawns[0];
   if (st.status === "pawned" && debt) {
     return { label: "Repay the debt", run: () => ctx.go({ kind: "loan", id: debt.id }) };
@@ -333,39 +325,39 @@ function mainAction(ctx: Ctx, a: Account, st: AssetState, pawns: Loan[], addUpke
 
 function AssetPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
   const asOf = today();
-  const account = nav && "account" in nav ? nav.account : undefined;
-  const at = carried(ctx, { account, asset: a.id });
-  const leave = () => carried(ctx, { account }).go(null);
+  const under = accountUnder(nav && "account" in nav ? nav : null);
+  const at = carried(ctx, { ...under, asset: a.id });
+  const leave = () => carried(ctx, under).go(null);
   const st = assetState(ctx.data, a, asOf);
   const pawns = openPawns(ctx.data, a.id, asOf);
-  const runs = pageActions(at, a, leave);
+  const runs = pageActions(at, a);
   const main = mainAction(at, a, st, pawns, runs["Add upkeep"]!);
-  const more: MoreAction[] = assetActions(st.status, !!a.archived).map((label) => ({
+  const actions = assetActions(st.status, !!a.archived).map((label) => ({
     label,
     run: runs[label]!,
-    destructive: label.startsWith("Delete"),
   }));
+  const restore = () => {
+    ctx.change((s) => {
+      delete accountById(s, a.id)?.archived;
+    });
+    ctx.notify("Asset restored");
+  };
+  const home = under.account ? accountName(ctx.data, under.account) : "Finances";
   return (
     <RecordPage
-      open
-      crumb={account ? accountName(ctx.data, account) : "Finances"}
+      crumb={a.archived ? `${home} / Archive` : home}
       title={a.name}
-      main={
-        main && (
-          <GlassButton material="tinted" className={TINTED} onClick={main.run}>
-            {main.label}
-          </GlassButton>
-        )
-      }
-      more={more}
-      // A transaction's or a debt's page sits over this one and Escape reaches both.
-      onClose={() => {
-        if (nav?.kind === "asset") leave();
-      }}
+      {...(a.archived
+        ? { onRestore: restore }
+        : { onEdit: () => at.go({ kind: "asset-edit", id: a.id }) })}
+      actions={actions}
+      onDelete={() => void runDeleteAsset(ctx, a, leave)}
+      onClose={leave}
     >
       <Notes ctx={at} a={a} st={st} pawns={pawns} />
       <Figures a={a} st={st} pawns={pawns} asOf={asOf} />
       <Missing st={st} pawns={pawns} />
+      {main && <MainButton onClick={main.run}>{main.label}</MainButton>}
       <BlockTitle>History</BlockTitle>
       <History ctx={at} a={a} asOf={asOf} />
       <BlockTitle>Upkeep</BlockTitle>

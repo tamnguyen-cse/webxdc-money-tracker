@@ -2,98 +2,87 @@ import { PeopleIcon } from "@/components/icons";
 import { useState } from "react";
 
 import { runDeleteGroup } from "@/components/group-sheets";
-import { ListTools, PAGE, ShowMore } from "@/components/list-tools";
-import { Hint, Pill } from "@/components/ui";
+import {
+  BY_NAME_SORT,
+  NAME_SORTS,
+  type NameSort,
+  ResetFilters,
+  STEP,
+  ShowFilter,
+  SortFilter,
+  emptyText,
+} from "@/components/list-filters";
 import { splitsOwing } from "@/lib/ledger";
 import { type Group, plural } from "@/lib/model";
 import { moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import { groupMeta, myBalance, openSplits, peopleCount } from "@/lib/splits";
 import {
-  CloseIcon,
-  GlassMenuGroup,
-  GlassMenuLabel,
-  GlassMenuRadioGroup,
-  GlassMenuRadioItem,
+  type Colour,
+  EmptyPanel,
+  GlassMenuSeparator,
+  GrowingList,
+  ListTools,
+  Pill,
+  RowCard,
   TabHero,
 } from "@/ui";
 
+/** Where you stand in a split, as its pill. */
+function standing(g: Group): { text: string; colour: Colour } {
+  if (g.completed) return { text: "completed", colour: "gray" };
+  const c = myBalance(g);
+  if (!c) return { text: "settled", colour: "blue" };
+  return c > 0 ? { text: "owed to you", colour: "green" } : { text: "you owe", colour: "orange" };
+}
+
 function GroupRow({ g, ctx }: { g: Group; ctx: Ctx }) {
   const c = myBalance(g);
+  const { text, colour } = standing(g);
   return (
-    <li className="group relative">
-      <button
-        type="button"
-        onClick={() => ctx.go({ kind: "group", id: g.id })}
-        className="flex w-full flex-col gap-1.5 rounded-2xl bg-white px-4 py-3 pr-12 text-left shadow-sm focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none dark:bg-neutral-900"
-      >
-        <span className="truncate font-medium">{g.name}</span>
-        <span className="flex flex-wrap gap-1.5">
-          <Pill text={peopleCount(g.people.length)} colour="gray" />
-          {g.completed ? (
-            <Pill text="completed" colour="gray" />
-          ) : c ? (
-            <Pill text={c > 0 ? "owed to you" : "you owe"} colour={c > 0 ? "green" : "orange"} />
-          ) : (
-            <Pill text="settled" colour="blue" />
-          )}
-        </span>
-        <span className="text-sm text-neutral-500">{groupMeta(g)}</span>
-        {g.notes && (
-          <span className="line-clamp-2 text-sm whitespace-pre-line text-neutral-500">
-            {g.notes}
+    <RowCard
+      name={g.name}
+      onOpen={() => ctx.go({ kind: "group", id: g.id })}
+      onDelete={() => void runDeleteGroup(ctx, g)}
+    >
+      <span className="flex w-full items-baseline justify-between gap-3">
+        <span className="min-w-0 truncate font-semibold">{g.name}</span>
+        {!g.completed && c !== 0 && (
+          <span className="shrink-0 font-semibold tabular-nums">
+            {moneyMinor(Math.abs(c), g.currency)}
           </span>
         )}
-      </button>
-      <button
-        type="button"
-        aria-label={`Delete ${g.name}`}
-        title="Delete"
-        onClick={() => void runDeleteGroup(ctx, g)}
-        className="absolute top-2 right-2 grid size-8 place-items-center rounded-full text-neutral-400 opacity-100 hover:bg-black/5 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:outline-none sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 dark:hover:bg-white/10 [@media(hover:none)]:opacity-100 [&_svg]:size-4"
-      >
-        <CloseIcon />
-      </button>
-    </li>
+      </span>
+      <span className="flex flex-wrap gap-1.5">
+        <Pill colour="gray">{peopleCount(g.people.length)}</Pill>
+        <Pill colour={colour}>{text}</Pill>
+      </span>
+      <span className="text-sm text-neutral-500">{groupMeta(g)}</span>
+      {g.notes && (
+        <span className="line-clamp-2 text-sm whitespace-pre-line text-neutral-500">{g.notes}</span>
+      )}
+    </RowCard>
   );
 }
+
+const wordsOf = (g: Group): string =>
+  `${g.name} ${g.notes || ""} ${g.people.map((p) => p.name).join(" ")}`.toLowerCase();
 
 export function SplitsView({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState("");
   const [shelf, setShelf] = useState(false);
-  const [shown, setShown] = useState(PAGE);
+  const [sort, setSort] = useState<NameSort>("name");
   const { data, rates } = ctx;
   const cur = data.settings.currency;
-  const active = openSplits(data);
+  const active = openSplits(data).length;
+  const completed = data.groups.length - active;
   const owing = splitsOwing(data, rates);
-  const completed = data.groups.length - active.length;
   const needle = q.trim().toLowerCase();
   const list = data.groups
-    .filter((g) => !!g.completed === shelf)
-    .filter(
-      (g) =>
-        !needle ||
-        `${g.name} ${g.notes || ""} ${g.people.map((p) => p.name).join(" ")}`
-          .toLowerCase()
-          .includes(needle),
-    )
-    .sort((a, b) => a.name.localeCompare(b.name));
-
-  const filters = (
-    <GlassMenuGroup>
-      <GlassMenuLabel>Show</GlassMenuLabel>
-      <GlassMenuRadioGroup
-        value={shelf ? "completed" : "active"}
-        onValueChange={(v: string) => {
-          setShelf(v === "completed");
-          setShown(PAGE);
-        }}
-      >
-        <GlassMenuRadioItem value="active">In progress ({active.length})</GlassMenuRadioItem>
-        <GlassMenuRadioItem value="completed">Completed ({completed})</GlassMenuRadioItem>
-      </GlassMenuRadioGroup>
-    </GlassMenuGroup>
-  );
+    .filter((g) => !!g.completed === shelf && wordsOf(g).includes(needle))
+    .sort(BY_NAME_SORT[sort]);
+  const changed = shelf || sort !== "name";
+  const figure = (c: number) => (c ? moneyMinor(c, cur) : "—");
 
   return (
     <>
@@ -103,49 +92,69 @@ export function SplitsView({ ctx }: { ctx: Ctx }) {
         title="Splits"
         summary={
           data.groups.length
-            ? `${plural(data.groups.length, "split")}${completed ? ` · ${completed} completed` : ""}`
+            ? `${plural(active, "split")}${completed ? ` · ${completed} completed` : ""}`
             : "Share bills with people"
         }
         kicker={shelf ? "Completed" : "Your balance"}
-        stats={[
+        stats={
           shelf
-            ? { value: String(completed), label: "completed" }
-            : { value: owing.owed ? moneyMinor(owing.owed, cur) : "—", label: "owed to you" },
-          { value: owing.owe ? moneyMinor(owing.owe, cur) : "—", label: "you owe" },
-        ]}
+            ? [
+                { value: String(completed), label: "completed" },
+                { value: String(active), label: "in progress" },
+              ]
+            : [
+                { value: figure(owing.owed), label: "owed to you" },
+                { value: figure(owing.owe), label: "you owe" },
+              ]
+        }
       >
         <ListTools
           query={q}
-          onQuery={(v) => {
-            setQ(v);
-            setShown(PAGE);
-          }}
-          filters={filters}
-          filtered={shelf}
+          onQuery={setQ}
+          searchLabel="Search splits"
+          menu={
+            <>
+              <ShowFilter
+                shelf={shelf}
+                onShelf={setShelf}
+                active={`In progress (${active})`}
+                shelved={`Completed (${completed})`}
+              />
+              <GlassMenuSeparator />
+              <SortFilter value={sort} options={NAME_SORTS} onPick={setSort} />
+              <ResetFilters
+                changed={changed}
+                onReset={() => {
+                  setShelf(false);
+                  setSort("name");
+                }}
+              />
+            </>
+          }
+          menuChanged={changed}
           newLabel="New split"
           onNew={shelf ? null : () => ctx.go({ kind: "group-edit", id: null, fromView: false })}
         />
       </TabHero>
       {list.length === 0 ? (
-        <div className="py-10 text-center">
-          <Hint>
-            {needle
-              ? `Nothing matches “${q}”.`
-              : shelf
-                ? "Nothing completed yet."
-                : data.groups.length
-                  ? "No splits in progress."
-                  : "No splits yet — start one with + for a trip, a flat or a dinner."}
-          </Hint>
-        </div>
+        <EmptyPanel>
+          {emptyText("splits", {
+            query: q,
+            filtered: false,
+            shelf,
+            shelfText: "Nothing completed.",
+          })}
+        </EmptyPanel>
       ) : (
-        <ul className="flex flex-col gap-2">
-          {list.slice(0, shown).map((g) => (
-            <GroupRow key={g.id} g={g} ctx={ctx} />
-          ))}
-        </ul>
+        <GrowingList
+          items={list}
+          step={STEP}
+          resetKey={`${q}|${shelf}|${sort}`}
+          keyOf={(g) => g.id}
+        >
+          {(g) => <GroupRow g={g} ctx={ctx} />}
+        </GrowingList>
       )}
-      <ShowMore shown={shown} total={list.length} onMore={() => setShown((n) => n + PAGE)} />
     </>
   );
 }

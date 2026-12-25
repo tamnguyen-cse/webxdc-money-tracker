@@ -8,7 +8,7 @@ loans and things you own across currencies, in Liquid Glass UI.
 - **Accounts:** Wallets (a bank, a card, cash) and funds, each with its own currency, balance
   and page. An account can carry a purpose in your words, and a fund a target and target date.
 - **Daily:** Spending, income and moves between accounts (with inline math like `12.5+8`), with
-  categories and 10 currencies. Search, and filter by account, type, category and month. A move is
+  categories and 10 currencies. Search, sort, and filter by account, type, category and month. A move is
   neither spending nor income. New spending and income start on your default account. An account
   below zero is shown as overspent, never blocked.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and

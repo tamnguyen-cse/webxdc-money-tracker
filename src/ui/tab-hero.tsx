@@ -84,7 +84,7 @@ export function TabHero({
   /** Two or four figures, two to a row; "—" for one with no value, never a 0 that reads as data. */
   stats: readonly { value: string; label: string }[];
   /** The tools row: `ListTools`, a range's tabs, or a page's main action. */
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   const [base, a, b, c] = TONES[tone];
   return (
@@ -143,12 +143,13 @@ export function ListTools({
   query: string;
   onQuery: (q: string) => void;
   searchLabel: string;
-  /** `GlassMenuGroup`s: show, sort, layout. */
+  /** `GlassMenuGroup`s, in the order of RULES.md §5: Show, filters, Sort, Reset filters. */
   menu: ReactNode;
   /** True when the menu's choices differ from their defaults: a dot marks its button. */
   menuChanged: boolean;
   newLabel: string;
-  onNew: () => void;
+  /** Null on the archive shelf, where nothing new goes: no +. */
+  onNew: (() => void) | null;
 }) {
   return (
     <div className="flex items-center gap-2">
@@ -165,7 +166,7 @@ export function ListTools({
       />
       <BackMenu>
         <GlassMenuTrigger
-          aria-label={menuChanged ? "Options (changed)" : "Options"}
+          aria-label={menuChanged ? "Filters (changed)" : "Filters"}
           data-glass-fill=""
           className={`w-12 !px-0 ${TINTED_FILL}`}
         >
@@ -180,13 +181,16 @@ export function ListTools({
           {menu}
         </GlassMenuContent>
       </BackMenu>
-      <GlassButton
-        size="lg"
-        aria-label={newLabel}
-        icon={<PlusIcon />}
-        className="w-12 !px-0"
-        onClick={onNew}
-      />
+      {onNew && (
+        <GlassButton
+          size="lg"
+          data-act="new"
+          aria-label={newLabel}
+          icon={<PlusIcon />}
+          className="w-12 !px-0"
+          onClick={onNew}
+        />
+      )}
     </div>
   );
 }

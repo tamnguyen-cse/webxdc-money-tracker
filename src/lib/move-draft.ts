@@ -8,6 +8,7 @@
 
 import { accountById, defaultAccountId } from "@/lib/accounts";
 import { assetById } from "@/lib/assets";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
 import { type Cur, type Rates, calcInvalid, readCalc, roundCur } from "@/lib/money";
 import {
@@ -232,36 +233,59 @@ export function moveDraftOf(s: AppState, m: Move, rates: Rates | null): MoveDraf
   return followArrives(s, { ...d, saved: savedOf(s, m, d) }, rates);
 }
 
+export type MoveField = "name" | "from" | "to" | "money" | "date" | "asset" | "arrives";
+
 /* An account that is not here counts as not chosen: without its currency the second amount would
    be dropped and the first read in another currency. */
-function accountProblem(s: AppState, d: MoveDraft): string {
+function accountErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
   const from = accountById(s, d.from);
   const to = accountById(s, d.to);
-  if (d.kind !== "move") return (d.kind === "spend" ? from : to) ? "" : "Choose an account.";
-  if (!from || !to) return "Choose both accounts.";
-  return d.from === d.to ? "Choose two different accounts." : "";
+  if (d.kind === "spend") return errorsOf({ from: from ? "" : "Choose an account." });
+  if (d.kind === "income") return errorsOf({ to: to ? "" : "Choose an account." });
+  if (!from || !to) {
+    const both = "Choose both accounts.";
+    return errorsOf({ from: from ? "" : both, to: to ? "" : both });
+  }
+  return errorsOf({ to: d.from === d.to ? "Choose two different accounts." : "" });
 }
 
-/* "" or what is wrong with the amount; fixed amounts need an account in their own currency. */
-function amountProblem(s: AppState, d: MoveDraft): string {
-  if (!d.saved?.fixed) return moneyResult(d.money, amountCur(s, d)).problem;
-  return amountCur(s, d) === d.saved.cur ? "" : `Choose an account in ${d.saved.cur}.`;
+/* What is wrong with the amount; fixed amounts need an account in their own currency. */
+function amountErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
+  if (!d.saved?.fixed) return errorsOf({ money: moneyResult(d.money, amountCur(s, d)).problem });
+  const right = amountCur(s, d) === d.saved.cur;
+  return errorsOf({ from: right ? "" : `Choose an account in ${d.saved.cur}.` });
 }
 
-/* "" or what is wrong with the second amount. Without its asset the currency is not known. */
-function arrivingProblem(s: AppState, d: MoveDraft): string {
-  if (d.kind === "spend" && d.asset && !assetById(s, d.asset)) return "Choose the asset again.";
+/* What is wrong with the second amount. Without its asset the currency is not known. */
+function arrivingErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
+  if (d.kind === "spend" && d.asset && !assetById(s, d.asset)) {
+    return { asset: "Choose the asset again." };
+  }
   const to = arrivingCur(s, d);
-  if (!to || arrivingAmount(s, d)) return "";
-  return d.kind === "spend" ? `Type the amount in ${to}.` : `Type how much arrives in ${to}.`;
+  if (!to || arrivingAmount(s, d)) return {};
+  return {
+    arrives: d.kind === "spend" ? `Type the amount in ${to}.` : `Type how much arrives in ${to}.`,
+  };
 }
 
-export function moveDraftProblem(s: AppState, d: MoveDraft): string {
-  if (d.kind !== "move" && !d.name.trim()) return "Say what it was first (the title).";
-  const problem = accountProblem(s, d) || amountProblem(s, d);
-  if (problem) return problem;
-  return d.date ? arrivingProblem(s, d) : "Pick a date.";
+/** What stops Save, by field. The second amount is judged only once the first one is right. */
+export function moveDraftErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
+  const accounts = accountErrors(s, d);
+  const amounts = firstError(accounts) ? {} : amountErrors(s, d);
+  const arrives = firstError(accounts) || firstError(amounts) ? {} : arrivingErrors(s, d);
+  return {
+    ...errorsOf({
+      name: d.kind !== "move" && !d.name.trim() ? "Say what it was first (the title)." : "",
+    }),
+    ...accounts,
+    ...amounts,
+    ...errorsOf({ date: d.date ? "" : "Pick a date." }),
+    ...arrives,
+  };
 }
+
+export const moveDraftProblem = (s: AppState, d: MoveDraft): string =>
+  firstError(moveDraftErrors(s, d));
 
 const isMissing = (s: AppState, id: string | undefined): boolean =>
   id !== undefined && !accountById(s, id);

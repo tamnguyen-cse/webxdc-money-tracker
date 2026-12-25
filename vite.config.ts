@@ -39,7 +39,7 @@ export default defineConfig({
     cssCodeSplit: false,
     // One bundle by design (React, UI SDK, the kit's WebGL engine): the .xdc loads from the
     // device, never over a network.
-    chunkSizeWarningLimit: 1100,
+    chunkSizeWarningLimit: 1200,
     rollupOptions: {
       output: {
         codeSplitting: false,

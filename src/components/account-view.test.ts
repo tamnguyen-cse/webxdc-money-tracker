@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import {
   accountPageId,
+  canAskDelete,
   estimateLines,
-  moreActions,
+  ownActions,
   overspentWays,
   progressLine,
 } from "@/components/account-view";
@@ -94,17 +95,30 @@ describe("overspentWays", () => {
   });
 });
 
-const labels = (moves: ReturnType<typeof move>[]) => {
-  const a = account({ id: "a", archived: "2026-12-01" });
-  const ctx = { data: state({ accounts: [a], moves }) } as Ctx;
-  const act = { archive: async () => {}, remove: async () => {}, restore() {}, makeDefault() {} };
-  return moreActions(ctx, a, act).map((x) => x.label);
-};
+const shelved = account({ id: "a", archived: "2026-12-01" });
+const ctxOf = (a: typeof shelved, moves: ReturnType<typeof move>[] = []) =>
+  ({ data: state({ accounts: [a], moves }) }) as Ctx;
 
-describe("moreActions of an archived account", () => {
-  it("offers Delete Forever only when it can be deleted", () => {
-    expect(labels([])).toEqual(["Delete Forever"]);
-    expect(labels([move({ id: "m", from: "a" })])).toEqual([]);
+describe("an account's ⋯ menu", () => {
+  it("sets the balance, and the default only when it is another account", () => {
+    const live = account({ id: "a" });
+    const ctx = ctxOf(live);
+    const labels = () => ownActions(ctx, live, () => {}).map((x) => x.label);
+    expect(labels()).toEqual(["Set balance", "Use for daily spending"]);
+    ctx.data.settings.defaultAccount = "a";
+    expect(labels()).toEqual(["Set balance"]);
+  });
+
+  it("offers an archived account only Delete, and that only when it can be deleted", () => {
+    const moves = [move({ id: "m", from: "a" })];
+    expect(ownActions(ctxOf(shelved), shelved, () => {})).toEqual([]);
+    expect(canAskDelete(ctxOf(shelved), shelved)).toBe(true);
+    expect(canAskDelete(ctxOf(shelved, moves), shelved)).toBe(false);
+  });
+
+  it("always asks for one in use: the alert offers Archive or says why not", () => {
+    const live = account({ id: "a" });
+    expect(canAskDelete(ctxOf(live, [move({ id: "m", from: "a" })]), live)).toBe(true);
   });
 });
 

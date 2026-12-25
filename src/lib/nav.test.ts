@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assetPageId, fromPage } from "@/lib/nav";
+import { assetPageId, fromPage, topPage } from "@/lib/nav";
 
 describe("fromPage", () => {
   it("goes back to the account page when the deal is left", () => {
@@ -55,5 +55,18 @@ describe("assetPageId", () => {
       null,
       null,
     ]);
+  });
+});
+
+describe("topPage", () => {
+  it("is the page a form lies over, and the editor over any page", () => {
+    expect(topPage({ kind: "set-balance", id: "a" })).toBe("account");
+    expect(topPage({ kind: "move", id: "m", account: "a" })).toBe("move");
+    expect(topPage({ kind: "expense-edit", group: "g", id: null })).toBe("group");
+    expect(topPage({ kind: "asset-edit", id: "x" })).toBe("editor");
+  });
+
+  it("is none for Settings' panes or when nothing is open", () => {
+    expect([topPage({ kind: "help" }), topPage(null)]).toEqual([null, null]);
   });
 });

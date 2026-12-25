@@ -1,10 +1,7 @@
-import { useState } from "react";
-
-import { confirmArchive, confirmDelete, tell } from "@/components/ask";
-import { PAGE, ShowMore } from "@/components/list-tools";
+import { STEP } from "@/components/list-filters";
 import { MoveRow } from "@/components/move-row";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows } from "@/components/ui";
+import { askRemoval } from "@/components/remove";
+import { Banner, Hint } from "@/components/ui";
 import {
   accountById,
   archiveAccount,
@@ -20,7 +17,7 @@ import { NO_FILTER, bookingSpend, dailyBookings, dailyMoves } from "@/lib/ledger
 import { type Account, colourIn, plural, today } from "@/lib/model";
 import { type Cur, minor, moneyMinor, unitOf } from "@/lib/money";
 import type { Ctx, Nav } from "@/lib/nav";
-import { GlassButton, TINTED } from "@/ui";
+import { BlockTitle, GrowingList, type PageAction, Pill, RecordPage, Row, Rows } from "@/ui";
 
 /** The account whose page shows: it stays under its own panes and what was opened from it. */
 export function accountPageId(n: Nav): string | null {
@@ -87,20 +84,22 @@ function Summary({ a, balance, isDefault, after }: SummaryProps) {
         </Row>
       )}
       <Row label="Type">
-        {isDefault && <Pill text="Default" colour="blue" />}
-        <Pill text={a.type === "fund" ? "Fund" : "Wallet"} colour={a.color} />
+        {isDefault && <Pill colour="blue">Default</Pill>}
+        <Pill colour={a.color}>{a.type === "fund" ? "Fund" : "Wallet"}</Pill>
       </Row>
-      {a.purpose && (
-        <Row label="Purpose">
-          <span className="min-w-0 break-words">{a.purpose}</span>
-        </Row>
+      <Row label="Purpose">
+        {a.purpose && <span className="min-w-0 break-words">{a.purpose}</span>}
+      </Row>
+      {a.type === "fund" && (
+        <>
+          <Row label="Target">
+            {!!a.target && (
+              <span className="tabular-nums">{progressLine(balance, a.target, a.currency)}</span>
+            )}
+          </Row>
+          <Row label="Target date">{a.targetDate}</Row>
+        </>
       )}
-      {a.type === "fund" && !!a.target && (
-        <Row label="Target">
-          <span className="tabular-nums">{progressLine(balance, a.target, a.currency)}</span>
-        </Row>
-      )}
-      {a.type === "fund" && a.targetDate && <Row label="Target date">{a.targetDate}</Row>}
     </Rows>
   );
 }
@@ -160,7 +159,7 @@ function MonthSpending({ ctx, a }: { ctx: Ctx; a: Account }) {
         <Rows>
           {spent.map(([category, c]) => (
             <div key={category} className="flex min-h-12 items-center justify-between gap-3">
-              <Pill text={category} colour={colourIn(ctx.data, category)} />
+              <Pill colour={colourIn(ctx.data, category)}>{category}</Pill>
               <span className="tabular-nums">{moneyMinor(c, a.currency)}</span>
             </div>
           ))}
@@ -173,19 +172,15 @@ function MonthSpending({ ctx, a }: { ctx: Ctx; a: Account }) {
 }
 
 function Transactions({ ctx, a }: { ctx: Ctx; a: Account }) {
-  const [shown, setShown] = useState(PAGE);
   const list = dailyMoves(ctx.data, { ...NO_FILTER, account: a.id });
   return (
     <>
       <BlockTitle>Transactions</BlockTitle>
       {list.length ? (
         <div>
-          <ul className="flex flex-col gap-2">
-            {list.slice(0, shown).map((m) => (
-              <MoveRow key={m.id} ctx={ctx} m={m} account={a.id} />
-            ))}
-          </ul>
-          <ShowMore shown={shown} total={list.length} onMore={() => setShown(shown + PAGE)} />
+          <GrowingList items={list} step={STEP} resetKey={a.id} keyOf={(m) => m.id}>
+            {(m) => <MoveRow ctx={ctx} m={m} account={a.id} />}
+          </GrowingList>
         </div>
       ) : (
         <Hint>No transactions yet.</Hint>
@@ -195,22 +190,19 @@ function Transactions({ ctx, a }: { ctx: Ctx; a: Account }) {
 }
 
 function accountActions(ctx: Ctx, a: Account) {
-  const close = () => ctx.go(null);
-  const archive = async () => {
-    const problem = archiveProblem(ctx.data, a.id);
-    if (problem) return tell(`“${a.name}” can’t be archived`, problem);
-    if (!(await confirmArchive(a.name))) return;
-    ctx.change((s) => archiveAccount(s, a.id, today()));
-    close();
-    ctx.notify("Account archived");
-  };
   const remove = async () => {
-    const problem = deleteProblem(ctx.data, a.id);
-    if (problem) return tell(`“${a.name}” can’t be deleted`, problem);
-    if (!(await confirmDelete(a.name))) return;
-    ctx.change((s) => removeAccount(s, a.id));
-    close();
-    ctx.notify("Account deleted");
+    const picked = await askRemoval({
+      name: a.name,
+      archived: !!a.archived,
+      deleteProblem: deleteProblem(ctx.data, a.id),
+      archiveProblem: archiveProblem(ctx.data, a.id),
+    });
+    if (!picked) return;
+    ctx.go(null);
+    ctx.change((s) =>
+      picked === "archive" ? archiveAccount(s, a.id, today()) : removeAccount(s, a.id),
+    );
+    ctx.notify(picked === "archive" ? "Account archived" : "Account deleted");
   };
   const restore = () => {
     ctx.change((s) => {
@@ -222,29 +214,24 @@ function accountActions(ctx: Ctx, a: Account) {
     ctx.change((s) => {
       s.settings.defaultAccount = a.id;
     });
-    ctx.notify("Used for daily spending");
+    ctx.notify("Default account changed");
   };
-  return { archive, remove, restore, makeDefault };
+  return { remove, restore, makeDefault };
 }
 
-type Actions = ReturnType<typeof accountActions>;
-
-export function moreActions(ctx: Ctx, a: Account, act: Actions): MoreAction[] {
-  const del = { label: "Delete", run: () => void act.remove(), destructive: true };
-  if (a.archived) {
-    return deleteProblem(ctx.data, a.id) ? [] : [{ ...del, label: "Delete Forever" }];
-  }
-  const more: MoreAction[] = [
-    { label: "Set balance", run: () => ctx.go({ kind: "set-balance", id: a.id }) },
-  ];
-  if (defaultAccountId(ctx.data) !== a.id) {
-    more.push({ label: "Use for daily spending", run: act.makeDefault });
-  }
-  more.push({ label: "Archive", run: () => void act.archive() }, del);
-  return more;
+/** The account's own entries of the ⋯ menu; an archived one is restored first. */
+export function ownActions(ctx: Ctx, a: Account, makeDefault: () => void): PageAction[] {
+  if (a.archived) return [];
+  const set = { label: "Set balance", run: () => ctx.go({ kind: "set-balance", id: a.id }) };
+  if (defaultAccountId(ctx.data) === a.id) return [set];
+  return [set, { label: "Use for daily spending", run: makeDefault }];
 }
 
-function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
+/** An archived account that has transactions has no answer left to offer, so no Delete either. */
+export const canAskDelete = (ctx: Ctx, a: Account): boolean =>
+  !a.archived || !deleteProblem(ctx.data, a.id);
+
+function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
   const act = accountActions(ctx, a);
   const balance = balanceOf(ctx.data, a.id, today());
   const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
@@ -252,24 +239,17 @@ function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
   const edit = () => ctx.go({ kind: "account-edit", id: a.id, fromView: true });
   return (
     <RecordPage
-      open
-      crumb="Daily"
+      crumb={a.archived ? "Daily / Archive" : "Daily"}
       title={a.name}
-      main={
-        <GlassButton material="tinted" className={TINTED} onClick={a.archived ? act.restore : edit}>
-          {a.archived ? "Restore" : "Edit"}
-        </GlassButton>
-      }
-      more={moreActions(ctx, a, act)}
-      // A transaction's page sits over this one and Escape reaches both.
-      onClose={() => {
-        if (nav?.kind === "account") ctx.go(null);
-      }}
+      {...(a.archived ? { onRestore: act.restore } : { onEdit: edit })}
+      actions={ownActions(ctx, a, act.makeDefault)}
+      {...(canAskDelete(ctx, a) ? { onDelete: () => void act.remove() } : {})}
+      onClose={() => ctx.go(null)}
     >
       {a.archived && (
         <Banner>
-          <Pill text={`Archived ${a.archived}`} colour="gray" /> Hidden from the list. Restore it to
-          use it again.
+          <Pill colour="gray">Archived {a.archived}</Pill> Hidden from the list. Restore it to use
+          it again.
         </Banner>
       )}
       {balance < 0 && !a.archived && <Overspent ctx={ctx} a={a} balance={balance} />}
@@ -290,5 +270,5 @@ function AccountPage({ ctx, nav, a }: { ctx: Ctx; nav: Nav; a: Account }) {
 /** A wallet's or fund's page: its balance, this month's spending and its transactions. */
 export function AccountView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const a = accountById(ctx.data, accountPageId(nav) ?? undefined);
-  return a && isEveryday(a) ? <AccountPage key={a.id} ctx={ctx} nav={nav} a={a} /> : null;
+  return a && isEveryday(a) ? <AccountPage key={a.id} ctx={ctx} a={a} /> : null;
 }

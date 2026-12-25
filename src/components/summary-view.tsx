@@ -2,8 +2,8 @@ import { ChartIcon } from "@/components/icons";
 import { useState } from "react";
 
 import { type DayEntry, HistoryCalendar } from "@/components/history-calendar";
-import { curOptions } from "@/components/money-fields";
-import { Hint, Panel, Pill, SectionTitle } from "@/components/ui";
+import { SEARCH_CURRENCIES, curOptions } from "@/components/money-fields";
+import { Hint, Panel, SWATCH, SectionTitle } from "@/components/ui";
 import { type Booking, bookings } from "@/lib/bookings";
 import { openDeals } from "@/lib/deals";
 import {
@@ -22,7 +22,7 @@ import { MONTHS, colourIn, monthName, plural, today } from "@/lib/model";
 import { type Cur, isCur, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
 import { myBalance, myLine, openSplits } from "@/lib/splits";
-import { GlassSelect, TabHero } from "@/ui";
+import { GlassSelect, Pill, TabHero } from "@/ui";
 
 /* Income and spending per month from what each move books (moving money between accounts books
    nothing). Everything in one currency, the main one unless picked here. */
@@ -78,11 +78,11 @@ function CategoryBars({ ctx, rows, cur }: { ctx: Ctx; rows: [string, number][]; 
         return (
           <div key={c} className="grid grid-cols-[7.5rem_minmax(0,1fr)_auto] items-center gap-2">
             <span className="min-w-0">
-              <Pill text={c} colour={colour} />
+              <Pill colour={colour}>{c}</Pill>
             </span>
             <span className="h-2.5 overflow-hidden rounded-full bg-current/5">
               <span
-                className={`tag-${colour} block h-full rounded-full !bg-current`}
+                className={`block h-full rounded-full ${SWATCH[colour]}`}
                 style={{ width: `${Math.max(2, Math.round((v / max) * 100))}%` }}
               />
             </span>
@@ -262,7 +262,8 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
             value={m}
             onValueChange={(v) => v && setPicked(v)}
             options={(months.length ? months : [m]).map((x) => ({ value: x, label: monthName(x) }))}
-            className="w-full gap-0"
+            search={months.length >= 10 ? "Search months…" : undefined}
+            className="w-full !gap-0"
           />
           <GlassSelect
             label={<span className="sr-only">Show in</span>}
@@ -272,7 +273,8 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
               value,
               label: `In ${value}`,
             }))}
-            className="w-full gap-0"
+            search={SEARCH_CURRENCIES}
+            className="w-full !gap-0"
           />
         </div>
       </TabHero>

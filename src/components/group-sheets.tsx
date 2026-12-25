@@ -1,17 +1,34 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
-import { ask, confirmDelete, tell } from "@/components/ask";
-import { curOptions } from "@/components/money-fields";
-import { accountOptions } from "@/components/pickers";
-import { type MoreAction, RecordPage } from "@/components/record-page";
-import { Sheet } from "@/components/sheet";
-import { Banner, BlockTitle, Hint, Pill, Row, Rows, Select, fieldClass } from "@/components/ui";
+import { runDeleteExpense } from "@/components/expense-sheet";
+import { CurrencyRow } from "@/components/money-fields";
+import { SEARCH_ACCOUNTS, accountOptions } from "@/components/pickers";
+import {
+  Banner,
+  EntryList,
+  Hint,
+  MainButton,
+  NotesBlock,
+  NotesField,
+  RemoveButton,
+  SelectRow,
+} from "@/components/ui";
 import { accountName } from "@/lib/accounts";
 import { completeProblem } from "@/lib/covering";
+import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { origLine } from "@/lib/ledger";
-import { type AppState, type Group, ME, type Person, plural, today, uid } from "@/lib/model";
+import {
+  type AppState,
+  type Group,
+  ME,
+  type Payment,
+  type Person,
+  plural,
+  today,
+  uid,
+} from "@/lib/model";
 import { type Cur, curLabel, money, moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, useLatest } from "@/lib/nav";
+import type { Ctx, Nav } from "@/lib/nav";
 import {
   allSettled,
   balances,
@@ -27,7 +44,23 @@ import {
   settleUp,
   shareCents,
 } from "@/lib/splits";
-import { GlassButton, GlassDialogClose, TINTED } from "@/ui";
+import {
+  BlockTitle,
+  EditorPage,
+  FIELD,
+  FieldError,
+  GlassButton,
+  type PageAction,
+  Pill,
+  RecordPage,
+  Row,
+  Rows,
+  TINTED,
+  TitleField,
+  ask,
+  confirmDelete,
+  tell,
+} from "@/ui";
 
 const groupById = (s: AppState, id: string | null) => s.groups.find((g) => g.id === id);
 
@@ -79,6 +112,7 @@ function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
     );
     if (!yes) return;
     ctx.change((state) => recordSettle(state, g.id, s));
+    ctx.notify("Payment recorded");
   };
   return (
     <>
@@ -90,13 +124,9 @@ function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
           >
             <span className="tabular-nums">{moneyMinor(s.c, g.currency)}</span>
             {!g.completed && (
-              <button
-                type="button"
-                onClick={() => void record(i)}
-                className="h-8 rounded-full bg-current/8 px-3 text-sm font-medium"
-              >
+              <GlassButton material="tinted" className={TINTED} onClick={() => void record(i)}>
                 Record
-              </button>
+              </GlassButton>
             )}
           </Row>
         ))}
@@ -109,70 +139,50 @@ function SettleUp({ g, ctx }: { g: Group; ctx: Ctx }) {
 function Expenses({ g, ctx }: { g: Group; ctx: Ctx }) {
   if (!g.expenses.length) return <Hint>No expenses yet.</Hint>;
   const list = [...g.expenses].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  return (
-    <div className="soft flex flex-col overflow-hidden rounded-2xl bg-current/5">
-      {list.map((e) => {
-        const mine = shareCents(g, e)[ME] ?? 0;
-        return (
-          <button
-            key={e.id}
-            type="button"
-            disabled={!!g.completed}
-            onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: e.id })}
-            className="flex items-start justify-between gap-3 border-b border-black/5 px-3.5 py-2.5 text-left last:border-b-0 dark:border-white/10"
-          >
-            <span className="min-w-0">
-              <span className="block truncate font-medium">{e.title}</span>
-              <span className="block text-sm opacity-60">
-                {e.date} · {personName(g, e.payer)} paid ·{" "}
-                {mine ? `your share ${moneyMinor(mine, g.currency)}` : "not yours"}
-                {e.orig ? ` · ${origLine(e, g.currency)}` : ""}
-              </span>
-            </span>
-            <span className="shrink-0 tabular-nums">{money(e.amount, g.currency)}</span>
-          </button>
-        );
-      })}
-    </div>
-  );
+  const items = list.map((e) => {
+    const mine = shareCents(g, e)[ME] ?? 0;
+    const share = mine ? `your share ${moneyMinor(mine, g.currency)}` : "not yours";
+    const orig = e.orig ? origLine(e, g.currency) : "";
+    const parts = [e.date, `${personName(g, e.payer)} paid`, share, orig];
+    return {
+      key: e.id,
+      title: e.title,
+      detail: parts.filter(Boolean).join(" · "),
+      amount: money(e.amount, g.currency),
+      onOpen: g.completed
+        ? undefined
+        : () => ctx.go({ kind: "expense-edit", group: g.id, id: e.id }),
+      onDelete: g.completed ? undefined : () => void runDeleteExpense(ctx, g, e),
+    };
+  });
+  return <EntryList items={items} />;
 }
 
 function Payments({ g, ctx }: { g: Group; ctx: Ctx }) {
   if (!g.payments.length) return null;
   const list = [...g.payments].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const remove = async (id: string) => {
-    const p = g.payments.find((x) => x.id === id);
-    if (!p) return;
-    const yes = await ask(
-      `Remove the payment ${personName(g, p.from)} → ${personName(g, p.to)} ${money(p.amount, g.currency)}?`,
-      "The balances go back to before it. You can’t undo this.",
-      "Remove",
-    );
-    if (yes) ctx.change((s) => removePayment(s, g.id, id));
+  const remove = async (p: Payment) => {
+    const amount = money(p.amount, g.currency);
+    const sure = await confirmDelete({
+      name: `${personName(g, p.from)} paid ${personName(g, p.to)} ${amount}`,
+      canArchive: false,
+      detail: "The balances go back to before it.",
+    });
+    if (!sure) return;
+    ctx.change((s) => removePayment(s, g.id, p.id));
+    ctx.notify("Payment deleted");
   };
+  const items = list.map((p) => ({
+    key: p.id,
+    title: `${personName(g, p.from)} paid ${personName(g, p.to)}`,
+    detail: p.date,
+    amount: money(p.amount, g.currency),
+    onDelete: g.completed ? undefined : () => void remove(p),
+  }));
   return (
     <>
       <BlockTitle>Payments</BlockTitle>
-      <Rows>
-        {list.map((p) => (
-          <Row
-            key={p.id}
-            label={`${personName(g, p.from)} paid ${personName(g, p.to)} · ${p.date}`}
-          >
-            <span className="tabular-nums">{money(p.amount, g.currency)}</span>
-            {!g.completed && (
-              <button
-                type="button"
-                aria-label="Remove payment"
-                onClick={() => void remove(p.id)}
-                className="grid size-8 place-items-center rounded-full bg-current/8"
-              >
-                ✕
-              </button>
-            )}
-          </Row>
-        ))}
-      </Rows>
+      <EntryList items={items} />
     </>
   );
 }
@@ -188,20 +198,23 @@ const groupPageId = (n: Nav): string | null =>
         ? n.group
         : null;
 
-/** Confirm deleting a split and remove it from state. */
+/** Deletes a split once confirmed; `onDone` runs after it is gone. */
 export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): Promise<void> {
   const kept = !!g.completed && ctx.data.moves.some((m) => m.split === g.id);
-  if (!(await confirmDelete(g.name, kept ? "Its transaction stays in Daily." : ""))) return;
-  ctx.change((s) => removeGroup(s, g.id));
+  const sure = await confirmDelete({
+    name: g.name,
+    canArchive: false,
+    ...(kept ? { detail: "Its transaction stays in Daily." } : {}),
+  });
+  if (!sure) return;
   onDone?.();
+  ctx.change((s) => removeGroup(s, g.id));
   ctx.notify("Split deleted");
 }
 
-/** A split's ⋯ menu: a completed one can only be deleted. */
-export function groupActions(g: Group, act: { complete(): void; remove(): void }): MoreAction[] {
-  const remove: MoreAction = { label: "Delete", run: act.remove, destructive: true };
-  return g.completed ? [remove] : [{ label: "Complete", run: act.complete }, remove];
-}
+/** A split's own entries of its ⋯ menu: a completed one can only be deleted. */
+export const groupActions = (g: Group, complete: () => void): PageAction[] =>
+  g.completed ? [] : [{ label: "Complete", run: complete }];
 
 /* A completed split's transaction can be moved to another account, so that one is the truth. */
 export const coveredBy = (data: AppState, g: Group): string | undefined =>
@@ -214,15 +227,13 @@ function CoveredBy({ g, ctx }: { g: Group; ctx: Ctx }) {
     return id ? <Row label="Covered by">{accountName(ctx.data, id)}</Row> : null;
   }
   return (
-    <Row label="Covered by">
-      <Select
-        label="Covered by"
-        value={g.account ?? ""}
-        onChange={(id) => ctx.change((s) => chooseCover(s, g.id, id))}
-        options={accountOptions(ctx.data, g.account ?? "", "None")}
-        className="w-44"
-      />
-    </Row>
+    <SelectRow
+      label="Covered by"
+      value={g.account ?? ""}
+      onChange={(id) => ctx.change((s) => chooseCover(s, g.id, id))}
+      options={accountOptions(ctx.data, g.account ?? "", "None")}
+      search={SEARCH_ACCOUNTS}
+    />
   );
 }
 
@@ -236,7 +247,9 @@ function Summary({ g, ctx }: { g: Group; ctx: Ctx }) {
         <CoveredBy g={g} ctx={ctx} />
         <Row label="People">
           {g.people.map((p) => (
-            <Pill key={p.id} text={p.name} colour={p.id === ME ? "blue" : "gray"} />
+            <Pill key={p.id} colour={p.id === ME ? "blue" : "gray"}>
+              {p.name}
+            </Pill>
           ))}
         </Row>
         <Row label="Spent">
@@ -257,73 +270,42 @@ function Summary({ g, ctx }: { g: Group; ctx: Ctx }) {
 
 export function GroupView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const g = groupById(ctx.data, groupPageId(nav));
+  if (!g) return null;
   const close = () => ctx.go(null);
-
-  const complete = async () => {
-    if (!g) return;
+  const complete = () => {
     const problem = completeProblem(ctx.data, g);
-    if (problem) return tell(`“${g.name}” can’t be completed yet`, problem);
+    if (problem) return void tell(`“${g.name}” can’t be completed yet`, problem);
     ctx.go({ kind: "group-complete", id: g.id });
   };
-  const remove = async () => {
-    if (g) await runDeleteGroup(ctx, g, close);
-  };
-
-  const main = g && !g.completed && (
-    <GlassButton
-      material="tinted"
-      className={TINTED}
-      onClick={() => ctx.go({ kind: "group-edit", id: g.id, fromView: true })}
-    >
-      Edit
-    </GlassButton>
-  );
-  const more = g
-    ? groupActions(g, { complete: () => void complete(), remove: () => void remove() })
-    : [];
-
+  const edit = () => ctx.go({ kind: "group-edit", id: g.id, fromView: true });
   return (
     <RecordPage
-      open={!!g}
-      crumb="Splits"
-      title={g?.name ?? ""}
-      main={main}
-      more={more}
+      crumb={g.completed ? "Splits / Completed" : "Splits"}
+      title={g.name}
+      {...(g.completed ? {} : { onEdit: edit })}
+      actions={groupActions(g, complete)}
+      onDelete={() => void runDeleteGroup(ctx, g, close)}
       onClose={close}
     >
-      {g && (
-        <>
-          {g.completed && (
-            <Banner>
-              <Pill text={`Completed ${g.completed}`} colour="gray" /> It can’t be changed or
-              reopened.
-            </Banner>
-          )}
-          <Summary g={g} ctx={ctx} />
-          <BlockTitle>Balances</BlockTitle>
-          <Balances g={g} />
-          <BlockTitle>Settle up</BlockTitle>
-          <SettleUp g={g} ctx={ctx} />
-          <BlockTitle>Expenses</BlockTitle>
-          {!g.completed && (
-            <button
-              type="button"
-              onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: null })}
-              className="soft h-11 rounded-2xl bg-current/5 text-[15px] font-medium text-blue-600 dark:text-blue-400"
-            >
-              Add Expense
-            </button>
-          )}
-          <Expenses g={g} ctx={ctx} />
-          <Payments g={g} ctx={ctx} />
-          {g.notes && (
-            <>
-              <BlockTitle>Notes</BlockTitle>
-              <p className="px-1 whitespace-pre-line">{g.notes}</p>
-            </>
-          )}
-        </>
+      {g.completed && (
+        <Banner>
+          <Pill colour="gray">Completed {g.completed}</Pill> It can’t be changed or reopened.
+        </Banner>
       )}
+      <Summary g={g} ctx={ctx} />
+      {!g.completed && (
+        <MainButton onClick={() => ctx.go({ kind: "expense-edit", group: g.id, id: null })}>
+          Add expense
+        </MainButton>
+      )}
+      <BlockTitle>Balances</BlockTitle>
+      <Balances g={g} />
+      <BlockTitle>Settle up</BlockTitle>
+      <SettleUp g={g} ctx={ctx} />
+      <BlockTitle>Expenses</BlockTitle>
+      <Expenses g={g} ctx={ctx} />
+      <Payments g={g} ctx={ctx} />
+      <NotesBlock text={g.notes} />
     </RecordPage>
   );
 }
@@ -341,183 +323,175 @@ function groupDraft(state: AppState, g: Group | undefined): GroupDraft {
     : { name: "", notes: "", currency: state.settings.currency, people: [{ id: ME, name: "You" }] };
 }
 
-function groupProblem(d: GroupDraft): string {
-  if (!d.name.trim()) return "Give the split a name first.";
-  if (d.people.some((p) => !p.name.trim())) return "Every person needs a name.";
-  if (d.people.length < 2) return "A split needs at least one other person.";
-  return "";
+/** The people of the draft with a name still in the Add field, so Save never drops it. */
+const withTyped = (people: Person[], typed: string): Person[] =>
+  typed.trim() ? [...people, { id: uid(), name: typed.trim() }] : people;
+
+function groupErrors(d: GroupDraft, typed: string): Errors<"name" | "people"> {
+  const people = withTyped(d.people, typed);
+  const alone = people.length < 2 ? "A split needs at least one other person." : "";
+  return errorsOf({
+    name: d.name.trim() ? "" : "Give the split a name first.",
+    people: people.some((p) => !p.name.trim()) ? "Every person needs a name." : alone,
+  });
 }
 
-export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
-  const { open, value } = useLatest(nav, (n) => (n?.kind === "group-edit" ? n : null));
-  const [forNav, setForNav] = useState(value);
-  const [draft, setDraft] = useState(() =>
-    groupDraft(ctx.data, groupById(ctx.data, value?.id ?? null)),
-  );
-  const [newPerson, setNewPerson] = useState("");
-  const [tried, setTried] = useState(false);
-  if (value !== forNav) {
-    setForNav(value);
-    setDraft(groupDraft(ctx.data, groupById(ctx.data, value?.id ?? null)));
-    setNewPerson("");
-    setTried(false);
+function saveGroup(s: AppState, id: string, d: GroupDraft): void {
+  let g = openSplit(s, id);
+  if (!g) {
+    // completed since the editor opened: it is read-only
+    if (groupById(s, id)) return;
+    g = { id, expenses: [], payments: [] } as unknown as Group;
+    s.groups.push(g);
   }
-  const id = value?.id ?? null;
-  const original = groupById(ctx.data, id);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(groupDraft(ctx.data, original));
-  const locked = !!original && (original.expenses.length > 0 || original.payments.length > 0);
-  const problem = groupProblem(draft);
-  const set = (patch: Partial<GroupDraft>) => setDraft((d) => ({ ...d, ...patch }));
-  const savedId = useRef<string | null>(null);
+  Object.assign(g, {
+    name: d.name.trim(),
+    notes: d.notes,
+    currency: d.currency,
+    people: d.people.map((p) => ({ id: p.id, name: p.name.trim() })),
+    updated: today(),
+  });
+}
 
-  const save = () => {
-    setTried(true);
-    if (problem) throw new Error(problem);
-    const gid = id ?? uid();
-    ctx.change((s) => {
-      let g = openSplit(s, gid);
-      if (!g) {
-        // completed since the editor opened: it is read-only
-        if (groupById(s, gid)) return;
-        g = { id: gid, expenses: [], payments: [] } as unknown as Group;
-        s.groups.push(g);
-      }
-      Object.assign(g, {
-        name: draft.name.trim(),
-        notes: draft.notes,
-        currency: draft.currency,
-        people: draft.people.map((p) => ({ id: p.id, name: p.name.trim() })),
-        updated: today(),
-      });
-    });
-    savedId.current = gid;
-    ctx.notify(id ? "Split saved" : "Split added");
-  };
+type PeopleProps = {
+  people: Person[];
+  /** The split being edited: someone in its expenses or payments stays. */
+  original: Group | undefined;
+  onChange: (people: Person[]) => void;
+  /** The Add field's text. */
+  typed: string;
+  onTyped: (text: string) => void;
+  error: string | undefined;
+};
 
-  const onClose = (v: string) => {
-    // a new split opens on its page, ready for expenses
-    if (v === "save" && !id && savedId.current)
-      return ctx.go({ kind: "group", id: savedId.current });
-    if (value?.fromView && original) return ctx.go({ kind: "group", id: original.id });
-    ctx.go(null);
-  };
-
-  const addPerson = () => {
-    const name = newPerson.trim();
-    if (!name) return;
-    set({ people: [...draft.people, { id: uid(), name }] });
-    setNewPerson("");
-  };
-
+function PeopleFields({ people, original, onChange, typed, onTyped, error }: PeopleProps) {
+  const rename = (id: string, name: string) =>
+    onChange(people.map((x) => (x.id === id ? { ...x, name } : x)));
   return (
-    <Sheet
-      open={open}
-      title={id ? "Edit Split" : "New Split"}
-      dirty={dirty}
-      onClose={onClose}
-      footer={
-        <>
-          <GlassDialogClose>Cancel</GlassDialogClose>
-          <GlassDialogClose variant="solid" value="save" action={save}>
-            Save
-          </GlassDialogClose>
-        </>
-      }
-    >
-      <input
-        aria-label="Name of the split"
-        placeholder="Name this split (a trip, the flat…)"
-        value={draft.name}
-        onChange={(event) => set({ name: event.target.value })}
-        className={`${fieldClass} h-12 w-full text-[17px] font-semibold`}
-      />
-      <Rows>
-        <Row label="Currency">
-          <Select
-            label="Currency of this split"
-            value={draft.currency}
-            disabled={locked}
-            onChange={(v) => set({ currency: v as Cur })}
-            options={curOptions(draft.currency)}
-            className="w-44"
-          />
-        </Row>
-      </Rows>
-      <Hint>
-        {locked
-          ? "Fixed once the split has expenses or payments — its amounts are kept in it."
-          : "Balances and settle-up are in this currency. An expense paid in another one is converted."}
-      </Hint>
+    <>
       <BlockTitle>People</BlockTitle>
       <Rows>
-        {draft.people.map((p, i) => (
+        {people.map((p) => (
           <div
             key={p.id}
             className="flex min-h-12 items-center gap-2 border-b border-black/5 py-1.5 last:border-b-0 dark:border-white/10"
           >
             <input
               aria-label="Name"
+              aria-invalid={(error && !p.name.trim()) || undefined}
               maxLength={40}
               value={p.name}
-              onChange={(event) =>
-                set({
-                  people: draft.people.map((x, j) =>
-                    j === i ? { ...x, name: event.target.value } : x,
-                  ),
-                })
-              }
-              className={`${fieldClass} flex-1`}
+              onChange={(event) => rename(p.id, event.target.value)}
+              className={`${FIELD} flex-1`}
             />
             {p.id === ME ? (
               <span className="w-10 text-center text-sm opacity-60">you</span>
             ) : (
-              <button
-                type="button"
-                aria-label={`Remove ${p.name}`}
+              <RemoveButton
+                label={`Remove ${p.name}`}
                 disabled={personUsed(original, p.id)}
-                onClick={() => set({ people: draft.people.filter((x) => x.id !== p.id) })}
-                className="grid size-10 place-items-center rounded-full bg-current/8 disabled:opacity-30"
-              >
-                ✕
-              </button>
+                onClick={() => onChange(people.filter((x) => x.id !== p.id))}
+              />
             )}
           </div>
         ))}
+        <form
+          className="flex min-h-12 items-center gap-2 py-1.5"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onChange(withTyped(people, typed));
+            onTyped("");
+          }}
+        >
+          <input
+            aria-label="Add a person"
+            aria-invalid={(error && people.every((p) => p.name.trim())) || undefined}
+            placeholder="Name of a person"
+            maxLength={40}
+            value={typed}
+            onChange={(event) => onTyped(event.target.value)}
+            className={`${FIELD} flex-1`}
+          />
+          <button
+            type="submit"
+            className="h-10 shrink-0 rounded-xl px-2 text-[15px] font-medium whitespace-nowrap text-blue-600 dark:text-blue-400"
+          >
+            + Add person
+          </button>
+        </form>
       </Rows>
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          addPerson();
-        }}
-      >
-        <input
-          aria-label="Add a person"
-          placeholder="Add a person"
-          maxLength={40}
-          value={newPerson}
-          onChange={(event) => setNewPerson(event.target.value)}
-          className={`${fieldClass} flex-1`}
-        />
-        <button type="submit" className="h-10 rounded-xl bg-current/8 px-4 font-medium">
-          Add
-        </button>
-      </form>
+      {error && <FieldError>{error}</FieldError>}
       <Hint>Someone with expenses or payments can be renamed, not removed.</Hint>
-      <BlockTitle>Notes</BlockTitle>
-      <textarea
-        aria-label="Notes"
-        rows={3}
-        placeholder="Add notes…"
-        value={draft.notes}
-        onChange={(event) => set({ notes: event.target.value })}
-        className={`${fieldClass} h-auto w-full py-2`}
-      />
-      {tried && problem && (
-        <p role="alert" className="text-sm font-medium text-red-600 dark:text-red-400">
-          {problem}
-        </p>
-      )}
-    </Sheet>
+    </>
   );
+}
+
+type EditNav = Extract<Nav, { kind: "group-edit" }>;
+
+function GroupEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
+  const { id } = nav;
+  const original = groupById(ctx.data, id);
+  const [opened] = useState(() => groupDraft(ctx.data, original));
+  const [draft, setDraft] = useState(opened);
+  const [typed, setTyped] = useState("");
+  const [tried, setTried] = useState(false);
+  const dirty = !!typed.trim() || JSON.stringify(draft) !== JSON.stringify(opened);
+  const locked = !!original && (original.expenses.length > 0 || original.payments.length > 0);
+  const errors = groupErrors(draft, typed);
+  const shown = tried ? errors : {};
+  const set = (patch: Partial<GroupDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const leave = () => ctx.go(nav.fromView && original ? { kind: "group", id: original.id } : null);
+
+  const save = () => {
+    setTried(true);
+    if (firstError(errors)) return;
+    if (!id || dirty) {
+      const people = withTyped(draft.people, typed);
+      ctx.change((s) => saveGroup(s, id ?? uid(), { ...draft, people }));
+      ctx.notify(id ? "Split saved" : "Split added");
+    }
+    leave();
+  };
+
+  return (
+    <EditorPage
+      crumb={id ? "Splits / Edit" : "Splits / New"}
+      dirty={dirty}
+      onSave={save}
+      onClose={leave}
+    >
+      <TitleField
+        value={draft.name}
+        placeholder="New split"
+        error={shown.name}
+        onChange={(name) => set({ name })}
+      />
+      <Rows>
+        <CurrencyRow
+          value={draft.currency}
+          locked={locked}
+          onChange={(currency) => set({ currency })}
+        />
+      </Rows>
+      <Hint>
+        {locked
+          ? "Fixed once the split has expenses or payments: its amounts are kept in it."
+          : "Balances and settle-up are in this currency. An expense paid in another one is converted."}
+      </Hint>
+      <PeopleFields
+        people={draft.people}
+        original={original}
+        onChange={(people) => set({ people })}
+        typed={typed}
+        onTyped={setTyped}
+        error={shown.people}
+      />
+      <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
+    </EditorPage>
+  );
+}
+
+/** The editor page of a split, new or not. */
+export function GroupEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
+  return nav?.kind === "group-edit" ? <GroupEditorPage ctx={ctx} nav={nav} /> : null;
 }

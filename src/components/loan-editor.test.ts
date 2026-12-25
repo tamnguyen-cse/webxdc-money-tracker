@@ -5,6 +5,7 @@ import {
   dealLocked,
   draftLoan,
   loanDraft,
+  loanErrors,
   loanProblem,
   pawnDraftProblem,
 } from "@/components/loan-editor";
@@ -23,26 +24,20 @@ const borrow = {
 } as const;
 
 describe("closedEditor", () => {
-  it("returns to the account page Borrow came from when cancelled", () => {
-    expect(closedEditor(borrow, null, undefined)).toEqual({ kind: "account", id: "a" });
-  });
-
-  it("opens a new deal on its page", () => {
-    expect(closedEditor(borrow, "x", undefined)).toEqual({ kind: "loan", id: "x" });
+  it("returns to the account page Borrow came from", () => {
+    expect(closedEditor(borrow, undefined)).toEqual({ kind: "account", id: "a" });
   });
 
   it("returns an edit to the deal's page, with the account page under it", () => {
     const edit = { kind: "loan-edit", id: "d", fromView: true, account: "a" } as const;
-    expect(closedEditor(edit, null, "d")).toEqual({ kind: "loan", id: "d", account: "a" });
+    expect(closedEditor(edit, "d")).toEqual({ kind: "loan", id: "d", account: "a" });
   });
 
   it("closes a new deal opened from the list", () => {
-    expect(closedEditor({ kind: "loan-edit", id: null, fromView: false }, null, undefined)).toBe(
-      null,
-    );
+    expect(closedEditor({ kind: "loan-edit", id: null, fromView: false }, undefined)).toBe(null);
   });
 
-  it("returns to the asset from a pawn, saved or cancelled", () => {
+  it("returns to the asset from a pawn", () => {
     const pawn = {
       kind: "loan-edit",
       id: null,
@@ -52,10 +47,7 @@ describe("closedEditor", () => {
       asset: "x",
     } as const;
     const page = { kind: "asset", id: "x" };
-    expect([closedEditor(pawn, "d", undefined), closedEditor(pawn, null, undefined)]).toEqual([
-      page,
-      page,
-    ]);
+    expect(closedEditor(pawn, undefined)).toEqual(page);
   });
 
   it("keeps the account page under the asset a pawn returns to", () => {
@@ -67,7 +59,7 @@ describe("closedEditor", () => {
       asset: "x",
       account: "a",
     } as const;
-    expect(closedEditor(pawn, "d", undefined)).toEqual({ kind: "asset", id: "x", account: "a" });
+    expect(closedEditor(pawn, undefined)).toEqual({ kind: "asset", id: "x", account: "a" });
   });
 });
 
@@ -129,6 +121,38 @@ const editProblem = (data: AppState) => {
   const ctx = { data, rates: null } as unknown as Ctx;
   return loanProblem(ctx, d, saved, moneyResult(d.money, d.currency));
 };
+
+describe("loanErrors", () => {
+  const s = state({
+    accounts: [account({ id: "w" })],
+    settings: { currency: "EUR", categories: [], defaultAccount: "w" },
+  });
+  const nav = { kind: "loan-edit", id: null, fromView: false } as const;
+  const errors = (over: object) => {
+    const d = { ...loanDraft(s, undefined, nav, null), ...over };
+    const ctx = { data: s, rates: null } as unknown as Ctx;
+    return loanErrors(ctx, d, undefined, moneyResult(d.money, d.currency));
+  };
+  const money = { text: "100", inCur: "EUR", rate: "", rateSet: false } as const;
+
+  it("names every bad field at once", () => {
+    expect(errors({})).toEqual({
+      person: "Say who the deal is with.",
+      money: "Enter an amount above zero.",
+    });
+  });
+
+  it("judges the terms once the amount is right", () => {
+    const terms = { ...loanDraft(s, undefined, nav, null).terms, earn: "rate" as const };
+    expect(errors({ person: "Ann", money, terms })).toEqual({
+      earn: "Enter a yearly rate above 0.",
+    });
+    const due = { ...terms, earn: "none" as const, payback: "due" as const };
+    expect(errors({ person: "Ann", money, terms: due })).toEqual({
+      payback: "Enter the due date.",
+    });
+  });
+});
 
 describe("a pawn's draft", () => {
   const land = account({ id: "x", type: "asset", name: "Land", currency: "VND" });

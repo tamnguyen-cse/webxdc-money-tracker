@@ -1,21 +1,19 @@
-import { type ReactElement, createElement } from "react";
+import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { dealWord } from "@/components/move-actions";
 import { moveTone } from "@/components/move-row";
 import {
   CategoryRow,
   MoveDetails,
   SplitBanner,
   crumbOf,
-  dealWord,
   pageActions,
 } from "@/components/move-sheets";
 import { account, group, move, state } from "@/lib/fixtures";
 import type { DealType, Move } from "@/lib/model";
 import type { Ctx, Under } from "@/lib/nav";
-
-type Button = ReactElement<{ children: string; onClick: () => void }>;
 
 const entry = move({ id: "m", kind: "lend", from: "bank", to: "d", amount: 5 });
 function actions(type: DealType | null, under: Under = {}) {
@@ -23,39 +21,41 @@ function actions(type: DealType | null, under: Under = {}) {
   const data = state({ accounts: [account({ id: "bank" }), ...deals], moves: [entry] });
   const go = vi.fn();
   const out = pageActions({ data, go } as unknown as Ctx, entry, under, () => {});
-  return { main: out.main as Button | null, more: out.more.map((x) => x.label), go };
+  return { ...out, go };
 }
 
 describe("an entry's page", () => {
   it("offers only Open while its deal exists, naming what it is", () => {
     for (const [type, label] of [
-      ["loan", "Open Loan"],
-      ["debt", "Open Debt"],
-      ["investment", "Open Investment"],
+      ["loan", "Open loan"],
+      ["debt", "Open debt"],
+      ["investment", "Open investment"],
     ] as const) {
-      const { main, more } = actions(type);
-      expect(main?.props.children).toBe(label);
-      expect(more).toEqual([]);
+      const out = actions(type);
+      expect(out.open?.label).toBe(label);
+      expect(out).not.toHaveProperty("onEdit");
+      expect(out).not.toHaveProperty("onDelete");
     }
   });
 
   it("can be deleted once its deal is gone", () => {
-    const { main, more } = actions(null);
-    expect(main).toBeNull();
-    expect(more).toEqual(["Delete"]);
+    const out = actions(null);
+    expect(out).not.toHaveProperty("open");
+    expect(out).not.toHaveProperty("onEdit");
+    expect(out.onDelete).toBeDefined();
   });
 
   it("carries the account page it was opened from to the deal", () => {
-    const { main, go } = actions("debt", { account: "bank" });
-    main?.props.onClick();
+    const { open: link, go } = actions("debt", { account: "bank" });
+    link?.run();
     expect(go).toHaveBeenCalledWith({ kind: "loan", id: "d", account: "bank" });
   });
 
   it("calls the deal by its type", () => {
     expect([dealWord("loan"), dealWord("debt"), dealWord("investment")]).toEqual([
-      "Loan",
-      "Debt",
-      "Investment",
+      "loan",
+      "debt",
+      "investment",
     ]);
   });
 });
@@ -119,37 +119,36 @@ const upkeep = move({
   name: "Clean",
 });
 
-const open = (m: Move, accounts: typeof owned, under: Under = {}) => {
+const offered = (m: Move, accounts: typeof owned, under: Under = {}) => {
   const go = vi.fn();
   const data = state({ accounts, moves: [m] });
   const out = pageActions({ data, go } as unknown as Ctx, m, under, () => {});
-  return { main: out.main as Button | null, more: out.more.map((x) => x.label), go };
+  return { ...out, go };
 };
 
 describe("an asset's transactions", () => {
   it("offers only Open Asset on its buy, sale or loss, keeping the account page", () => {
     for (const m of [buy, sell, lose]) {
-      const { main, more, go } = open(m, owned, { account: "bank" });
-      expect(main?.props.children).toBe("Open Asset");
-      expect(more).toEqual([]);
-      main?.props.onClick();
+      const { open, onEdit, onDelete, go } = offered(m, owned, { account: "bank" });
+      expect(open?.label).toBe("Open asset");
+      expect([onEdit, onDelete]).toEqual([undefined, undefined]);
+      open?.run();
       expect(go).toHaveBeenCalledWith({ kind: "asset", id: "bike", account: "bank" });
     }
   });
 
   it("offers only Delete once the asset is gone", () => {
     for (const m of [buy, sell, lose]) {
-      const { main, more } = open(m, owned.slice(0, 2));
-      expect(main).toBeNull();
-      expect(more).toEqual(["Delete"]);
+      const { open, onEdit, onDelete } = offered(m, owned.slice(0, 2));
+      expect([open, onEdit]).toEqual([undefined, undefined]);
+      expect(onDelete).toBeDefined();
     }
   });
 
   it("edits upkeep here, and returns to the asset it was opened from", () => {
-    const { main, more, go } = open(upkeep, owned, { asset: "gold", account: "bank" });
-    expect(main?.props.children).toBe("Edit");
-    expect(more).toEqual(["Delete"]);
-    main?.props.onClick();
+    const { onEdit, onDelete, go } = offered(upkeep, owned, { asset: "gold", account: "bank" });
+    expect(onDelete).toBeDefined();
+    onEdit?.();
     const under = { asset: "gold", account: "bank" };
     expect(go).toHaveBeenCalledWith({ kind: "move-edit", id: "u", fromView: true, ...under });
   });

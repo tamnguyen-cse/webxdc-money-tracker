@@ -3,17 +3,16 @@ import { describe, expect, it, vi } from "vitest";
 import { coveredBy, groupActions } from "@/components/group-sheets";
 import { group, move, state } from "@/lib/fixtures";
 
-const act = () => ({ complete: vi.fn(), remove: vi.fn() });
 const labels = (over: Parameters<typeof group>[0]) =>
-  groupActions(group(over), act()).map((a) => a.label);
+  groupActions(group(over), vi.fn()).map((a) => a.label);
 
 describe("a split's ⋯ menu", () => {
-  it("offers Complete and Delete while in progress", () => {
-    expect(labels({})).toEqual(["Complete", "Delete"]);
+  it("offers Complete while in progress", () => {
+    expect(labels({})).toEqual(["Complete"]);
   });
 
-  it("offers only Delete once completed", () => {
-    expect(labels({ completed: "2026-12-05" })).toEqual(["Delete"]);
+  it("has nothing of its own once completed", () => {
+    expect(labels({ completed: "2026-12-05" })).toEqual([]);
   });
 });
 

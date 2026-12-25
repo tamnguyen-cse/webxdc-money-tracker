@@ -1,7 +1,9 @@
-import { Hint, Row, Rows, Segmented, Select, fieldClass } from "@/components/ui";
+import { decimal } from "@/components/money-fields";
+import { DateRow, FormError, Hint, TabsRow } from "@/components/ui";
+import type { Errors } from "@/lib/errors";
 import { type Earn, PERIODS, type Payback, type Period, type Terms } from "@/lib/model";
 import type { Cur } from "@/lib/money";
-import { Switch } from "@/ui";
+import { FIELD, Row, Rows, Switch } from "@/ui";
 
 /* The terms part of the loan editor: how the deal earns and how it is paid back, as a draft of
    text fields that `draftTerms` turns into the stored `Terms`. */
@@ -26,15 +28,15 @@ export type TermsDraft = {
 
 const EARN_OPTIONS: { value: Earn; label: string }[] = [
   { value: "none", label: "None" },
-  { value: "rate", label: "Yearly rate" },
-  { value: "fixed", label: "Fixed amount per period" },
-  { value: "total", label: "Fixed total" },
+  { value: "rate", label: "Rate" },
+  { value: "fixed", label: "Fixed" },
+  { value: "total", label: "Total" },
 ];
 
 const PAYBACK_OPTIONS: { value: Payback; label: string }[] = [
-  { value: "period", label: "Interest each period" },
-  { value: "equal", label: "Equal payments" },
-  { value: "due", label: "At a due date" },
+  { value: "period", label: "Interest" },
+  { value: "equal", label: "Equal" },
+  { value: "due", label: "Due date" },
   { value: "whenever", label: "Whenever" },
 ];
 
@@ -57,6 +59,15 @@ const RETURNS: { value: "out" | "in"; label: string }[] = [
 ];
 
 const periodOptions = PERIODS.map((p) => ({ value: p.value, label: p.label }));
+
+const EARN_HINTS: Record<Earn, string> = {
+  none: "",
+  rate: "A yearly rate on what is owed.",
+  fixed: "A fixed amount each period.",
+  total: "A fixed total to pay back, interest included.",
+};
+
+type FieldErrors = Errors<"earn" | "payback" | "compound">;
 
 const text = (n: number | undefined): string => (n === undefined ? "" : String(n));
 const num = (s: string): number | undefined => (s.trim() ? Number(s) : undefined);
@@ -151,50 +162,51 @@ function NumberRow({
   value,
   unit,
   onChange,
+  error,
 }: {
   label: string;
   value: string;
   unit: string;
   onChange: (v: string) => void;
+  error: string | undefined;
 }) {
   return (
-    <Row label={label}>
+    <Row label={label} error={error}>
       <input
-        type="number"
-        step="any"
-        min="0"
+        type="text"
         inputMode="decimal"
+        autoComplete="off"
         aria-label={label}
+        aria-invalid={error ? true : undefined}
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${fieldClass} w-32 text-right tabular-nums`}
+        onChange={(event) => onChange(decimal(event.target.value))}
+        className={`${FIELD} w-32 text-right tabular-nums`}
       />
-      <span className="w-10 text-left text-sm opacity-60">{unit}</span>
+      {unit && <span className="text-sm opacity-60">{unit}</span>}
     </Row>
   );
 }
 
-function EarnRows({
-  d,
-  cur,
-  set,
-}: {
-  d: TermsDraft;
-  cur: Cur;
-  set: (p: Partial<TermsDraft>) => void;
-}) {
+type RowsProps = { d: TermsDraft; set: (p: Partial<TermsDraft>) => void; errors: FieldErrors };
+
+function EarnRows({ d, cur, set, errors }: RowsProps & { cur: Cur }) {
+  const common = { error: errors.earn };
   return (
     <>
-      <Row label="Earns">
-        <Select
-          label="How it earns"
-          value={d.earn}
-          options={EARN_OPTIONS}
-          onChange={(v) => set(withEarn(d, v as Earn))}
-        />
-      </Row>
+      <TabsRow
+        label="Interest"
+        value={d.earn}
+        options={EARN_OPTIONS}
+        onChange={(earn) => set(withEarn(d, earn))}
+      />
       {d.earn === "rate" && (
-        <NumberRow label="Rate" value={d.rate} unit="%/yr" onChange={(rate) => set({ rate })} />
+        <NumberRow
+          label="Rate"
+          value={d.rate}
+          unit="%/yr"
+          onChange={(rate) => set({ rate })}
+          {...common}
+        />
       )}
       {d.earn === "fixed" && (
         <NumberRow
@@ -202,6 +214,7 @@ function EarnRows({
           value={d.fixed}
           unit={cur}
           onChange={(fixed) => set({ fixed })}
+          {...common}
         />
       )}
       {d.earn === "total" && (
@@ -210,61 +223,63 @@ function EarnRows({
           value={d.total}
           unit={cur}
           onChange={(total) => set({ total })}
+          {...common}
         />
       )}
     </>
   );
 }
 
-function ScheduleRows({ d, set }: { d: TermsDraft; set: (p: Partial<TermsDraft>) => void }) {
+function ScheduleRows({ d, set, errors }: RowsProps) {
   const options = PAYBACK_OPTIONS.filter(
     (o) => PAYBACKS_FOR[d.earn].includes(o.value) || o.value === d.payback,
   );
   const periodic = d.payback === "period" || d.payback === "equal";
   return (
     <>
-      <Row label="Paid back">
-        <Select
-          label="How it is paid back"
+      {options.length > 1 && (
+        <TabsRow
+          label="Paid back"
           value={d.payback}
           options={options}
-          onChange={(v) => set({ payback: v as Payback })}
+          onChange={(payback) => set({ payback })}
         />
-      </Row>
+      )}
       {periodic && (
-        <Row label="Every">
-          <Select
-            label="How often"
-            value={d.period}
-            options={periodOptions}
-            onChange={(v) => set({ period: v as Period })}
-          />
-        </Row>
+        <TabsRow
+          label="Every"
+          value={d.period}
+          options={periodOptions}
+          onChange={(period) => set({ period })}
+        />
       )}
       {d.payback === "equal" && (
-        <NumberRow label="Payments" value={d.term} unit="" onChange={(term) => set({ term })} />
+        <NumberRow
+          label="Payments"
+          value={d.term}
+          unit=""
+          onChange={(term) => set({ term })}
+          error={errors.payback}
+        />
       )}
       {d.payback === "due" && (
-        <Row label="Due date">
-          <input
-            type="date"
-            aria-label="Due date"
-            value={d.due}
-            onChange={(event) => set({ due: event.target.value })}
-            className={fieldClass}
-          />
-        </Row>
+        <DateRow
+          label="Due date"
+          value={d.due}
+          onChange={(due) => set({ due })}
+          error={errors.payback}
+        />
       )}
     </>
   );
 }
 
 /** The choices that only a yearly rate has: equal payments' style, reinvesting, compounding. */
-function RateChoices({ d, set }: { d: TermsDraft; set: (p: Partial<TermsDraft>) => void }) {
+function RateRows({ d, set }: Omit<RowsProps, "errors">) {
   if (d.earn !== "rate") return null;
   if (d.payback === "equal") {
     return (
-      <Segmented
+      <TabsRow
         label="Payment style"
         value={d.style}
         options={STYLES}
@@ -274,7 +289,7 @@ function RateChoices({ d, set }: { d: TermsDraft; set: (p: Partial<TermsDraft>) 
   }
   if (d.payback === "period") {
     return (
-      <Segmented
+      <TabsRow
         label="The interest"
         value={d.reinvest ? "in" : "out"}
         options={RETURNS}
@@ -284,23 +299,21 @@ function RateChoices({ d, set }: { d: TermsDraft; set: (p: Partial<TermsDraft>) 
   }
   return (
     <>
-      <Switch
-        label="Compound interest"
-        description={d.compound ? "" : "Unpaid interest joins the base each period."}
-        checked={d.compound}
-        onChange={(compound) => set({ compound })}
-      />
+      <div className="border-b border-black/5 py-2.5 last:border-b-0 dark:border-white/10">
+        <Switch
+          label="Compound interest"
+          description={d.compound ? "" : "Unpaid interest joins the base each period."}
+          checked={d.compound}
+          onChange={(compound) => set({ compound })}
+        />
+      </div>
       {d.compound && (
-        <Rows>
-          <Row label="Compounds every">
-            <Select
-              label="How often interest compounds"
-              value={d.compoundEvery}
-              options={periodOptions}
-              onChange={(v) => set({ compoundEvery: v as Period })}
-            />
-          </Row>
-        </Rows>
+        <TabsRow
+          label="Compounds every"
+          value={d.compoundEvery}
+          options={periodOptions}
+          onChange={(compoundEvery) => set({ compoundEvery })}
+        />
       )}
     </>
   );
@@ -321,25 +334,18 @@ function styleHint(d: TermsDraft): string {
 }
 
 /** How the deal earns and is paid back; only the fields the choices use are shown. */
-export function TermsFields({
-  d,
-  cur,
-  set,
-}: {
-  d: TermsDraft;
-  cur: Cur;
-  set: (p: Partial<TermsDraft>) => void;
-}) {
-  const hint = styleHint(d);
+export function TermsFields({ cur, ...props }: RowsProps & { cur: Cur }) {
+  const { d, set, errors } = props;
+  const hints = [EARN_HINTS[d.earn], paybackHint(d), styleHint(d)].filter(Boolean);
   return (
     <>
       <Rows>
-        <EarnRows d={d} cur={cur} set={set} />
-        <ScheduleRows d={d} set={set} />
+        <EarnRows {...props} cur={cur} />
+        <ScheduleRows {...props} />
+        <RateRows d={d} set={set} />
       </Rows>
-      <Hint>{paybackHint(d)}</Hint>
-      <RateChoices d={d} set={set} />
-      {hint && <Hint>{hint}</Hint>}
+      <FormError text={errors.compound} />
+      <Hint>{hints.join(" ")}</Hint>
     </>
   );
 }
