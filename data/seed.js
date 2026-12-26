@@ -27,6 +27,7 @@
              asset? (the asset a "spend" was upkeep of, or the group that shares the cost),
              category?, name, notes, updated, spread?,
              split?, parts?: [{ category, amount }],   — a completed split's transaction
+             repeat? (the repeating item that made it),
              orig?: { cur, amount, rate }, expr? }]
      A movement is listed once. Balances are not stored: a starting balance is an "adjust".
      A loan or investment is `to` when it is lent to and `from` when it pays back; a debt
@@ -38,6 +39,10 @@
               expenses: [{ id, title, amount, date, payer, category,
                            mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
               payments: [{ id, date, from, to, amount }] }]
+   repeats: [{ id, kind: "spend"|"income"|"move", name, notes, from?, to?, amount, toAmount?,
+               category?, asset?, every: "week"|"month"|"quarter"|"year",
+               start (the date the others are counted from), next (the first not yet handled),
+               end?, varies? (its amount is typed each time), paused?, updated }]
    settings: { currency (main), categories?: [{ name, color }] (left out: the defaults),
                defaultAccount? (an account id) }
 */
@@ -183,11 +188,23 @@
         to: "sample-main",
         name: "Salary",
         category: "Salary",
+        repeat: "sample-repeat-salary",
       }),
       move("sample-rent", "spend", "2026-12-02", 950, {
         from: "sample-main",
         name: "Rent",
         category: "Housing",
+      }),
+      move("sample-power", "spend", "2026-11-20", 62, {
+        from: "sample-main",
+        name: "Electricity",
+        category: "Bills",
+        repeat: "sample-repeat-power",
+      }),
+      move("sample-saving", "move", "2026-12-05", 150, {
+        from: "sample-main",
+        to: "sample-savings",
+        repeat: "sample-repeat-saving",
       }),
       move("sample-to-cash", "move", "2026-12-05", 100, {
         from: "sample-main",
@@ -226,6 +243,48 @@
           expense("sample-train", "Train tickets", 64, "2026-12-20", "robin", "Transport"),
         ],
         payments: [],
+      },
+    ],
+    repeats: [
+      {
+        id: "sample-repeat-salary",
+        kind: "income",
+        name: "Salary",
+        notes: "",
+        to: "sample-main",
+        amount: 2400,
+        category: "Salary",
+        every: "month",
+        start: "2026-12-01",
+        next: "2027-01-01",
+        updated: "2026-12-01",
+      },
+      {
+        id: "sample-repeat-power",
+        kind: "spend",
+        name: "Electricity",
+        notes: "",
+        from: "sample-main",
+        amount: 62,
+        category: "Bills",
+        every: "month",
+        start: "2026-11-20",
+        next: "2026-12-20",
+        varies: true,
+        updated: "2026-11-20",
+      },
+      {
+        id: "sample-repeat-saving",
+        kind: "move",
+        name: "",
+        notes: "",
+        from: "sample-main",
+        to: "sample-savings",
+        amount: 150,
+        every: "month",
+        start: "2026-12-05",
+        next: "2027-01-05",
+        updated: "2026-12-05",
       },
     ],
     settings: { currency: "EUR", defaultAccount: "sample-main" },

@@ -12,6 +12,12 @@ loans and things you own across currencies, in Liquid Glass UI.
   math like `12.5+8`), with categories and 10 currencies, and to search and filter its
   transactions; Add transaction under the default account does it from the list. A move is neither
   spending nor income. An account below zero is shown as overspent, never blocked.
+- **Repeating transactions:** A salary, a bill or a monthly move to a fund, entered once with Repeat
+  in the transaction editor: weekly, monthly, quarterly or yearly, with an optional end date. Those
+  due are added when the app is opened, and Daily lists them until OK is pressed; nothing is added
+  or notified while the app is closed. One whose amount varies waits in Daily under Due now, to
+  enter its amount or skip it. An item can be edited, paused, skipped once or deleted; its
+  transactions stay.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
   settle up with the fewest payments. On a split's page, choose the wallet or fund that covers it:
   that account, on its page and on its row in Daily, then shows about what your share will leave
@@ -69,6 +75,7 @@ moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge"|"bu
           date "YYYY-MM-DD", from?, to?, amount (0 on "lose"), toAmount? (across currencies),
           category?, asset? (the asset or group it is a cost of), name, notes, updated,
           split?, parts?: [{ category, amount }]   — a completed split's transaction
+          repeat? (the repeating item that made it),
           spread?, orig?: { cur, amount, rate }, expr?: { amount } }]
 groups: [{ id, name, notes, currency, updated,
            account? (covers it), completed? "YYYY-MM-DD",
@@ -76,6 +83,9 @@ groups: [{ id, name, notes, currency, updated,
            expenses: [{ id, title, amount, date, payer, category,
                         mode: "even"|"shares"|"exact", parts: { personId: n }, notes, orig? }]
            payments: [{ id, date, from, to, amount }] }]
+repeats: [{ id, kind: "spend"|"income"|"move", name, notes, from?, to?, amount, toAmount?,
+            category?, asset?, every: "week"|"month"|"quarter"|"year",
+            start, next, end?, varies?, paused?, updated }]
 settings: { currency, categories: [{ name, color }], defaultAccount? }
 ```
 

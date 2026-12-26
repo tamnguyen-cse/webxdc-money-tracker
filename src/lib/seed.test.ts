@@ -8,6 +8,7 @@ import { assetState, assetsOf } from "@/lib/assets";
 import { collectionState, collectionsOf, costTarget } from "@/lib/collections";
 import { splitEstimate } from "@/lib/covering";
 import { looksLikeData, parseState } from "@/lib/model";
+import { addDue, dueNow, madeBy, repeatsOf, waitReason } from "@/lib/repeats";
 
 /* data/seed.js is a classic script that sets a global, so it is run rather than imported. */
 function sample(): unknown {
@@ -60,6 +61,15 @@ describe("the sample seed", () => {
     expect(state.shared).toBeGreaterThan(0);
     expect(state.ifAllSold).not.toBeNull();
     expect(state.missing).toBe(0);
+  });
+
+  it("has repeating items that can all run, one of them waiting for its amount", () => {
+    const items = repeatsOf(s);
+    expect(items).toHaveLength(s.repeats.length);
+    expect(items.map((r) => r.kind).sort()).toEqual(["income", "move", "spend"]);
+    expect(items.filter((r) => waitReason(s, r) || !madeBy(s, r.id).length)).toEqual([]);
+    expect(dueNow(s, "2026-12-26").map((r) => r.varies)).toEqual([true]);
+    expect(addDue(structuredClone(s), "2026-12-26")).toEqual([]);
   });
 
   it("has a split in progress that an account covers, with room to spare", () => {

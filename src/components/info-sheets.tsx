@@ -14,6 +14,8 @@ const ABOUT = {
       "page, a purpose in your words and, on a fund, a target.",
     "Daily: your wallets and funds in one list. Add spending, income and moves on an account’s " +
       "page — type 12.5+8 and it adds up — or right from the list for the default account.",
+    "Repeating transactions: enter a salary, a bill or a monthly move once, and it is added when " +
+      "it is due. One whose amount varies waits for you to enter it.",
     "Splits: share bills with people (even, by shares or exact amounts), see live balances, " +
       "and settle up in the fewest payments. Choose the account that covers one to see about " +
       "what your share will leave there, then Complete it to spend your share in one transaction.",
@@ -35,6 +37,15 @@ const ABOUT = {
 /* Versions were numbered on 2026-11-22, from the milestones in README.local.md's Decisions
    table. */
 const CHANGES = [
+  {
+    v: "3.3.0",
+    date: "2026-12-26",
+    what:
+      "Transactions can repeat: weekly, monthly, quarterly or yearly. Choose Repeat when you add " +
+      "or edit one. Those due are added when you open the app, and Daily lists them until you " +
+      "press OK. One whose amount varies waits there under Due now. An account’s page lists " +
+      "what repeats on it, and Summary → Repeating lists them all.",
+  },
   {
     v: "3.2.0",
     date: "2026-12-26",
@@ -150,6 +161,14 @@ const HELP: [string, string][] = [
       "account’s page offers Add income, Move money and Borrow.",
   ],
   [
+    "Repeat a transaction",
+    "While adding or editing one, choose Repeat: Weekly, Monthly, Quarterly or Yearly, with an end " +
+      "date if you like. It is added on its date, or the next time you open the app after it: the " +
+      "app can’t add or notify while it is closed. With Amount varies, it waits in Daily under Due " +
+      "now, where you enter the amount or skip it. Change, pause, skip or delete it on its own " +
+      "page, from Summary → Repeating or the account’s page; the transactions it made stay.",
+  ],
+  [
     "Find a transaction",
     "An account’s page searches and filters its own. Summary → All transactions does it over " +
       "every wallet and fund. It lists only money that moved through one: loan entries not from " +
@@ -203,7 +222,7 @@ const HELP: [string, string][] = [
   [
     "Review your month",
     "Summary: income, spending, net and savings rate, category bars, 12 months of spending, " +
-      "loan payments due soon, open splits, All transactions, and a calendar: pick any day for its " +
+      "loan payments due soon, open splits, All transactions, Repeating, and a calendar: pick any day for its " +
       "transactions.",
   ],
   [
