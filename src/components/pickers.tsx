@@ -2,11 +2,12 @@
 
 import { SelectRow } from "@/components/ui";
 import { accountName, selectable } from "@/lib/accounts";
-import { assetById, assetsOf } from "@/lib/assets";
-import { type AppState, colourIn } from "@/lib/model";
+import { assetsOf } from "@/lib/assets";
+import { collectionById, collectionsOf, costTarget } from "@/lib/collections";
+import { type Account, type AppState, colourIn } from "@/lib/model";
 import { ChoicePopover, Row } from "@/ui";
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; group?: string };
 
 /** `options`, plus the record's own `value` as `label` when it is set and not among them. */
 export const withOwn = (options: Option[], value: string | undefined, label: string): Option[] =>
@@ -66,14 +67,30 @@ export function accountOptions(s: AppState, value: string, none?: string) {
   return empty === undefined ? options : [{ value: "", label: empty }, ...options];
 }
 
-/** An asset's name on the spending that was its upkeep. */
+/** The name of the asset or group on the spending that was its cost. */
 export const assetName = (s: AppState, id: string): string =>
-  assetById(s, id)?.name ?? "Removed asset";
+  costTarget(s, id)?.name ?? "Removed asset";
 
-/** "None", then the assets not archived, and the record's own `value` when it is not among them. */
+/**
+ * "None", then the groups and the assets not archived, and the record's own `value` when it is not
+ * among them. The headings show only when there is a group to tell apart.
+ */
 export function assetOptions(s: AppState, value: string): Option[] {
-  const inUse = assetsOf(s)
-    .filter((a) => !a.archived)
-    .map((a) => ({ value: a.id, label: a.name }));
+  const offered = (list: Account[]) => list.filter((a) => !a.archived || a.id === value);
+  const groups = offered(collectionsOf(s));
+  const options = (list: Account[], group: string): Option[] =>
+    list.map((a) => ({ value: a.id, label: a.name, ...(groups.length ? { group } : {}) }));
+  const inUse = [...options(groups, "Groups"), ...options(offered(assetsOf(s)), "Assets")];
   return [{ value: "", label: "None" }, ...withOwn(inUse, value, assetName(s, value))];
+}
+
+export const SEARCH_GROUPS = "Search groups…";
+
+/** "None", then the groups not archived, and the asset's own `value` when it is not among them. */
+export function collectionOptions(s: AppState, value: string): Option[] {
+  const inUse = collectionsOf(s)
+    .filter((c) => !c.archived)
+    .map((c) => ({ value: c.id, label: c.name }));
+  const own = collectionById(s, value)?.name ?? "Removed group";
+  return [{ value: "", label: "None" }, ...withOwn(inUse, value, own)];
 }

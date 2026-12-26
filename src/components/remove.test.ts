@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { blockedText, removalChoices } from "@/components/remove";
+import { blockedText, removalChoices, removalDetail } from "@/components/remove";
 
 describe("what the delete alert offers", () => {
   it("offers both while nothing stands in the way", () => {
@@ -16,6 +16,15 @@ describe("what the delete alert offers", () => {
       canDelete: false,
       canArchive: true,
     });
+  });
+
+  it("says why one that can be deleted cannot be archived", () => {
+    const own = { archived: false, detail: "Its assets stay." };
+    expect(removalDetail({ ...own, archiveProblem: "It holds 1 thing." })).toBe(
+      "Its assets stay. It can’t be archived yet: it holds 1 thing.",
+    );
+    expect(removalDetail(own)).toBe("Its assets stay.");
+    expect(removalDetail({ archived: true, archiveProblem: "It holds 1 thing." })).toBe("");
   });
 
   it("gives each reason once when neither can be done", () => {

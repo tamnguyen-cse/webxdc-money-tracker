@@ -26,6 +26,7 @@ import {
 } from "@/components/ui";
 import { accountById, accountName, sideMinor } from "@/lib/accounts";
 import { assetById, assetIdOf } from "@/lib/assets";
+import { collectionById, costTarget } from "@/lib/collections";
 import { moveBookings } from "@/lib/bookings";
 import { type Errors, firstError } from "@/lib/errors";
 import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine } from "@/lib/ledger";
@@ -54,7 +55,7 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { typedAmount } from "@/lib/money-draft";
-import { type Ctx, type Nav, type Under, fromPage } from "@/lib/nav";
+import { type Ctx, type Nav, type Under, fromPage, underOf } from "@/lib/nav";
 import { EditorPage, Pill, RecordPage, Row, Rows, TitleField } from "@/ui";
 
 const TYPE_LABEL: Record<Move["kind"], string> = {
@@ -88,10 +89,12 @@ const moveById = (s: AppState, id: string | null | undefined) => s.moves.find((m
 const pageNav = (n: Nav) =>
   n?.kind === "move" || (n?.kind === "move-edit" && n.fromView) ? n : null;
 
-/** The page a transaction returns to, as `fromPage` does. */
-export function crumbOf(s: AppState, under: Under): string {
-  if (under.asset) return assetName(s, under.asset);
-  return under.account ? accountName(s, under.account) : "Daily";
+/** The page a record returns to, as `fromPage` does; `home` is its tab, when no page is under it. */
+export function crumbOf(s: AppState, under: Under, home = "Summary"): string {
+  const cost = under.asset ?? under.collection;
+  if (cost) return assetName(s, cost);
+  if (under.account) return accountName(s, under.account);
+  return under.ledger ? "All transactions" : home;
 }
 
 type Actions = {
@@ -153,13 +156,16 @@ function ArrivesRow({ s, m }: { s: AppState; m: Move }) {
   );
 }
 
-/* Upkeep's asset and, in another currency, its amount there. */
+/* What a cost is booked on, by its kind. */
+const costLabel = (s: AppState, id: string): string => (collectionById(s, id) ? "Group" : "Asset");
+
+/* The asset or group of a cost and, in another currency, its amount there. */
 function UpkeepRows({ s, m }: { s: AppState; m: Move }) {
   if (!m.asset) return null;
-  const cur = assetById(s, m.asset)?.currency;
+  const cur = costTarget(s, m.asset)?.currency;
   return (
     <>
-      <Row label="Asset">{assetName(s, m.asset)}</Row>
+      <Row label={costLabel(s, m.asset)}>{assetName(s, m.asset)}</Row>
       {cur && m.toAmount !== undefined && (
         <Row label={`In ${cur}`}>
           <span className="tabular-nums">{money(m.toAmount, cur)}</span>
@@ -258,7 +264,7 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const page = pageNav(nav);
   const m = moveById(ctx.data, page?.id);
   if (!page || !m) return null;
-  const under: Under = { account: page.account, asset: page.asset };
+  const under = underOf(page);
   const close = () => ctx.go(fromPage(null, under));
   const { open, ...acts } = pageActions(ctx, m, under, () => void runDeleteMove(ctx, m, close));
   return (
@@ -334,7 +340,7 @@ function ArrivesField({ label, draft, cur, set, error }: ArrivesProps) {
   );
 }
 
-/* The asset spending is upkeep of, once there is one to choose. */
+/* The asset or group a cost is booked on, once there is one to choose. */
 function AssetRows({
   ctx,
   draft,
@@ -351,7 +357,7 @@ function AssetRows({
   return (
     <>
       <SelectRow
-        label="Asset"
+        label={costLabel(s, draft.asset)}
         value={draft.asset}
         onChange={(asset) => set({ asset })}
         options={options}
@@ -481,7 +487,7 @@ function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
 
 function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const { id } = nav;
-  const under: Under = { account: nav.account, asset: nav.asset };
+  const under = underOf(nav);
   // the draft as opened: rates arriving later must not make an untouched one dirty
   const [opened] = useState(() => startDraft(ctx, nav));
   const [draft, setDraft] = useState(opened);
@@ -512,7 +518,9 @@ function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
 
   return (
     <EditorPage
-      crumb={`${crumbOf(ctx.data, under)} / ${id ? "Edit" : "New"}`}
+      crumb={
+        id ? `${crumbOf(ctx.data, under)} / Edit` : `${crumbOf(ctx.data, under, "Daily")} / New`
+      }
       dirty={dirty}
       onSave={save}
       onClose={leave}

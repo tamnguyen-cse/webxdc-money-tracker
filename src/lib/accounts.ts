@@ -115,8 +115,12 @@ export function archiveProblem(s: AppState, id: string): string {
   return `Its balance is ${moneyMinor(left, a.currency)}. Move it or set it to zero first.`;
 }
 
-export const deleteProblem = (s: AppState, id: string): string =>
-  currencyLocked(s, id) ? "It has transactions, so it can only be archived." : coverProblem(s, id);
+export function deleteProblem(s: AppState, id: string): string {
+  if (!currencyLocked(s, id)) return coverProblem(s, id);
+  return accountById(s, id)?.archived
+    ? "It has transactions, so it stays in the archive."
+    : "It has transactions, so it can only be archived.";
+}
 
 function dropDefault(s: AppState, id: string): void {
   if (s.settings.defaultAccount === id) delete s.settings.defaultAccount;

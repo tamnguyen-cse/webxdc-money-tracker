@@ -240,6 +240,19 @@ describe("backups", () => {
     const s = state({ accounts: [account({ id: "a" })], moves: [move({ id: "m" })] });
     expect(countsLine(s)).toBe("1 account · 1 transaction · 0 splits");
   });
+
+  it("counts assets and groups apart from accounts", () => {
+    const accounts = [
+      account({ id: "a" }),
+      account({ id: "d", type: "debt" }),
+      account({ id: "x", type: "asset" }),
+      account({ id: "cam", type: "collection" }),
+    ];
+    const moves = ["1", "2", "3"].map((id) => move({ id }));
+    expect(countsLine(state({ accounts, moves }))).toBe(
+      "2 accounts · 1 asset · 1 group · 3 transactions · 0 splits",
+    );
+  });
 });
 
 describe("keepExpr", () => {
@@ -354,6 +367,21 @@ describe("assets", () => {
       "Asset loss",
     ]);
   });
+});
+
+const readCamera = (more: object) =>
+  parseState({ accounts: [{ id: "x", name: "Leica", ...more }], moves: [] }).accounts[0];
+
+it("keeps a group and an asset's group, one not here included", () => {
+  expect(readCamera({ type: "collection", color: "nope" })).toMatchObject({
+    type: "collection",
+    name: "Leica",
+    color: "gray",
+    currency: "EUR",
+    purpose: "",
+  });
+  expect(readCamera({ type: "asset", collection: "gone" })?.collection).toBe("gone");
+  expect(readCamera({ type: "asset", collection: 5 })).not.toHaveProperty("collection");
 });
 
 const readParts = (amount: number, list: number[]) =>

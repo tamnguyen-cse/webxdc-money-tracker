@@ -4,7 +4,8 @@ import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 
 import { balanceOf, balances, isEveryday } from "@/lib/accounts";
-import { assetState, assetsOf, isAsset } from "@/lib/assets";
+import { assetState, assetsOf } from "@/lib/assets";
+import { collectionState, collectionsOf, costTarget } from "@/lib/collections";
 import { splitEstimate } from "@/lib/covering";
 import { looksLikeData, parseState } from "@/lib/model";
 
@@ -33,22 +34,32 @@ describe("the sample seed", () => {
 
   it("has one of each account, a default, and nothing overspent", () => {
     const types = new Set(s.accounts.map((a) => a.type));
-    const every = ["asset", "debt", "fund", "investment", "loan", "wallet"];
+    const every = ["asset", "collection", "debt", "fund", "investment", "loan", "wallet"];
     expect([...types].sort()).toEqual(every);
     expect(ids.has(s.settings.defaultAccount ?? "")).toBe(true);
     const held = [...balances(s, "9999-12-31").values()];
     expect(held.every((v) => v > 0)).toBe(true);
   });
 
-  it("has an owned asset with an estimate, and upkeep only names assets", () => {
+  it("has an owned asset with an estimate, and costs only name assets and groups", () => {
     const [asset] = assetsOf(s);
     const state = assetState(s, asset!, "2026-12-24");
     expect(state.status).toBe("owning");
     expect(state.ifSold).not.toBeNull();
     const named = s.moves.flatMap((m) => (m.asset ? [m.asset] : []));
     expect(named.length).toBeGreaterThan(0);
-    const assets = new Set(s.accounts.filter(isAsset).map((a) => a.id));
-    expect(named.filter((id) => !assets.has(id))).toEqual([]);
+    expect(named.filter((id) => !costTarget(s, id))).toEqual([]);
+  });
+
+  it("has a group with something owned, something sold and a shared cost", () => {
+    const groups = collectionsOf(s);
+    expect(groups).toHaveLength(1);
+    const state = collectionState(s, groups[0]!, null, "2026-12-24");
+    expect(state.owned).toBeGreaterThan(0);
+    expect(state.sold).toBeGreaterThan(0);
+    expect(state.shared).toBeGreaterThan(0);
+    expect(state.ifAllSold).not.toBeNull();
+    expect(state.missing).toBe(0);
   });
 
   it("has a split in progress that an account covers, with room to spare", () => {

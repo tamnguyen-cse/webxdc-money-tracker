@@ -38,10 +38,18 @@ export function assetLine(s: AppState, a: Account, asOf: string): string {
   return line || (bought && !end ? `since ${shortDate(bought, asOf)}` : "");
 }
 
-/** An asset's card in the Finances list; it opens the asset's page. */
-export function AssetRow({ asset, ctx, asOf }: { asset: Account; ctx: Ctx; asOf: string }) {
+type RowProps = {
+  asset: Account;
+  ctx: Ctx;
+  asOf: string;
+  /** Its group's name, where the list does not say it. */
+  group?: string | undefined;
+};
+
+/** An asset's card in a list; it opens the asset's page. */
+export function AssetRow({ asset, ctx, asOf, group }: RowProps) {
   const { text, colour } = ASSET_STATUS[assetState(ctx.data, asset, asOf).status];
-  const line = assetLine(ctx.data, asset, asOf);
+  const line = [group, assetLine(ctx.data, asset, asOf)].filter(Boolean).join(" · ");
   return (
     <RowCard
       name={asset.name}

@@ -1,8 +1,11 @@
 import { useState } from "react";
 
-import { AccountRow } from "@/components/account-row";
+import { runDeleteAccount } from "@/components/account-view";
 import { WalletIcon } from "@/components/icons";
 import {
+  BY_NAME_SORT,
+  NAME_SORTS,
+  type NameSort,
   ResetFilters,
   STEP,
   ShowFilter,
@@ -10,108 +13,48 @@ import {
   SubFilter,
   emptyText,
 } from "@/components/list-filters";
-import { MoveRow } from "@/components/move-row";
-import { balances, everydayAccounts, isEveryday } from "@/lib/accounts";
-import {
-  type MoveFilter,
-  type MoveType,
-  NO_FILTER,
-  UNCATEGORISED,
-  bookingTotals,
-  dailyBookings,
-  dailyMoves,
-  missingNote,
-} from "@/lib/ledger";
-import { type Account, type AppState, monthName, plural, today } from "@/lib/model";
+import { Dot, Hint, MainButton } from "@/components/ui";
+import { balances, defaultAccountId, everydayAccounts } from "@/lib/accounts";
+import { splitEstimate } from "@/lib/covering";
+import { NO_FILTER, bookingTotals, dailyBookings } from "@/lib/ledger";
+import { type Account, type AppState, type EverydayType, plural, today } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, moneyMinor } from "@/lib/money";
 import type { Ctx } from "@/lib/nav";
-import { EmptyPanel, GlassMenuSeparator, GrowingList, ListTools, TabHero } from "@/ui";
+import { LAYOUT_KEY } from "@/lib/storage";
+import {
+  EmptyPanel,
+  GlassMenuSeparator,
+  GrowingList,
+  LayoutFilter,
+  type ListLayout,
+  ListTools,
+  Pill,
+  RowCard,
+  TabHero,
+  useListLayout,
+} from "@/ui";
 
-const TYPES: { value: MoveType; label: string }[] = [
-  { value: "expense", label: "Spending" },
-  { value: "income", label: "Income" },
-  { value: "move", label: "Move" },
+export type AccountFilter = {
+  q: string;
+  type: "" | EverydayType;
+  shelf: boolean;
+  sort: NameSort;
+};
+const DEFAULTS: AccountFilter = { q: "", type: "", shelf: false, sort: "name" };
+
+const TYPES: { value: EverydayType; label: string }[] = [
+  { value: "wallet", label: "Wallet" },
+  { value: "fund", label: "Fund" },
 ];
 
-/* What there is to filter by, so no option leads to an empty list. */
-function filterOptions(s: AppState) {
-  const accounts = s.accounts.filter(isEveryday);
-  const cats = new Set(dailyBookings(s, NO_FILTER).map((b) => b.category || UNCATEGORISED));
-  const months = new Set(dailyMoves(s, NO_FILTER).map((m) => m.date.slice(0, 7)));
-  return {
-    accounts: accounts.map((a) => ({ value: a.id, label: a.name })),
-    cats: [...cats].sort().map((c) => ({ value: c, label: c })),
-    months: [...months]
-      .filter(Boolean)
-      .sort()
-      .reverse()
-      .map((m) => ({ value: m, label: monthName(m) })),
-  };
-}
-
-type Sort = "newest" | "oldest";
-const SORTS = [
-  { value: "newest", label: "Newest first" },
-  { value: "oldest", label: "Oldest first" },
-] as const satisfies readonly { value: Sort; label: string }[];
-
-type FiltersProps = {
-  data: AppState;
-  f: MoveFilter;
-  set: (patch: Partial<MoveFilter>) => void;
-  shelf: boolean;
-  onShelf: (shelf: boolean) => void;
-  sort: Sort;
-  onSort: (sort: Sort) => void;
-  changed: boolean;
-  onReset: () => void;
-};
-
-/* Transactions are not archived: Show picks which accounts the strip above them holds. */
-function Filters(props: FiltersProps) {
-  const { data, f, set, shelf, onShelf, sort, onSort, changed, onReset } = props;
-  const options = filterOptions(data);
-  return (
-    <>
-      <ShowFilter
-        shelf={shelf}
-        onShelf={onShelf}
-        active={`Active accounts (${everydayAccounts(data).length})`}
-        shelved={`Archive (${everydayAccounts(data, true).length})`}
-      />
-      <GlassMenuSeparator />
-      <SubFilter
-        label="Type"
-        all="All types"
-        value={f.type}
-        options={TYPES}
-        onPick={(type) => set({ type: type as MoveFilter["type"] })}
-      />
-      <SubFilter
-        label="Account"
-        all="All accounts"
-        value={f.account}
-        options={options.accounts}
-        onPick={(account) => set({ account })}
-      />
-      <SubFilter
-        label="Category"
-        all="All categories"
-        value={f.cat}
-        options={options.cats}
-        onPick={(cat) => set({ cat })}
-      />
-      <SubFilter
-        label="Month"
-        all="All months"
-        value={f.month}
-        options={options.months}
-        onPick={(month) => set({ month })}
-      />
-      <SortFilter value={sort} options={SORTS} onPick={onSort} />
-      <ResetFilters changed={changed} onReset={onReset} />
-    </>
-  );
+/** The wallets and funds that pass the filter: the default one first, then the rest as sorted. */
+export function accountList(s: AppState, f: AccountFilter): Account[] {
+  const needle = f.q.trim().toLowerCase();
+  const first = defaultAccountId(s);
+  return everydayAccounts(s, f.shelf)
+    .filter((a) => !f.type || a.type === f.type)
+    .filter((a) => `${a.name} ${a.purpose}`.toLowerCase().includes(needle))
+    .sort((a, b) => Number(b.id === first) - Number(a.id === first) || BY_NAME_SORT[f.sort](a, b));
 }
 
 /* The sum of these accounts' balances in `cur`; those with no rate are left out and counted. */
@@ -164,35 +107,111 @@ export function bandFigures(data: AppState, rates: Rates | null) {
   };
 }
 
-/* "12 transactions shown · in €2,400.00 · out €830.20", from what the lines book. */
-function totalsLine(data: AppState, f: MoveFilter, shown: number, rates: Rates | null): string {
-  const cur = data.settings.currency;
-  const t = bookingTotals(dailyBookings(data, f), cur, rates);
+type FiltersProps = {
+  data: AppState;
+  f: AccountFilter;
+  set: (patch: Partial<AccountFilter>) => void;
+  changed: boolean;
+  layout: ListLayout;
+  onLayout: (layout: ListLayout) => void;
+};
+
+function Filters({ data, f, set, changed, layout, onLayout }: FiltersProps) {
   return (
-    `${plural(shown, "transaction")} shown · in ${moneyMinor(t.income, cur)}` +
-    ` · out ${moneyMinor(t.expense, cur)}${missingNote(t.missing)}`
+    <>
+      <ShowFilter
+        shelf={f.shelf}
+        onShelf={(shelf) => set({ shelf })}
+        active={`Active (${everydayAccounts(data).length})`}
+        shelved={`Archive (${everydayAccounts(data, true).length})`}
+      />
+      <GlassMenuSeparator />
+      <SubFilter
+        label="Type"
+        all="All types"
+        value={f.type}
+        options={TYPES}
+        onPick={(type) => set({ type: type as AccountFilter["type"] })}
+      />
+      <SortFilter value={f.sort} options={NAME_SORTS} onPick={(sort) => set({ sort })} />
+      <LayoutFilter value={layout} onPick={onLayout} />
+      <ResetFilters changed={changed} onReset={() => set({ ...DEFAULTS, q: f.q })} />
+    </>
   );
 }
 
+type RowProps = { ctx: Ctx; a: Account; balance: number; isDefault: boolean };
+
+function AccountCard({ ctx, a, balance, isDefault }: RowProps) {
+  const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
+  /* Only a complete figure: the row has no room to say what was left out. */
+  const after = estimate && !estimate.missing ? estimate.after : null;
+  return (
+    <RowCard
+      name={a.name}
+      onOpen={() => ctx.go({ kind: "account", id: a.id })}
+      onDelete={() => void runDeleteAccount(ctx, a)}
+    >
+      <span className="flex w-full items-baseline justify-between gap-3">
+        <span className="flex min-w-0 items-center gap-1.5 font-semibold">
+          <Dot colour={a.color} />
+          <span className="truncate">{a.name}</span>
+        </span>
+        <span
+          className={`shrink-0 font-semibold tabular-nums ${balance < 0 ? "text-red-600 dark:text-red-400" : ""}`}
+        >
+          {moneyMinor(balance, a.currency)}
+        </span>
+      </span>
+      <span className="flex flex-wrap gap-1.5">
+        <Pill colour={a.color}>{a.type === "fund" ? "Fund" : "Wallet"}</Pill>
+        {isDefault && <Pill colour="blue">Default</Pill>}
+        {balance < 0 && !a.archived && <Pill colour="red">Overspent</Pill>}
+      </span>
+      {after !== null && (
+        <span className="text-sm text-neutral-500 tabular-nums">
+          about {moneyMinor(after, a.currency)} after splits
+        </span>
+      )}
+      {a.purpose && <span className="line-clamp-2 text-sm text-neutral-500">{a.purpose}</span>}
+    </RowCard>
+  );
+}
+
+/* The quick add belongs to the default account's row, so it goes whenever that row does. */
+function AccountCell(props: RowProps) {
+  const { ctx, a, isDefault } = props;
+  if (!isDefault) return <AccountCard {...props} />;
+  const add = () =>
+    ctx.go({
+      kind: "move-edit",
+      id: null,
+      fromView: false,
+      preset: { kind: "spend", from: a.id },
+    });
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="group relative">
+        <AccountCard {...props} />
+      </div>
+      <MainButton onClick={add}>Add transaction</MainButton>
+    </div>
+  );
+}
+
+/** The Daily tab: the wallets and funds. Their transactions are on each one's page. */
 export function DailyView({ ctx }: { ctx: Ctx }) {
-  const [f, setF] = useState<MoveFilter>(NO_FILTER);
-  const [shelf, setShelf] = useState(false);
-  const [sort, setSort] = useState<Sort>("newest");
-  const set = (patch: Partial<MoveFilter>) => setF((x) => ({ ...x, ...patch }));
+  const [f, setF] = useState(DEFAULTS);
+  const [layout, setLayout] = useListLayout(LAYOUT_KEY);
+  const set = (patch: Partial<AccountFilter>) => setF((x) => ({ ...x, ...patch }));
   const { data, rates } = ctx;
-  const accounts = everydayAccounts(data).length;
+  const active = everydayAccounts(data).length;
   const archived = everydayAccounts(data, true).length;
   const band = bandFigures(data, rates);
-  const newest = dailyMoves(data, f);
-  const list = sort === "newest" ? newest : [...newest].reverse();
-  const filtered = !!(f.type || f.cat || f.month || f.account);
-  const changed = filtered || shelf || sort !== "newest";
-  const add = () =>
-    ctx.go(
-      accounts
-        ? { kind: "move-edit", id: null, fromView: false }
-        : { kind: "account-edit", id: null, fromView: false },
-    );
+  const list = accountList(data, f);
+  const held = balances(data, today());
+  const first = defaultAccountId(data);
+  const changed = !!f.type || f.shelf || f.sort !== DEFAULTS.sort;
 
   return (
     <>
@@ -200,58 +219,50 @@ export function DailyView({ ctx }: { ctx: Ctx }) {
         tone="indigo"
         icon={<WalletIcon />}
         title="Daily"
-        summary={plural(accounts, "account") + (archived ? ` · ${archived} archived` : "")}
+        summary={plural(active, "account") + (archived ? ` · ${archived} archived` : "")}
         kicker="Your money"
         stats={band.stats}
       >
-        {band.archived && <p className="px-1 text-sm text-white/80">{band.archived}</p>}
-        <AccountRow ctx={ctx} shelf={shelf} />
         <ListTools
           query={f.q}
           onQuery={(q) => set({ q })}
-          searchLabel="Search transactions"
+          searchLabel="Search accounts"
           menu={
             <Filters
               data={data}
               f={f}
               set={set}
-              shelf={shelf}
-              onShelf={setShelf}
-              sort={sort}
-              onSort={setSort}
               changed={changed}
-              onReset={() => {
-                set({ ...NO_FILTER, q: f.q });
-                setShelf(false);
-                setSort("newest");
-              }}
+              layout={layout}
+              onLayout={setLayout}
             />
           }
           menuChanged={changed}
-          newLabel={accounts ? "New transaction" : "New account"}
-          onNew={shelf ? null : add}
+          newLabel="New account"
+          onNew={f.shelf ? null : () => ctx.go({ kind: "account-edit", id: null, fromView: false })}
         />
       </TabHero>
-      {band.note && <p className="mb-2 px-1 text-sm text-neutral-500">{band.note}</p>}
-      {list.length > 0 && (filtered || f.q.trim()) && (
-        <p className="mb-2 px-1 text-sm text-neutral-500">
-          {totalsLine(data, f, list.length, rates)}
-        </p>
+      {(band.archived || band.note) && (
+        <div className="mb-3 flex flex-col gap-1">
+          {band.archived && <Hint>{band.archived}</Hint>}
+          {band.note && <Hint>{band.note}</Hint>}
+        </div>
       )}
       {list.length === 0 ? (
         <EmptyPanel>
-          {accounts || filtered || f.q.trim()
-            ? emptyText("transactions", { query: f.q, filtered, shelf: false })
-            : "No accounts yet. Add one with +."}
+          {emptyText("accounts", { query: f.q, filtered: !!f.type, shelf: f.shelf })}
         </EmptyPanel>
       ) : (
         <GrowingList
           items={list}
           step={STEP}
-          resetKey={JSON.stringify([f, sort])}
-          keyOf={(m) => m.id}
+          resetKey={JSON.stringify(f)}
+          layout={layout}
+          keyOf={(a) => a.id}
         >
-          {(m) => <MoveRow ctx={ctx} m={m} />}
+          {(a) => (
+            <AccountCell ctx={ctx} a={a} balance={held.get(a.id) ?? 0} isDefault={a.id === first} />
+          )}
         </GrowingList>
       )}
     </>

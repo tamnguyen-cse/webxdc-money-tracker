@@ -1,13 +1,13 @@
 /**
  * The transaction editor's draft: spending, income, or a move between accounts. The amount is
  * in the currency of the account the money leaves, or for income the one it enters. A move
- * between two currencies also holds what arrives, and upkeep of an asset in another currency
- * the amount in the asset's. A completed split's transaction has fixed amounts: only its name,
+ * between two currencies also holds what arrives, and a cost of an asset or a group in another
+ * currency the amount in that one's. A completed split's transaction has fixed amounts: only its name,
  * date, account and notes change.
  */
 
 import { accountById, defaultAccountId } from "@/lib/accounts";
-import { assetById } from "@/lib/assets";
+import { costTarget } from "@/lib/collections";
 import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
 import { type Cur, type Rates, calcInvalid, readCalc, roundCur } from "@/lib/money";
@@ -29,7 +29,7 @@ export type MoveDraft = {
   from: string;
   to: string;
   category: string;
-  /** The asset spending is upkeep of, "" for none. Kept, but not saved, under another type. */
+  /** The asset spending is upkeep of, or the group that shares it, "" for none. Kept, but not saved, under another type. */
   asset: string;
   notes: string;
   money: MoneyDraft;
@@ -258,7 +258,7 @@ function amountErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
 
 /* What is wrong with the second amount. Without its asset the currency is not known. */
 function arrivingErrors(s: AppState, d: MoveDraft): Errors<MoveField> {
-  if (d.kind === "spend" && d.asset && !assetById(s, d.asset)) {
+  if (d.kind === "spend" && d.asset && !costTarget(s, d.asset)) {
     return { asset: "Choose the asset again." };
   }
   const to = arrivingCur(s, d);

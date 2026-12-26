@@ -27,7 +27,7 @@ import {
 } from "@/lib/model";
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { minor, money, moneyMinor, unitOf } from "@/lib/money";
-import { type Ctx, type Nav, carried, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, carried, underOf, useLatest } from "@/lib/nav";
 import { FormDialog, Rows, Switch, ask, confirmDelete, tell } from "@/ui";
 
 type EntryDraft = {
@@ -219,7 +219,7 @@ export function LoanEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     ctx,
     value,
   );
-  const at = carried(ctx, value ?? {});
+  const at = carried(ctx, underOf(value));
   const leave = () => at.go(loan ? { kind: "loan", id: loan.id } : null);
 
   const save = () => {

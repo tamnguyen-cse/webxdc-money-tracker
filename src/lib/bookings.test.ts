@@ -225,3 +225,13 @@ describe("an asset's end", () => {
     expect(lines(s)).toHaveLength(1);
   });
 });
+
+it("books a group's shared cost once, in its own category", () => {
+  const s = state({
+    accounts: [account({ id: "bank" }), account({ id: "cam", type: "collection" })],
+    moves: [move({ id: "film", from: "bank", asset: "cam", amount: 30, category: "Fun" })],
+  });
+  expect(bookings(s)).toEqual([
+    expect.objectContaining({ move: "film", kind: "expense", category: "Fun", minor: 3000 }),
+  ]);
+});

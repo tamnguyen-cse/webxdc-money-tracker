@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  accountById,
   accountName,
   addAccount,
   archiveAccount,
@@ -128,6 +129,9 @@ describe("account rules", () => {
       "Its balance is €720.00. Move it or set it to zero first.",
     );
     expect(deleteProblem(x, "bank")).toBe("It has transactions, so it can only be archived.");
+    const shelved = structuredClone(x);
+    accountById(shelved, "bank")!.archived = "2026-12-20";
+    expect(deleteProblem(shelved, "bank")).toBe("It has transactions, so it stays in the archive.");
     addAccount(x, account({ id: "new" }));
     expect([archiveProblem(x, "new"), deleteProblem(x, "new")]).toEqual(["", ""]);
   });

@@ -1,5 +1,5 @@
 /**
- * Reading accounts and moves: Daily's list, filters and totals, a move's words, and what splits
+ * Reading accounts and moves: the transactions listed, their filters and totals, a move's words, and what splits
  * and deals add up to. Totals across currencies convert at the latest rate on record; anything
  * with no rate yet is left out and counted in `missing`, so the screen can say so rather than
  * show a made-up number.
@@ -7,6 +7,7 @@
 
 import { accountById, accountName, isEveryday, sideMinor } from "@/lib/accounts";
 import { assetById, assetGain, assetIdOf, assetState, assetsOf } from "@/lib/assets";
+import { costTarget } from "@/lib/collections";
 import { type Booking, type SplitCache, moveBookings } from "@/lib/bookings";
 import { dealIdOf, isEntry } from "@/lib/deals";
 import {
@@ -78,7 +79,9 @@ export function splitsOwing(state: AppState, rates: Rates | null): { owed: numbe
 export type LoanTotals = {
   owedToYou: number;
   youOwe: number;
+  /** Loans and debts only. */
   overdue: number;
+  overdueInvested: number;
   putIn: number;
   returns: number;
   worth: number;
@@ -87,15 +90,17 @@ export type LoanTotals = {
 
 /**
  * The Finances band over the live loans, in minor units of `to`: what you are owed and owe, how
- * many loans are overdue on `asOf`, and what investments put in, returned (interest received)
- * and are worth now (everything still owed on them). A loan with no rate to `to` is left out
- * and counted in `missing`; a pawn debt closed by its asset's loss is owed no more.
+ * many loans and how many investments are overdue on `asOf`, and what investments put in, returned
+ * (interest received) and are worth now (everything still owed on them). A loan with no rate to
+ * `to` is left out of the sums and counted in `missing`, but still counted when overdue; a pawn
+ * debt closed by its asset's loss is owed no more.
  */
 export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: string): LoanTotals {
   const out: LoanTotals = {
     owedToYou: 0,
     youOwe: 0,
     overdue: 0,
+    overdueInvested: 0,
     putIn: 0,
     returns: 0,
     worth: 0,
@@ -104,13 +109,13 @@ export function loanTotals(loans: Loan[], rates: Rates | null, to: Cur, asOf: st
   for (const l of live(loans)) {
     if (l.closed !== undefined) continue;
     const st = loanState(l, asOf);
+    if (st.overdueCount > 0) out[l.kind === "invested" ? "overdueInvested" : "overdue"]++;
     const conv = (v: number) => convertMinor(rates, v, l.currency, to);
     const owed = conv(owedNow(st));
     if (Number.isNaN(owed)) {
       out.missing++;
       continue;
     }
-    if (l.kind !== "invested" && st.overdueCount > 0) out.overdue++;
     if (l.kind === "lent") out.owedToYou += owed;
     else if (l.kind === "borrowed") out.youOwe += owed;
     else {
@@ -250,8 +255,8 @@ function matchesPlace(m: Move, f: MoveFilter): boolean {
 function matchesText(s: AppState, m: Move, lines: Booking[], q: string): boolean {
   const names = [m.from, m.to].filter(Boolean).map((id) => accountName(s, id));
   const categories = lines.map((b) => b.category || UNCATEGORISED);
-  const upkeepOf = assetById(s, m.asset)?.name ?? "";
-  const words = [moveTitle(s, m), m.notes, upkeepOf, ...categories, ...names];
+  const costOf = costTarget(s, m.asset)?.name ?? "";
+  const words = [moveTitle(s, m), m.notes, costOf, ...categories, ...names];
   return words.join(" ").toLowerCase().includes(q);
 }
 

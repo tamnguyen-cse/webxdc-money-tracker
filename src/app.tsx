@@ -6,13 +6,17 @@ import { AssetEditor } from "@/components/asset-editor";
 import { AssetEntryEditor } from "@/components/asset-entry-sheet";
 import { AssetPricePane } from "@/components/asset-price";
 import { AssetView } from "@/components/asset-view";
+import { AssetsView } from "@/components/assets-view";
+import { CollectionAssetsPane, CollectionEditor } from "@/components/collection-editor";
+import { CollectionView } from "@/components/collection-view";
 import { CompletePane } from "@/components/complete-split";
 import { DailyView } from "@/components/daily-view";
 import { ExpenseEditor } from "@/components/expense-sheet";
 import { FinancesView } from "@/components/finances-view";
 import { GroupEditor, GroupView } from "@/components/group-sheets";
-import { ChartIcon, HandCoinsIcon, PeopleIcon, WalletIcon } from "@/components/icons";
+import { ChartIcon, HandCoinsIcon, KeyIcon, PeopleIcon, WalletIcon } from "@/components/icons";
 import { InfoSheets } from "@/components/info-sheets";
+import { LedgerView } from "@/components/ledger-view";
 import { LoanEditor } from "@/components/loan-editor";
 import { LoanEntryEditor } from "@/components/loan-entry-sheet";
 import { LoanView } from "@/components/loan-view";
@@ -45,12 +49,13 @@ import {
   useWarmToasts,
 } from "@/ui";
 
-type Tab = "daily" | "finances" | "splits" | "summary";
+type Tab = "daily" | "finances" | "assets" | "splits" | "summary";
 
 /* Settings is the gear in the title bar, not a tab. */
 const TABS: readonly { value: Tab; label: string; icon: ReactNode }[] = [
   { value: "daily", label: "Daily", icon: <WalletIcon /> },
   { value: "finances", label: "Finances", icon: <HandCoinsIcon /> },
+  { value: "assets", label: "Assets", icon: <KeyIcon /> },
   { value: "splits", label: "Splits", icon: <PeopleIcon /> },
   { value: "summary", label: "Summary", icon: <ChartIcon /> },
 ];
@@ -157,13 +162,19 @@ function Layer({ page, nav, children }: { page: PageKind; nav: Nav; children: Re
   return <div className={top && top !== page ? "invisible" : "contents"}>{children}</div>;
 }
 
-/* Pages before forms, so a form opens over its page; the account page first, then the asset's, as
-   a transaction's or a deal's page opens over them. */
+/* Pages before forms, so a form opens over its page; All transactions first, then the account's, a
+   group's and the asset's, as a transaction's or a deal's page opens over them. */
 function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return (
     <>
+      <Layer page="ledger" nav={nav}>
+        <LedgerView ctx={ctx} nav={nav} />
+      </Layer>
       <Layer page="account" nav={nav}>
         <AccountView ctx={ctx} nav={nav} />
+      </Layer>
+      <Layer page="collection" nav={nav}>
+        <CollectionView ctx={ctx} nav={nav} />
       </Layer>
       <Layer page="asset" nav={nav}>
         <AssetView ctx={ctx} nav={nav} />
@@ -178,12 +189,14 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
         <LoanView ctx={ctx} nav={nav} />
       </Layer>
       <AccountEditor ctx={ctx} nav={nav} />
+      <CollectionEditor ctx={ctx} nav={nav} />
       <AssetEditor ctx={ctx} nav={nav} />
       <MoveEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />
       <LoanEditor ctx={ctx} nav={nav} />
       <AssetEntryEditor ctx={ctx} nav={nav} />
       <AssetPricePane ctx={ctx} nav={nav} />
+      <CollectionAssetsPane ctx={ctx} nav={nav} />
       <SetBalancePane ctx={ctx} nav={nav} />
       <ExpenseEditor ctx={ctx} nav={nav} />
       <CompletePane ctx={ctx} nav={nav} />
@@ -196,6 +209,7 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
 const VIEWS: Record<Tab, (props: { ctx: Ctx }) => ReactNode> = {
   daily: DailyView,
   finances: FinancesView,
+  assets: AssetsView,
   splits: SplitsView,
   summary: SummaryView,
 };

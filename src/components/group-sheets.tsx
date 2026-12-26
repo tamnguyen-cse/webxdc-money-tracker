@@ -204,7 +204,7 @@ export async function runDeleteGroup(ctx: Ctx, g: Group, onDone?: () => void): P
   const sure = await confirmDelete({
     name: g.name,
     canArchive: false,
-    ...(kept ? { detail: "Its transaction stays in Daily." } : {}),
+    ...(kept ? { detail: "Its transaction stays in All transactions." } : {}),
   });
   if (!sure) return;
   onDone?.();

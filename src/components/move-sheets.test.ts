@@ -157,7 +157,13 @@ describe("an asset's transactions", () => {
     const s = state({ accounts: owned });
     expect(crumbOf(s, { asset: "bike", account: "bank" })).toBe("Bike");
     expect(crumbOf(s, { account: "bank" })).toBe("bank");
-    expect(crumbOf(s, {})).toBe("Daily");
+    expect(crumbOf(s, {})).toBe("Summary");
+    expect(crumbOf(s, {}, "Daily")).toBe("Daily");
+    expect(crumbOf(s, {}, "Finances")).toBe("Finances");
+    expect(crumbOf(s, { ledger: true })).toBe("All transactions");
+    expect(crumbOf(s, { ledger: true, asset: "bike" })).toBe("Bike");
+    const cam = account({ id: "cam", name: "Cameras", type: "collection" });
+    expect(crumbOf(state({ accounts: [cam] }), { collection: "cam" })).toBe("Cameras");
   });
 });
 
@@ -177,6 +183,13 @@ describe("an asset's figures on the page", () => {
     expect(out).toContain("In JPY ¥8,000");
     expect(out).not.toContain(FOLLOWS);
     expect(page([{ ...upkeep, asset: "bike", toAmount: undefined }])).not.toContain("In EUR");
+  });
+
+  it("names the group a cost is shared by", () => {
+    const cam = account({ id: "cam", name: "Cameras", type: "collection", currency: "JPY" });
+    const out = page([{ ...upkeep, asset: "cam" }], [...owned, cam]);
+    expect(out).toContain("Group Cameras");
+    expect(out).toContain("In JPY ¥8,000");
   });
 
   it("says that upkeep's asset is gone, and that a missing account stops an edit", () => {

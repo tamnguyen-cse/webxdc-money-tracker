@@ -442,3 +442,32 @@ describe("the Finances band", () => {
     });
   });
 });
+
+it("counts an overdue investment apart from overdue loans", () => {
+  const s = full();
+  s.accounts.push({ ...bike("investment"), id: "inv", currency: "EUR" });
+  writeEntry(s, "inv", { ...lend, id: "i1" }, { account: "bank", amount: 2000 });
+  const before = loanTotals(dealsOf(full()), { USD: 1.25 }, "EUR", "2026-12-26");
+  const t = loanTotals(dealsOf(s), { USD: 1.25 }, "EUR", "2026-12-26");
+  expect(before).toMatchObject({ overdueInvested: 0 });
+  expect(t).toMatchObject({ overdue: before.overdue, overdueInvested: 1 });
+});
+
+it("finds a shared cost by its group's name", () => {
+  const s = state({
+    accounts: [
+      account({ id: "bank" }),
+      account({ id: "cam", name: "Cameras", type: "collection" }),
+    ],
+    moves: [
+      move({ id: "film", from: "bank", asset: "cam", name: "Film" }),
+      move({ id: "bus", from: "bank", name: "Bus" }),
+    ],
+  });
+  expect(dailyMoves(s, { ...NO_FILTER, q: "cameras" }).map((m) => m.id)).toEqual(["film"]);
+});
+
+it("counts an overdue deal that has no exchange rate, though its money is left out", () => {
+  const t = loanTotals(dealsOf(full()), null, "EUR", "2026-12-26");
+  expect(t).toMatchObject({ overdue: 1, missing: 1, owedToYou: 300 });
+});

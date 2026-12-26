@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { assetPageId, fromPage, topPage } from "@/lib/nav";
+import { assetPageId, collectionPageId, fromPage, ledgerOpen, topPage, underOf } from "@/lib/nav";
 
 describe("fromPage", () => {
   it("goes back to the account page when the deal is left", () => {
@@ -43,6 +43,38 @@ describe("fromPage", () => {
   });
 });
 
+describe("All transactions", () => {
+  it("is returned to, through an asset opened from it", () => {
+    const under = { ledger: true, asset: "x" } as const;
+    expect(fromPage(null, under)).toEqual({ kind: "asset", id: "x", ledger: true });
+    expect(fromPage(null, { ledger: true })).toEqual({ kind: "ledger" });
+    expect(fromPage({ kind: "loan", id: "d" }, { ledger: true })).toEqual({
+      kind: "loan",
+      id: "d",
+      ledger: true,
+    });
+  });
+
+  it("stays open under what it opened", () => {
+    expect(ledgerOpen({ kind: "ledger" })).toBe(true);
+    expect(ledgerOpen({ kind: "move", id: "m", ledger: true })).toBe(true);
+    expect(ledgerOpen({ kind: "move", id: "m" })).toBe(false);
+    expect(ledgerOpen(null)).toBe(false);
+    expect(topPage({ kind: "ledger" })).toBe("ledger");
+  });
+});
+
+describe("underOf", () => {
+  it("reads the pages a record was opened from", () => {
+    expect(underOf({ kind: "move", id: "m", account: "a", ledger: true })).toStrictEqual({
+      account: "a",
+      ledger: true,
+    });
+    expect(underOf({ kind: "asset", id: "x" })).toStrictEqual({});
+    expect(underOf(null)).toStrictEqual({});
+  });
+});
+
 describe("assetPageId", () => {
   it("keeps the asset's page under its panes and what it opened", () => {
     expect(assetPageId({ kind: "asset", id: "x" })).toBe("x");
@@ -68,5 +100,28 @@ describe("topPage", () => {
 
   it("is none for Settings' panes or when nothing is open", () => {
     expect([topPage({ kind: "help" }), topPage(null)]).toEqual([null, null]);
+  });
+});
+
+describe("a group's page", () => {
+  it("is returned to, through an asset opened from it", () => {
+    expect(fromPage(null, { collection: "cam", asset: "x" })).toEqual({
+      kind: "asset",
+      id: "x",
+      collection: "cam",
+    });
+    expect(fromPage(null, { collection: "cam" })).toEqual({ kind: "collection", id: "cam" });
+    expect(underOf({ kind: "move", id: "m", collection: "cam" })).toEqual({ collection: "cam" });
+  });
+
+  it("stays under its own panes and what it opened", () => {
+    expect(collectionPageId({ kind: "collection", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "collection-edit", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "collection-assets", id: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "asset", id: "x", collection: "cam" })).toBe("cam");
+    expect(collectionPageId({ kind: "asset", id: "x" })).toBeNull();
+    expect(collectionPageId(null)).toBeNull();
+    expect(topPage({ kind: "collection-assets", id: "cam" })).toBe("collection");
+    expect(topPage({ kind: "collection-edit", id: "cam" })).toBe("editor");
   });
 });

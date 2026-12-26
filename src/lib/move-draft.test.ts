@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest";
 import { account, move, state } from "@/lib/fixtures";
 import {
   type MoveDraft,
+  arrivingCur,
   contentOf,
   draftMove,
   goneProblem,
   hasUnarrived,
   isEditable,
+  moveDraftErrors,
   moveDraftOf,
   moveDraftProblem,
   newMoveDraft,
@@ -585,5 +587,21 @@ describe("a second amount typed for another type", () => {
     const again = edit(back, { kind: "spend" });
     expect(again).toMatchObject({ asset: "gold", arrives: "", arrivesSet: false });
     expect(moveDraftProblem(s, { ...again, name: "x" })).toBe("Type the amount in JPY.");
+  });
+});
+
+it("takes a cost shared by a group, in the group's currency", () => {
+  const cam = account({ id: "cam", type: "collection", currency: "USD" });
+  const x = { ...s, accounts: [...s.accounts, cam] };
+  const film = newMoveDraft(x, { kind: "spend", asset: "cam" }, null);
+  const spend = { ...typed(film, "30"), name: "Film" };
+  expect(arrivingCur(x, spend)).toBe("USD");
+  expect(moveDraftErrors(x, { ...spend, arrives: "" })).toEqual({
+    arrives: "Type the amount in USD.",
+  });
+  expect(draftMove(x, { ...spend, arrives: "33" }, "m")).toMatchObject({
+    asset: "cam",
+    amount: 30,
+    toAmount: 33,
   });
 });

@@ -2,9 +2,10 @@ import { Fragment, type ReactNode } from "react";
 
 import { runDeleteEntry } from "@/components/loan-entry-sheet";
 import { ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
+import { crumbOf } from "@/components/move-sheets";
 import { askRemoval } from "@/components/remove";
 import { Banner, EntryList, Hint, MainButton, NotesBlock } from "@/components/ui";
-import { accountById, accountName, archiveAccount } from "@/lib/accounts";
+import { accountById, archiveAccount } from "@/lib/accounts";
 import { assetById } from "@/lib/assets";
 import { balanceChange } from "@/lib/deal-draft";
 import {
@@ -30,7 +31,7 @@ import {
   today,
 } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, type Under, carried } from "@/lib/nav";
+import { type Ctx, type Nav, type Under, carried, underOf } from "@/lib/nav";
 import { inMessenger, shareText } from "@/lib/webxdc";
 import { BlockTitle, type Colour, type PageAction, Pill, RecordPage, Row, Rows, tell } from "@/ui";
 
@@ -90,12 +91,6 @@ export function dealStatus(loan: Loan, st: LoanState): { text: string; colour: C
 export function pawnWords(s: AppState, loan: Loan): string {
   if (!loan.pawnOf) return "";
   return `pawn of ${assetById(s, loan.pawnOf)?.name ?? "a removed asset"}`;
-}
-
-/** The page that leaving a deal returns to. */
-export function dealCrumb(s: AppState, under: Under): string {
-  const page = under.asset ?? under.account;
-  return page ? accountName(s, page) : "Finances";
 }
 
 /** "12%/yr · monthly", and "· compounds yearly" when interest compounds. */
@@ -394,7 +389,9 @@ function LoanPage({ ctx, loan, crumb }: { ctx: Ctx; loan: Loan; crumb: string })
 export function LoanView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const loan = dealById(ctx.data, loanPageId(nav));
   const onDeal = nav?.kind === "loan" || nav?.kind === "loan-edit" || nav?.kind === "loan-entry";
-  const under: Under = onDeal ? nav : {};
+  const under: Under = onDeal ? underOf(nav) : {};
   if (!loan) return null;
-  return <LoanPage ctx={carried(ctx, under)} loan={loan} crumb={dealCrumb(ctx.data, under)} />;
+  return (
+    <LoanPage ctx={carried(ctx, under)} loan={loan} crumb={crumbOf(ctx.data, under, "Finances")} />
+  );
 }

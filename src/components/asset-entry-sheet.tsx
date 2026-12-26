@@ -27,12 +27,13 @@ import {
   sideResult,
   startAccount,
 } from "@/lib/deal-draft";
+import { endDeleteProblem } from "@/lib/collections";
 import { type EntrySide, isUnredeemed } from "@/lib/deals";
 import { type Account, type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
 import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
 import { moneyMinor } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, fromPage, useLatest } from "@/lib/nav";
-import { FormDialog, Rows, confirmDelete } from "@/ui";
+import { type Ctx, type Nav, fromPage, underOf, useLatest } from "@/lib/nav";
+import { FormDialog, Rows, confirmDelete, tell } from "@/ui";
 
 type EntryKind = AssetEntry["kind"];
 type EntryNav = Extract<Nav, { kind: "asset-entry" }>;
@@ -88,12 +89,15 @@ export function entryDeleteDetail(s: AppState, id: string, asOf: string): string
   return `${moved}It goes back to ${pawned ? "Pawned" : "Owning"}${again}.`;
 }
 
-/** Deletes an asset's sale or loss once confirmed. */
+/** Deletes an asset's sale or loss once confirmed, unless its group is archived. */
 export async function runDeleteEnd(ctx: Ctx, a: Account): Promise<void> {
   const kind = endOf(ctx.data, a.id)?.kind;
   if (kind !== "sell" && kind !== "lose") return;
+  const name = `${NAME[kind]} of ${a.name}`;
+  const problem = endDeleteProblem(ctx.data, a.id);
+  if (problem) return tell(`“${name}” can’t be deleted`, problem);
   const sure = await confirmDelete({
-    name: `${NAME[kind]} of ${a.name}`,
+    name,
     canArchive: false,
     detail: entryDeleteDetail(ctx.data, a.id, today()),
   });
@@ -283,7 +287,7 @@ export function AssetEntryEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     value,
   );
   const leave = () =>
-    ctx.go(fromPage(asset ? { kind: "asset", id: asset.id } : null, accountUnder(value)));
+    ctx.go(fromPage(asset ? { kind: "asset", id: asset.id } : null, underOf(value)));
 
   const save = () => {
     setTried(true);

@@ -1,8 +1,10 @@
 import { useState } from "react";
 
+import { NewCollectionPane } from "@/components/collection-editor";
 import { AccountRows } from "@/components/loan-sheets";
 import { CurrencyRow, MoneyFields } from "@/components/money-fields";
-import { ColourField, DateRow, Hint, TextRow } from "@/components/ui";
+import { SEARCH_GROUPS, collectionOptions } from "@/components/pickers";
+import { ColourField, DateRow, Hint, SelectRow, TextRow } from "@/components/ui";
 import { accountById, addAccount } from "@/lib/accounts";
 import { type AssetEntry, assetById, assetEntryProblem, writeAssetEntry } from "@/lib/assets";
 import {
@@ -16,7 +18,7 @@ import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { type Account, type AppState, keepExpr, keepOrig, today, uid } from "@/lib/model";
 import { type MoneyDraft, autoRate, moneyDraft, moneyResult } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, fromPage } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, underOf } from "@/lib/nav";
 import { type Colour, EditorPage, Rows, TitleField } from "@/ui";
 
 /** The choice of no account for a buy. */
@@ -26,6 +28,8 @@ export const CHOOSE_PAYER = `Choose an account, or ${ALREADY_OWNED}.`;
 type AssetDraft = {
   name: string;
   purpose: string;
+  /** The id of its group, "" for none; kept when that group is not on this device. */
+  collection: string;
   color: Colour;
   currency: Cur;
   /** Set once the user picked a currency, so the account no longer sets it. */
@@ -36,12 +40,19 @@ type AssetDraft = {
   side: SideDraft;
 };
 
-export function assetDraft(s: AppState, a: Account | undefined, rates: Ctx["rates"]): AssetDraft {
+/** `collection` is the group a new asset is added from. */
+export function assetDraft(
+  s: AppState,
+  a: Account | undefined,
+  rates: Ctx["rates"],
+  collection = "",
+): AssetDraft {
   const account = a ? "" : startAccount(s);
   const currency = a?.currency ?? accountById(s, account)?.currency ?? s.settings.currency;
   return {
     name: a?.name ?? "",
     purpose: a?.purpose ?? "",
+    collection: a ? (a.collection ?? "") : collection,
     color: a?.color ?? "brown",
     currency,
     currencySet: !!a,
@@ -93,11 +104,26 @@ const fieldsOf = (d: AssetDraft) => ({
 export function addAsset(s: AppState, id: string, d: AssetDraft, rates: Ctx["rates"]): void {
   const m = moneyResult(d.money, d.currency);
   const { side } = sideResult(s, d.side, sideInput(d, rates));
-  addAccount(s, { id, type: "asset", currency: d.currency, ...fieldsOf(d) });
+  addAccount(s, {
+    id,
+    type: "asset",
+    currency: d.currency,
+    ...fieldsOf(d),
+    ...(d.collection ? { collection: d.collection } : {}),
+  });
   const buy: AssetEntry = { kind: "buy", date: d.date, amount: m.amount, side, notes: "" };
   keepOrig(buy, m.orig);
   keepExpr(buy, m.expr);
   writeAssetEntry(s, id, buy);
+}
+
+/** Writes a draft that has no problem over an asset; its buy and currency stay. */
+export function editAsset(s: AppState, id: string, d: AssetDraft): void {
+  const a = assetById(s, id);
+  if (!a) return;
+  Object.assign(a, fieldsOf(d));
+  if (d.collection) a.collection = d.collection;
+  else delete a.collection;
 }
 
 type FieldsProps = {
@@ -151,6 +177,38 @@ function BuyRows({ ctx, draft, set, errors }: FieldsProps) {
   );
 }
 
+/* Its group, and a way to make one without leaving the page. */
+function GroupRows({ ctx, draft, set }: FieldsProps) {
+  const [making, setMaking] = useState(false);
+  return (
+    <>
+      <SelectRow
+        label="Group"
+        value={draft.collection}
+        onChange={(collection) => set({ collection })}
+        options={collectionOptions(ctx.data, draft.collection)}
+        search={SEARCH_GROUPS}
+      />
+      <div className="flex justify-end border-b border-black/5 py-1.5 dark:border-white/10">
+        <button
+          type="button"
+          onClick={() => setMaking(true)}
+          className="h-10 rounded-xl bg-current/8 px-4 text-sm font-medium"
+        >
+          + New group
+        </button>
+      </div>
+      <NewCollectionPane
+        ctx={ctx}
+        open={making}
+        currency={draft.currency}
+        onClose={() => setMaking(false)}
+        onMade={(collection) => set({ collection })}
+      />
+    </>
+  );
+}
+
 function AssetFields(props: FieldsProps & { original: Account | undefined }) {
   const { draft, set, original, errors } = props;
   return (
@@ -173,6 +231,7 @@ function AssetFields(props: FieldsProps & { original: Account | undefined }) {
           value={draft.purpose}
           onChange={(purpose) => set({ purpose })}
         />
+        <GroupRows {...props} />
       </Rows>
       <Hint>
         {original
@@ -190,12 +249,12 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const { id } = nav;
   const original = assetById(ctx.data, id ?? undefined);
   // the draft as opened: rates arriving later must not make an untouched one dirty
-  const [opened] = useState(() => assetDraft(ctx.data, original, ctx.rates));
+  const [opened] = useState(() => assetDraft(ctx.data, original, ctx.rates, nav.collection));
   const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
   const errors = assetErrors(ctx.data, draft, !id, ctx.rates);
-  const leave = () => ctx.go(fromPage(id ? { kind: "asset", id } : null, accountUnder(nav)));
+  const leave = () => ctx.go(fromPage(id ? { kind: "asset", id } : null, underOf(nav)));
 
   const save = () => {
     setTried(true);
@@ -203,8 +262,7 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
     if (!id || dirty) {
       ctx.change((s) => {
         if (!id) return addAsset(s, uid(), draft, ctx.rates);
-        const a = assetById(s, id);
-        if (a) Object.assign(a, fieldsOf(draft));
+        editAsset(s, id, draft);
       });
       ctx.notify(id ? "Asset saved" : "Asset added");
     }
@@ -213,7 +271,7 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
 
   return (
     <EditorPage
-      crumb={id ? "Finances / Edit" : "Finances / New"}
+      crumb={id ? "Assets / Edit" : "Assets / New"}
       dirty={dirty}
       onSave={save}
       onClose={leave}
@@ -229,7 +287,7 @@ function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   );
 }
 
-/** Adds an asset with its buy, or edits an asset's name, colour and purpose. */
+/** Adds an asset with its buy, or edits an asset's name, colour, purpose and group. */
 export function AssetEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return nav?.kind === "asset-edit" ? <AssetEditorPage ctx={ctx} nav={nav} /> : null;
 }

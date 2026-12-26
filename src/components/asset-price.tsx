@@ -6,7 +6,7 @@ import { assetById } from "@/lib/assets";
 import { type Errors, errorsOf, firstError } from "@/lib/errors";
 import { type Account, type AppState, today } from "@/lib/model";
 import { type Cur, calcInvalid, readCalc, roundCur } from "@/lib/money";
-import { type Ctx, type Nav, accountUnder, fromPage, useLatest } from "@/lib/nav";
+import { type Ctx, type Nav, fromPage, underOf, useLatest } from "@/lib/nav";
 import { FormDialog, Rows } from "@/ui";
 
 type PriceDraft = { text: string; date: string };
@@ -64,7 +64,7 @@ export function AssetPricePane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const errors = a ? priceErrors(draft, a.currency, today()) : {};
   const shown = tried ? errors : {};
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);
-  const leave = () => ctx.go(fromPage(a ? { kind: "asset", id: a.id } : null, accountUnder(value)));
+  const leave = () => ctx.go(fromPage(a ? { kind: "asset", id: a.id } : null, underOf(value)));
 
   const save = () => {
     setTried(true);
