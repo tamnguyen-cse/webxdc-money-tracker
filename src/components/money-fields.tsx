@@ -33,14 +33,15 @@ export function CurrencyRow({
 }: {
   value: Cur;
   locked?: boolean;
-  onChange: (cur: Cur) => void;
+  /** Left out when it is locked. */
+  onChange?: (cur: Cur) => void;
 }) {
   if (locked) return <Row label="Currency">{curLabel(value)}</Row>;
   return (
     <SelectRow
       label="Currency"
       value={value}
-      onChange={(v) => onChange(v as Cur)}
+      onChange={(v) => onChange?.(v as Cur)}
       options={curOptions(value)}
       search={SEARCH_CURRENCIES}
     />

@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 
-import { addAsset, assetDraft, assetProblem, editAsset } from "@/components/asset-editor";
+import {
+  addAsset,
+  assetDraft,
+  assetProblem,
+  editAsset,
+  withGroup,
+} from "@/components/asset-editor";
 import { balanceOf } from "@/lib/accounts";
 import { assetById, buyOf } from "@/lib/assets";
 import { account, state } from "@/lib/fixtures";
@@ -69,11 +75,23 @@ it("keeps a group that is not on this device, and drops one set to None", () => 
   expect(assetById(s, "x")).not.toHaveProperty("collection");
 });
 
-it("starts a new asset in the group it is added from", () => {
+const cam = account({ id: "cam", name: "Cameras", type: "collection", currency: "USD" });
+
+it("starts a new asset in the group it is added from, in the group's currency", () => {
   const s = setup();
+  s.accounts.push(cam);
   const d = assetDraft(s, undefined, "cam");
+  expect(d).toMatchObject({ collection: "cam", currency: "USD", currencySet: true });
   addAsset(s, "x", { ...d, name: "Leica", amount: "1000" }, null);
-  expect(assetById(s, "x")?.collection).toBe("cam");
+  expect(assetById(s, "x")).toMatchObject({ collection: "cam", currency: "USD" });
   addAsset(s, "y", { ...assetDraft(s, undefined), name: "Bike" }, null);
   expect(assetById(s, "y")).not.toHaveProperty("collection");
+});
+
+it("takes the currency of a group once one is chosen for a new asset", () => {
+  const s = setup();
+  s.accounts.push(cam);
+  expect(withGroup(s, "cam")).toEqual({ collection: "cam", currency: "USD", currencySet: true });
+  expect(withGroup(s, "")).toEqual({ collection: "" });
+  expect(withGroup(s, "gone")).toEqual({ collection: "gone" });
 });

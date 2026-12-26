@@ -17,7 +17,7 @@ import {
   upkeepOf,
 } from "@/lib/assets";
 import { type Account, type AppState, plural, today } from "@/lib/model";
-import { type Cur, type Rates, convertMinor, minor } from "@/lib/money";
+import { minor } from "@/lib/money";
 
 export const collectionsOf = (s: AppState): Account[] =>
   s.accounts.filter((a) => a.type === "collection");
@@ -56,29 +56,27 @@ export type CollectionState = {
   result: number | null;
   /** Owned assets with no market price. */
   unpriced: number;
-  /** Assets with no rate, or no buy here. */
-  missing: number;
+  /** Left out: assets in another currency, from earlier data or by sync. */
+  foreign: number;
+  /** Left out: the other assets whose buy has not arrived. */
+  unarrived: number;
 };
 
 const isEnded = (st: AssetState): boolean => st.status === "sold" || st.status === "lost";
 
-/* One asset in the group's currency; null when it cannot be counted. Whole amounts are converted,
-   and the gain is their difference, so the figures add up. */
+/* One asset's figures; null without its buy. */
 type Part = { ended: boolean; cost: number; gotBack: number; price: number | null };
 
-function partOf(a: Account, st: AssetState, rates: Rates | null, to: Cur): Part | null {
+function partOf(a: Account, st: AssetState): Part | null {
   if (st.buy === null) return null;
-  const conv = (v: number) => convertMinor(rates, v, a.currency, to);
-  const own = st.buy + st.upkeep;
-  const cost = conv(own);
-  if (Number.isNaN(cost)) return null;
+  const cost = st.buy + st.upkeep;
   const ended = isEnded(st);
   return {
     ended,
     cost,
     /* Its result plus its cost: a sale's price, or the pawn money kept on one not redeemed. */
-    gotBack: ended ? conv((st.result ?? 0) + own) : 0,
-    price: ended || !a.market ? null : conv(minor(a.market.price, a.currency)),
+    gotBack: ended ? (st.result ?? 0) + cost : 0,
+    price: ended || !a.market ? null : minor(a.market.price, a.currency),
   };
 }
 
@@ -86,16 +84,10 @@ const sumOf = (parts: Part[], value: (p: Part) => number): number =>
   parts.reduce((total, p) => total + value(p), 0);
 
 /** What a group cost, brought back and may still bring, on `asOf`. */
-export function collectionState(
-  s: AppState,
-  c: Account,
-  rates: Rates | null,
-  asOf: string,
-): CollectionState {
+export function collectionState(s: AppState, c: Account, asOf: string): CollectionState {
   const members = membersOf(s, c.id).map((a) => ({ a, st: assetState(s, a, asOf) }));
-  const parts = members
-    .map(({ a, st }) => partOf(a, st, rates, c.currency))
-    .filter((p) => p !== null);
+  const own = members.filter(({ a }) => a.currency === c.currency);
+  const parts = own.map(({ a, st }) => partOf(a, st)).filter((p) => p !== null);
   const ended = parts.filter((p) => p.ended);
   const kept = parts.filter((p) => !p.ended);
   const priced = kept.filter((p) => p.price !== null);
@@ -126,7 +118,8 @@ export function collectionState(
     ifAllSold: priced.length ? estimate : null,
     result: !owned && ended.length ? gotBack - spent : null,
     unpriced: kept.length - priced.length,
-    missing: members.length - parts.length,
+    foreign: members.length - own.length,
+    unarrived: own.length - parts.length,
   };
 }
 
@@ -145,14 +138,18 @@ export function endDeleteProblem(s: AppState, assetId: string): string {
   return c?.archived ? `Its group “${c.name}” is archived. Restore the group first.` : "";
 }
 
-/** Puts assets in the group, out of the one they were in, and takes others out of it. */
+/**
+ * Puts assets in the group, out of the one they were in, and takes others out of it. One in
+ * another currency is not put in.
+ */
 export function setMembers(
   s: AppState,
   id: string,
   change: { add: string[]; remove: string[] },
 ): void {
+  const cur = collectionById(s, id)?.currency;
   for (const a of assetsOf(s)) {
-    const joins = change.add.includes(a.id) && a.collection !== id;
+    const joins = change.add.includes(a.id) && a.collection !== id && a.currency === cur;
     const leaves = change.remove.includes(a.id) && a.collection === id;
     if (!joins && !leaves) continue;
     if (joins) a.collection = id;

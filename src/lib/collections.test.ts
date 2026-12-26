@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { currencyLocked } from "@/lib/accounts";
 import { assetById, assetsOf, writeAssetEntry } from "@/lib/assets";
 import {
   collectionArchiveProblem,
@@ -15,7 +16,6 @@ import {
 import { writeDeal, writeEntry } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import { type Account, type AppState, today } from "@/lib/model";
-import type { Rates } from "@/lib/money";
 
 const DAY = "2026-12-24";
 const NONE = { account: "", amount: 0 };
@@ -74,7 +74,7 @@ function changed(edit: (s: AppState) => void): AppState {
   edit(s);
   return s;
 }
-const read = (s: AppState, rates: Rates | null = null) => collectionState(s, cam, rates, DAY);
+const read = (s: AppState) => collectionState(s, cam, DAY);
 const unprice = (s: AppState, id: string) => delete assetById(s, id)!.market;
 
 describe("a group's figures", () => {
@@ -92,7 +92,8 @@ describe("a group's figures", () => {
       ifAllSold: 22000,
       result: null,
       unpriced: 0,
-      missing: 0,
+      foreign: 0,
+      unarrived: 0,
     });
   });
 
@@ -134,15 +135,14 @@ describe("a group's figures", () => {
 const dollars = () => changed((s) => buy(s, "u", { price: 500, currency: "USD" }));
 
 describe("what cannot be added up", () => {
-  it("leaves out an asset with no rate, and says so", () => {
-    expect(read(dollars())).toMatchObject({ owned: 3, missing: 1, unpriced: 0, spent: 438000 });
-  });
-
-  it("converts an asset in another currency", () => {
-    expect(read(dollars(), { USD: 2 })).toMatchObject({
-      missing: 0,
-      spent: 463000,
-      stillOwned: 320000,
+  it("leaves out an asset in another currency, from earlier data, and says so", () => {
+    expect(read(dollars())).toMatchObject({
+      owned: 3,
+      foreign: 1,
+      unarrived: 0,
+      unpriced: 0,
+      spent: 438000,
+      stillOwned: 295000,
     });
   });
 
@@ -150,14 +150,20 @@ describe("what cannot be added up", () => {
     const noBuy = changed((s) => {
       s.moves = s.moves.filter((m) => m.id !== "buy-a");
     });
-    expect(read(noBuy)).toMatchObject({ sold: 2, missing: 1, spent: 333000, gotBack: 20000 });
+    expect(read(noBuy)).toMatchObject({
+      sold: 2,
+      unarrived: 1,
+      foreign: 0,
+      spent: 333000,
+      gotBack: 20000,
+    });
   });
 
   it("has no result from sales it cannot count", () => {
     const s = state({ accounts: [account({ id: "bank" }), cam] });
     buy(s, "u", { price: 500, currency: "USD" });
     sell(s, "u", 700);
-    expect(read(s)).toMatchObject({ sold: 1, missing: 1, gain: null, result: null });
+    expect(read(s)).toMatchObject({ sold: 1, foreign: 1, gain: null, result: null });
   });
 });
 
@@ -237,4 +243,23 @@ it("finds the group of an asset and what a cost is booked on", () => {
   expect(collectionOf(s, assetById(s, "x")!)).toBeUndefined();
   expect([costTarget(s, "cam")?.id, costTarget(s, "a")?.id]).toEqual(["cam", "a"]);
   expect([costTarget(s, "bank"), costTarget(s, undefined)]).toEqual([undefined, undefined]);
+});
+
+it("fixes a group's currency once it has an asset or a shared cost", () => {
+  const s = state({ accounts: [account({ id: "bank" }), structuredClone(cam)] });
+  expect(currencyLocked(s, "cam")).toBe(false);
+  buy(s, "x", { price: 1 });
+  expect(currencyLocked(s, "cam")).toBe(true);
+  s.accounts = s.accounts.filter((a) => a.id !== "x");
+  s.moves = [move({ id: "film", from: "bank", asset: "cam" })];
+  expect(currencyLocked(s, "cam")).toBe(true);
+});
+
+it("takes in only assets in the group's currency, and lets any other go", () => {
+  const s = dollars();
+  buy(s, "v", { price: 1, currency: "USD", collection: undefined });
+  setMembers(s, "cam", { add: ["v"], remove: [] });
+  expect(assetById(s, "v")!.collection).toBeUndefined();
+  setMembers(s, "cam", { add: [], remove: ["u"] });
+  expect(assetById(s, "u")).not.toHaveProperty("collection");
 });

@@ -7,6 +7,7 @@ import { SEARCH_GROUPS, collectionOptions } from "@/components/pickers";
 import { ColourField, DateRow, Hint, SelectRow, TextRow } from "@/components/ui";
 import { accountById, addAccount } from "@/lib/accounts";
 import { type AssetEntry, assetById, assetEntryProblem, writeAssetEntry } from "@/lib/assets";
+import { collectionById } from "@/lib/collections";
 import {
   NOT_CHOSEN,
   type SideDraft,
@@ -40,17 +41,27 @@ type AssetDraft = {
   side: SideDraft;
 };
 
+/** What choosing a group sets on a new asset: its currency too, as a group holds only that one. */
+export function withGroup(
+  s: AppState,
+  collection: string,
+): Partial<AssetDraft> & { collection: string } {
+  const group = collectionById(s, collection);
+  return { collection, ...(group ? { currency: group.currency, currencySet: true } : {}) };
+}
+
 /** `collection` is the group a new asset is added from. */
 export function assetDraft(s: AppState, a: Account | undefined, collection = ""): AssetDraft {
   const account = a ? "" : startAccount(s);
   const currency = a?.currency ?? accountById(s, account)?.currency ?? s.settings.currency;
+  const group = a ? { collection: a.collection ?? "" } : withGroup(s, collection);
   return {
     name: a?.name ?? "",
     purpose: a?.purpose ?? "",
-    collection: a ? (a.collection ?? "") : collection,
     color: a?.color ?? "brown",
     currency,
     currencySet: !!a,
+    ...group,
     amount: "",
     date: today(),
     side: { account, typed: null },
@@ -158,22 +169,25 @@ function BuyRows({ ctx, draft, set, errors }: FieldsProps) {
       />
       <CurrencyRow
         value={draft.currency}
+        locked={!!collectionById(ctx.data, draft.collection)}
         onChange={(currency) => set({ currency, currencySet: true })}
       />
     </>
   );
 }
 
+type AssetFieldsProps = FieldsProps & { original: Account | undefined };
+
 /* Its group, and a way to make one without leaving the page. */
-function GroupRows({ ctx, draft, set }: FieldsProps) {
+function GroupRows({ ctx, draft, set, original }: AssetFieldsProps) {
   const [making, setMaking] = useState(false);
   return (
     <>
       <SelectRow
         label="Group"
         value={draft.collection}
-        onChange={(collection) => set({ collection })}
-        options={collectionOptions(ctx.data, draft.collection)}
+        onChange={(id) => set(original ? { collection: id } : withGroup(ctx.data, id))}
+        options={collectionOptions(ctx.data, draft.collection, original?.currency)}
         search={SEARCH_GROUPS}
       />
       <div className="flex justify-end border-b border-black/5 py-1.5 dark:border-white/10">
@@ -190,13 +204,13 @@ function GroupRows({ ctx, draft, set }: FieldsProps) {
         open={making}
         currency={draft.currency}
         onClose={() => setMaking(false)}
-        onMade={(collection) => set({ collection })}
+        onMade={(collection) => set({ collection, currencySet: true })}
       />
     </>
   );
 }
 
-function AssetFields(props: FieldsProps & { original: Account | undefined }) {
+function AssetFields(props: AssetFieldsProps) {
   const { draft, set, original, errors } = props;
   return (
     <>
@@ -207,11 +221,7 @@ function AssetFields(props: FieldsProps & { original: Account | undefined }) {
         onChange={(name) => set({ name: name.slice(0, 60) })}
       />
       <Rows>
-        {original ? (
-          <CurrencyRow value={original.currency} locked onChange={() => {}} />
-        ) : (
-          <BuyRows {...props} />
-        )}
+        {original ? <CurrencyRow value={original.currency} locked /> : <BuyRows {...props} />}
         <TextRow
           label="Purpose"
           placeholder="What is it for?"

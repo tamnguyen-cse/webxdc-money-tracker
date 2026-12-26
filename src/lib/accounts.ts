@@ -94,11 +94,14 @@ export function setBalance(
 const names = (r: Pick<Move, "from" | "to" | "asset">, id: string): boolean =>
   r.from === id || r.to === id || r.asset === id;
 
-/** True once an amount somewhere is in its currency: a move, a repeating item, or a pawn debt. */
+/**
+ * True once an amount somewhere is in its currency: a move, a repeating item, a pawn debt, or an
+ * asset of the group.
+ */
 export const currencyLocked = (s: AppState, id: string): boolean =>
   s.moves.some((m) => names(m, id)) ||
   s.repeats.some((r) => names(r, id)) ||
-  s.accounts.some((a) => a.pawnOf === id);
+  s.accounts.some((a) => a.pawnOf === id || a.collection === id);
 
 /* "" or why an account that covers a split in progress has to stay. */
 function coverProblem(s: AppState, id: string): string {

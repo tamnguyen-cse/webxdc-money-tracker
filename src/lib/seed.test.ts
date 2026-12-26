@@ -55,12 +55,12 @@ describe("the sample seed", () => {
   it("has a group with something owned, something sold and a shared cost", () => {
     const groups = collectionsOf(s);
     expect(groups).toHaveLength(1);
-    const state = collectionState(s, groups[0]!, null, "2026-12-24");
+    const state = collectionState(s, groups[0]!, "2026-12-24");
     expect(state.owned).toBeGreaterThan(0);
     expect(state.sold).toBeGreaterThan(0);
     expect(state.shared).toBeGreaterThan(0);
     expect(state.ifAllSold).not.toBeNull();
-    expect(state.missing).toBe(0);
+    expect([state.foreign, state.unarrived]).toEqual([0, 0]);
   });
 
   it("has repeating items that can all run, one of them waiting for its amount", () => {
