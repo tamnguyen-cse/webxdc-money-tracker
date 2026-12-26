@@ -42,12 +42,19 @@ const isDate = (v: unknown): boolean =>
 
 const KINDS = new Set<string>(["spend", "income", "move"]);
 
+/* The accounts its kind takes from and adds to: without one, money would come from nowhere. */
+const hasSides = (r: Repeat): boolean =>
+  (r.kind === "income" || typeof r.from === "string") &&
+  (r.kind === "spend" || typeof r.to === "string");
+
 /* An item from a hand-edited file or a later version may hold what this copy cannot count with. */
 const isReadable = (r: Repeat): boolean =>
   KINDS.has(r.kind) &&
   EVERIES.some((e) => e.value === r.every) &&
   isDate(r.start) &&
   isDate(r.next) &&
+  (r.end === undefined || isDate(r.end)) &&
+  hasSides(r) &&
   Number.isFinite(r.amount);
 
 export const repeatsOf = (s: AppState): Repeat[] => s.repeats.filter(isReadable);
@@ -58,6 +65,10 @@ export const itemOf = (s: AppState, id: string | undefined): Repeat | undefined 
 /** The items that take from or add to an account. */
 export const repeatsUsing = (s: AppState, account: string): Repeat[] =>
   repeatsOf(s).filter((r) => r.from === account || r.to === account);
+
+/** The items still to come that are a cost of an asset or a group. */
+export const costsOf = (s: AppState, id: string): Repeat[] =>
+  repeatsOf(s).filter((r) => r.asset === id && !isEnded(r));
 
 /** The transactions an item made. */
 export const madeBy = (s: AppState, id: string): Move[] => s.moves.filter((m) => m.repeat === id);
@@ -228,21 +239,41 @@ export function saveRepeating(s: AppState, m: Move, plan: Plan, asOf: string): v
   });
 }
 
+const PERIODS_TRIED = 12;
+
+/* The start for the same next date at another interval. Where that date is a short month's last
+   day, an earlier month with the item's own day is looked for, so the 31st is kept. */
+function startFor(old: Repeat, every: Every): string {
+  if (every === "week" || old.every === "week") return old.next;
+  const wanted = `${old.next.slice(0, 7)}-${old.start.slice(8)}`;
+  for (let k = 1; k <= PERIODS_TRIED; k++) {
+    const start = addPeriods(wanted, every, -k);
+    if (start.slice(8) === wanted.slice(8) && addPeriods(start, every, k) === old.next)
+      return start;
+  }
+  return old.next;
+}
+
 /**
  * Writes an edited item: `m` holds its content, dated on its next date. The dates go on being
- * counted from the old start while the next date still fits it, so the 31st is kept.
+ * counted from the old start while the next date still fits it. One that had ended and goes on
+ * again does so from `asOf`: what it missed since is not filled in.
  */
-export function editItem(s: AppState, m: Move, plan: Plan): void {
+export function editItem(s: AppState, m: Move, plan: Plan, asOf: string): void {
   const at = s.repeats.findIndex((r) => r.id === plan.id);
   const old = s.repeats[at];
   if (!old) return;
-  const fits = firstFrom({ start: old.start, every: plan.every }, m.date) === m.date;
+  const { every } = plan;
+  const fits = firstFrom({ start: old.start, every }, m.date) === m.date;
+  const moved = m.date === old.next ? startFor(old, every) : m.date;
+  const start = fits ? old.start : moved;
+  const wakes = isEnded(old) && m.date < asOf && !(plan.end && m.date > plan.end);
   s.repeats[at] = {
     ...contentOf({ ...m, kind: m.kind as Repeat["kind"] }),
     ...planFields(plan),
     id: plan.id,
-    start: fits ? old.start : m.date,
-    next: m.date,
+    start,
+    next: wakes ? firstFrom({ start, every }, asOf) : m.date,
     ...(old.paused ? { paused: true as const } : {}),
     updated: today(),
   };

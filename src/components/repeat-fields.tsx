@@ -2,7 +2,7 @@ import { DateRow, Hint, SelectRow } from "@/components/ui";
 import { type Errors, errorsOf } from "@/lib/errors";
 import { shortDate } from "@/lib/loans";
 import { EVERIES, type Every, type Repeat, today } from "@/lib/model";
-import { type Plan, nextOnSaving } from "@/lib/repeats";
+import { type Plan, isEnded, nextOnSaving } from "@/lib/repeats";
 import { Rows, Switch } from "@/ui";
 
 /** How a transaction repeats, in its editor; `every` is "" for never. */
@@ -27,6 +27,12 @@ export const planOf = (id: string, every: Every, d: RepeatDraft): Plan => ({
 export function repeatErrors(d: RepeatDraft, next: string): Errors<"end"> {
   const early = !!d.every && !!d.end && d.end < next;
   return errorsOf({ end: early ? `Pick a date from ${next} on, when it is next due.` : "" });
+}
+
+/** As `repeatErrors`, but one that has ended may keep its end and next date as they are. */
+export function editErrors(r: Repeat, d: RepeatDraft, next: string): Errors<"end"> {
+  const asItWas = isEnded(r) && d.end === r.end && next === r.next;
+  return asItWas ? {} : repeatErrors(d, next);
 }
 
 /** What saving a transaction dated `date` will do; "" when it does not repeat. */

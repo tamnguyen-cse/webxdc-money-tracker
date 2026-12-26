@@ -78,7 +78,7 @@ function CollectionEditorPage({ ctx, c }: { ctx: Ctx; c: Account }) {
       </Rows>
       <Hint>
         {locked
-          ? "Its currency is fixed once it has a shared cost."
+          ? "Its currency is fixed once it has a shared cost, a repeating one included."
           : "The figures of its assets are added up in this currency."}
       </Hint>
       <ColourField value={draft.color} onChange={(color) => set({ color })} />

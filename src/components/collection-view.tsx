@@ -17,6 +17,7 @@ import {
 import { type Account, plural, today } from "@/lib/model";
 import { type Cur, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, carried, collectionPageId } from "@/lib/nav";
+import { costsOf } from "@/lib/repeats";
 import {
   BlockTitle,
   GrowingList,
@@ -59,7 +60,9 @@ export async function runDeleteCollection(
     name: c.name,
     archived: !!c.archived,
     archiveProblem: collectionArchiveProblem(ctx.data, c.id, today()),
-    detail: "Its assets stay, in no group. Its shared costs stay as spending.",
+    detail:
+      "Its assets stay, in no group. Its shared costs stay as spending." +
+      (costsOf(ctx.data, c.id).length ? " Repeating ones go on as plain spending." : ""),
   });
   if (!picked) return;
   onDone?.();

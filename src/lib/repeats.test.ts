@@ -140,6 +140,9 @@ describe("adding what is due", () => {
       repeat({ id: "b", next: "soon" }),
       repeat({ id: "c", start: "2026-13-45" }),
       repeat({ id: "d", amount: Number.NaN }),
+      repeat({ id: "e", end: 20271231 as unknown as string }),
+      repeat({ id: "f", from: undefined }),
+      repeat({ id: "g", kind: "move" }),
     ];
     const s = books(...odd);
     expect(addDue(s, "2027-03-15")).toEqual([]);
@@ -263,7 +266,7 @@ describe("editing an item", () => {
     const s = books(structuredClone(item));
     s.moves.push(occurrence(item, "2027-01-31"));
     const { next, ...rest } = { ...item, ...over };
-    editItem(s, { ...move(rest), date: next }, { id: "r", every });
+    editItem(s, { ...move(rest), date: next }, { id: "r", every }, "2027-02-01");
     return s;
   };
 
@@ -286,9 +289,33 @@ describe("editing an item", () => {
     expect(itemOf(edited({}, "week"), "r")).toMatchObject({ start: "2027-02-28" });
   });
 
+  it("keeps the 31st when only the interval changes in a shorter month", () => {
+    const s = edited({}, "quarter");
+    expect(nextOf(s)).toBe("2027-02-28");
+    addDue(s, "2027-08-31");
+    expect(dates(s).slice(1)).toEqual(["2027-02-28", "2027-05-31", "2027-08-31"]);
+  });
+
+  it("corrects one that has ended without waking it", () => {
+    const over = { ...item, end: "2027-02-01" };
+    const s = books(over);
+    const m = { ...occurrence(over, over.next), name: "New name" };
+    editItem(s, m, { id: "r", every: "month", end: "2027-02-01" }, "2027-06-10");
+    expect(itemOf(s, "r")).toMatchObject({ name: "New name", next: "2027-02-28" });
+    expect(isEnded(itemOf(s, "r")!)).toBe(true);
+  });
+
+  it("goes on from today once an end that has passed is taken off", () => {
+    const over = { ...item, end: "2027-02-01" };
+    const s = books(over);
+    editItem(s, occurrence(over, over.next), { id: "r", every: "month" }, "2027-06-10");
+    expect(nextOf(s)).toBe("2027-06-30");
+    expect(addDue(s, "2027-06-10")).toEqual([]);
+  });
+
   it("stays paused, and drops an end and a varying amount that were taken off", () => {
     const s = books({ ...item, paused: true, varies: true, end: "2027-05-01" });
-    editItem(s, occurrence(item, item.next), { id: "r", every: "month" });
+    editItem(s, occurrence(item, item.next), { id: "r", every: "month" }, "2027-02-01");
     expect(itemOf(s, "r")?.paused).toBe(true);
     expect(itemOf(s, "r")).not.toHaveProperty("varies");
     expect(itemOf(s, "r")).not.toHaveProperty("end");

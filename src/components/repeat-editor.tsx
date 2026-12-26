@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { MoveFields } from "@/components/move-sheets";
-import { RepeatFields, planOf, repeatDraftOf, repeatErrors } from "@/components/repeat-fields";
+import { RepeatFields, editErrors, planOf, repeatDraftOf } from "@/components/repeat-fields";
 import { firstError } from "@/lib/errors";
 import { type Repeat, today } from "@/lib/model";
 import {
@@ -13,18 +13,13 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { type Ctx, type Nav, fromPage, underOf } from "@/lib/nav";
-import { editItem, firstFrom, isEnded, itemOf, occurrence } from "@/lib/repeats";
+import { editItem, itemOf, occurrence } from "@/lib/repeats";
 import { EditorPage } from "@/ui";
-
-/* One that has ended goes on from today when its end is taken off: what it missed since is not
-   filled in. */
-const startDate = (r: Repeat): string =>
-  isEnded(r) && r.next < today() ? firstFrom(r, today()) : r.next;
 
 function ItemEditorPage({ ctx, nav, r }: { ctx: Ctx; nav: Nav; r: Repeat }) {
   // the draft as opened: rates arriving later must not make an untouched one dirty
   const [opened] = useState(() => ({
-    move: moveDraftOf(ctx.data, occurrence(r, startDate(r)), ctx.rates),
+    move: moveDraftOf(ctx.data, occurrence(r, r.next), ctx.rates),
     plan: repeatDraftOf(r),
   }));
   const [draft, setDraft] = useState(opened.move);
@@ -39,7 +34,7 @@ function ItemEditorPage({ ctx, nav, r }: { ctx: Ctx; nav: Nav; r: Repeat }) {
   if (draft.date && draft.date !== opened.move.date && draft.date < today()) {
     errors.date = "Pick a date from today on.";
   }
-  const planErrors = repeatErrors(plan, draft.date);
+  const planErrors = editErrors(r, plan, draft.date);
   const leave = () => ctx.go(fromPage({ kind: "repeat", id: r.id }, underOf(nav)));
 
   const save = () => {
@@ -48,7 +43,7 @@ function ItemEditorPage({ ctx, nav, r }: { ctx: Ctx; nav: Nav; r: Repeat }) {
     if (dirty) {
       const next = draftMove(ctx.data, draft, r.id);
       const how = planOf(r.id, plan.every, plan);
-      ctx.change((s) => editItem(s, next, how));
+      ctx.change((s) => editItem(s, next, how, today()));
       ctx.notify("Repeating transaction saved");
     }
     leave();
