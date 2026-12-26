@@ -284,7 +284,10 @@ export function SummaryView({ ctx }: { ctx: Ctx }) {
         </div>
       </TabHero>
       <div className="flex flex-col gap-3">
-        <MainButton onClick={() => ctx.go({ kind: "ledger" })}>All transactions</MainButton>
+        <div className="grid grid-cols-2 gap-2">
+          <MainButton onClick={() => ctx.go({ kind: "ledger" })}>All transactions</MainButton>
+          <MainButton onClick={() => ctx.go({ kind: "repeats" })}>Repeating</MainButton>
+        </div>
         {t.missing > 0 && (
           <Hint warn>
             {plural(t.missing, "transaction")} this month left out: no exchange rate to {cur} yet.

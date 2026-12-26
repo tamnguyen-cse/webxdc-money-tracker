@@ -10,6 +10,7 @@ import {
   dueNow,
   editItem,
   firstFrom,
+  hasDue,
   isEnded,
   itemOf,
   occurrence,
@@ -86,8 +87,10 @@ describe("adding what is due", () => {
   });
 
   it("changes nothing on a second run", () => {
-    const s = books(repeat({ id: "r" }));
+    const s = books(repeat({ id: "r" }), repeat({ id: "v", varies: true }));
+    expect(hasDue(s, "2027-03-15")).toBe(true);
     addDue(s, "2027-03-15");
+    expect(hasDue(s, "2027-03-15")).toBe(false);
     const after = structuredClone(s);
     expect(addDue(s, "2027-03-15")).toEqual([]);
     expect(s).toEqual(after);

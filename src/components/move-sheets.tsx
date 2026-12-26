@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { CrossField } from "@/components/cross-field";
 import { MoneyFields } from "@/components/money-fields";
@@ -13,6 +13,14 @@ import {
   assetOptions,
   withOwn,
 } from "@/components/pickers";
+import {
+  NEVER,
+  type RepeatDraft,
+  RepeatFields,
+  planOf,
+  repeatErrors,
+  repeatHint,
+} from "@/components/repeat-fields";
 import {
   Banner,
   DateRow,
@@ -33,9 +41,11 @@ import { UNCATEGORISED, moveSigned, moveTitle, moveOrigLine } from "@/lib/ledger
 import {
   type AppState,
   type DealType,
+  EVERIES,
   type Move,
   type SharePart,
   colourIn,
+  today,
   uid,
 } from "@/lib/model";
 import { type Cur, money, moneyMinor } from "@/lib/money";
@@ -54,11 +64,13 @@ import {
   newMoveDraft,
   patchDraft,
 } from "@/lib/move-draft";
+import { itemOf, nextOnSaving, occurrence, recordDue, saveRepeating } from "@/lib/repeats";
 import { typedAmount } from "@/lib/money-draft";
 import { type Ctx, type Nav, type Under, fromPage, underOf } from "@/lib/nav";
 import { EditorPage, Pill, RecordPage, Row, Rows, TitleField } from "@/ui";
 
-const TYPE_LABEL: Record<Move["kind"], string> = {
+/** What each kind of transaction is called on its page. */
+export const TYPE_LABEL: Record<Move["kind"], string> = {
   spend: "Spending",
   income: "Income",
   move: "Move",
@@ -93,7 +105,10 @@ const pageNav = (n: Nav) =>
 export function crumbOf(s: AppState, under: Under, home = "Summary"): string {
   const cost = under.asset ?? under.collection;
   if (cost) return assetName(s, cost);
+  const item = itemOf(s, under.repeat);
+  if (item) return moveTitle(s, occurrence(item, item.next)) || "Repeating";
   if (under.account) return accountName(s, under.account);
+  if (under.repeats) return "Repeating";
   return under.ledger ? "All transactions" : home;
 }
 
@@ -160,7 +175,7 @@ function ArrivesRow({ s, m }: { s: AppState; m: Move }) {
 const costLabel = (s: AppState, id: string): string => (collectionById(s, id) ? "Group" : "Asset");
 
 /* The asset or group of a cost and, in another currency, its amount there. */
-function UpkeepRows({ s, m }: { s: AppState; m: Move }) {
+export function CostRows({ s, m }: { s: AppState; m: Move }) {
   if (!m.asset) return null;
   const cur = costTarget(s, m.asset)?.currency;
   return (
@@ -229,6 +244,7 @@ export function MoveDetails({ s, m, account, open }: DetailsProps) {
   const deal = dealTypeOf(s, m);
   const asset = assetById(s, assetIdOf(m));
   const owned = !!deal || !!asset;
+  const item = itemOf(s, m.repeat);
   return (
     <>
       {asset && <Banner>From an asset. Change it there and this follows.</Banner>}
@@ -248,8 +264,9 @@ export function MoveDetails({ s, m, account, open }: DetailsProps) {
         )}
         <Row label="Type">{deal ? DEAL_ENTRY[deal] : TYPE_LABEL[m.kind]}</Row>
         <Row label="Date">{m.date || "no date"}</Row>
+        {item && <Row label="Repeats">{EVERIES.find((e) => e.value === item.every)?.label}</Row>}
         <CategoryRow s={s} m={m} />
-        <UpkeepRows s={s} m={m} />
+        <CostRows s={s} m={m} />
         {m.from && <Row label="From">{accountName(s, m.from)}</Row>}
         {m.to && <Row label="To">{accountName(s, m.to)}</Row>}
         <Row label="Updated">{m.updated}</Row>
@@ -269,7 +286,7 @@ export function MoveView({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   const { open, ...acts } = pageActions(ctx, m, under, () => void runDeleteMove(ctx, m, close));
   return (
     <RecordPage
-      crumb={crumbOf(ctx.data, under)}
+      crumb={crumbOf(ctx.data, under, ctx.home)}
       title={moveTitle(ctx.data, m) || "Transaction"}
       {...acts}
       onClose={close}
@@ -442,8 +459,16 @@ function AmountHint({ s, draft }: { s: AppState; draft: MoveDraft }) {
   );
 }
 
-function MoveFields(props: FieldsProps & { record: Move | undefined }) {
-  const { ctx, draft, set, errors } = props;
+type MoveFieldsProps = FieldsProps & {
+  record: Move | undefined;
+  dateLabel?: string;
+  /** How it repeats, before the notes. */
+  children?: ReactNode;
+};
+
+/** The fields of a transaction, also those of a repeating item. */
+export function MoveFields(props: MoveFieldsProps) {
+  const { ctx, draft, set, errors, dateLabel = "Date", children } = props;
   const s = ctx.data;
   const moving = draft.kind === "move";
   const fixed = !!draft.saved?.fixed;
@@ -465,7 +490,12 @@ function MoveFields(props: FieldsProps & { record: Move | undefined }) {
             options={TYPES}
           />
         )}
-        <DateRow value={draft.date} onChange={(date) => set({ date })} error={errors.date} />
+        <DateRow
+          label={dateLabel}
+          value={draft.date}
+          onChange={(date) => set({ date })}
+          error={errors.date}
+        />
         {!moving && !fixed && (
           <CategoryField s={s} value={draft.category} onChange={(category) => set({ category })} />
         )}
@@ -473,6 +503,7 @@ function MoveFields(props: FieldsProps & { record: Move | undefined }) {
         <AccountRows ctx={ctx} draft={draft} set={set} errors={errors} />
       </Rows>
       <AmountHint s={s} draft={draft} />
+      {children}
       <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
     </>
   );
@@ -480,9 +511,59 @@ function MoveFields(props: FieldsProps & { record: Move | undefined }) {
 
 type EditNav = Extract<Nav, { kind: "move-edit" }>;
 
-function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
+/* The amount is left for the user to enter; the last one is on the line it was opened from. */
+function dueDraft(ctx: Ctx, due: string): MoveDraft | null {
+  const r = itemOf(ctx.data, due);
+  if (!r) return null;
+  const d = moveDraftOf(ctx.data, occurrence(r, r.next), ctx.rates);
+  const blank = { ...d.money, text: "" };
+  const saved = d.saved && { ...d.saved, money: blank };
+  return { ...d, money: blank, arrives: "", saved };
+}
+
+export function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
   const m = moveById(ctx.data, nav.id);
-  return m ? moveDraftOf(ctx.data, m, ctx.rates) : newMoveDraft(ctx.data, nav.preset, ctx.rates);
+  if (m) return moveDraftOf(ctx.data, m, ctx.rates);
+  const due = nav.due ? dueDraft(ctx, nav.due) : null;
+  return due ?? newMoveDraft(ctx.data, nav.preset, ctx.rates);
+}
+
+/** What is being written: a due occurrence, the first of an item, or a transaction alone. */
+type Writing = { id: string | null; due: { id: string; date: string } | null; plan: RepeatDraft };
+
+/* Writes the draft and says so. */
+function writeMove(ctx: Ctx, draft: MoveDraft, { id, due, plan }: Writing): void {
+  const next = draftMove(ctx.data, draft, id ?? uid());
+  if (due) {
+    ctx.change((s) => recordDue(s, due.id, due.date, next));
+    return ctx.notify("Transaction added");
+  }
+  if (plan.every) {
+    const how = planOf(uid(), plan.every, plan);
+    ctx.change((s) => saveRepeating(s, next, how, today()));
+    return ctx.notify("Repeating transaction added");
+  }
+  ctx.change((s) => {
+    const at = s.moves.findIndex((m) => m.id === next.id);
+    if (at < 0) s.moves.push(next);
+    else s.moves[at] = next;
+  });
+  ctx.notify(id ? "Transaction saved" : "Transaction added");
+}
+
+/* How the transaction repeats, and the due occurrence it is, as the editor was opened. */
+function useWriting(ctx: Ctx, nav: EditNav, draft: MoveDraft) {
+  const [plan, setPlan] = useState(NEVER);
+  const [due] = useState(() => {
+    const r = itemOf(ctx.data, nav.due);
+    return r ? { id: r.id, date: r.next } : null;
+  });
+  const record = moveById(ctx.data, nav.id);
+  /* One an item made is changed alone; the item has its own editor. */
+  const offered = !due && !draft.saved?.fixed && !itemOf(ctx.data, record?.repeat);
+  const next = plan.every && draft.date ? nextOnSaving(draft.date, plan.every, today()) : "";
+  const errors = repeatErrors(plan, next);
+  return { plan, setPlan, due, record, offered, errors };
 }
 
 function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
@@ -493,46 +574,41 @@ function MoveEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
   const set: Patch = (patch) => setDraft((d) => patchDraft(ctx.data, d, patch, ctx.rates));
-  const dirty = contentOf(draft) !== contentOf(opened);
+  const { plan, setPlan, due, record, offered, errors: planErrors } = useWriting(ctx, nav, draft);
+  const dirty =
+    contentOf(draft) !== contentOf(opened) || JSON.stringify(plan) !== JSON.stringify(NEVER);
   const errors = moveDraftErrors(ctx.data, draft);
   const gone = goneProblem(ctx.data, draft, id);
-  const leave = () => {
-    const page = nav.fromView ? moveById(ctx.data, id) : undefined;
+  const leave = (keepsPage = true) => {
+    const page = nav.fromView && keepsPage && record;
     ctx.go(fromPage(page ? { kind: "move", id: page.id } : null, under));
   };
 
   const save = () => {
     setTried(true);
-    if (gone || firstError(errors)) return;
-    if (!id || dirty) {
-      const next = draftMove(ctx.data, draft, id ?? uid());
-      ctx.change((s) => {
-        const at = s.moves.findIndex((m) => m.id === next.id);
-        if (at < 0) s.moves.push(next);
-        else s.moves[at] = next;
-      });
-      ctx.notify(id ? "Transaction saved" : "Transaction added");
-    }
-    leave();
+    if (gone || firstError(errors) || firstError(planErrors)) return;
+    if (!id || dirty) writeMove(ctx, draft, { id, due, plan });
+    // dated ahead, a repeating one is not a transaction yet and has no page
+    leave(!(plan.every && draft.date > today()));
   };
 
+  const crumb = id
+    ? `${crumbOf(ctx.data, under, ctx.home)} / Edit`
+    : `${crumbOf(ctx.data, under, "Daily")} / New`;
   return (
-    <EditorPage
-      crumb={
-        id ? `${crumbOf(ctx.data, under)} / Edit` : `${crumbOf(ctx.data, under, "Daily")} / New`
-      }
-      dirty={dirty}
-      onSave={save}
-      onClose={leave}
-    >
+    <EditorPage crumb={crumb} dirty={dirty} onSave={save} onClose={() => leave()}>
       <FormError text={tried ? gone : ""} />
-      <MoveFields
-        ctx={ctx}
-        draft={draft}
-        set={set}
-        errors={tried ? errors : {}}
-        record={moveById(ctx.data, id)}
-      />
+      <MoveFields ctx={ctx} draft={draft} set={set} errors={tried ? errors : {}} record={record}>
+        {offered && (
+          <RepeatFields
+            never
+            draft={plan}
+            set={(patch) => setPlan((d) => ({ ...d, ...patch }))}
+            errors={tried ? planErrors : {}}
+            hint={repeatHint(plan, draft.date, today())}
+          />
+        )}
+      </MoveFields>
     </EditorPage>
   );
 }

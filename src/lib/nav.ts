@@ -13,10 +13,17 @@ export type MovePreset = {
 
 /**
  * The pages a record was opened from. They stay under it, and leaving it returns to them: the
- * asset's first, then its group's (`collection`), then the account's, then All transactions
- * (`ledger`).
+ * asset's first, then its group's (`collection`), the repeating item's (`repeat`), the account's,
+ * and last All transactions (`ledger`) or Repeating (`repeats`).
  */
-export type Under = { account?: string; asset?: string; collection?: string; ledger?: true };
+export type Under = {
+  account?: string;
+  asset?: string;
+  collection?: string;
+  repeat?: string;
+  ledger?: true;
+  repeats?: true;
+};
 type UnderAsset = Omit<Under, "asset">;
 
 /**
@@ -30,7 +37,17 @@ export type Nav =
   | { kind: "set-balance"; id: string }
   | { kind: "ledger" }
   | ({ kind: "move"; id: string } & Under)
-  | ({ kind: "move-edit"; id: string | null; fromView: boolean; preset?: MovePreset } & Under)
+  | ({
+      kind: "move-edit";
+      id: string | null;
+      fromView: boolean;
+      preset?: MovePreset;
+      /** The repeating item whose due occurrence is being entered. */
+      due?: string;
+    } & Under)
+  | { kind: "repeats" }
+  | ({ kind: "repeat"; id: string } & Omit<Under, "repeat">)
+  | ({ kind: "repeat-edit"; id: string } & Omit<Under, "repeat">)
   | { kind: "group"; id: string }
   | { kind: "group-edit"; id: string | null; fromView: boolean }
   | { kind: "expense-edit"; group: string; id: string | null }
@@ -66,13 +83,20 @@ export type Ctx = {
   go: (next: Nav) => void;
   /** Shows a toast once the pane it follows has gone. */
   notify: (text: string) => void;
+  /** The name of the tab on screen, which a page with none under it returns to. */
+  home: string;
+  /** The transactions repeating items added on this device, until `dismissAdded`. */
+  added: readonly string[];
+  dismissAdded: () => void;
 };
 
-const underFields = ({ account, asset, collection, ledger }: Under): Under => ({
+const underFields = ({ account, asset, collection, repeat, ledger, repeats }: Under): Under => ({
   ...(account ? { account } : {}),
   ...(asset ? { asset } : {}),
   ...(collection ? { collection } : {}),
+  ...(repeat ? { repeat } : {}),
   ...(ledger ? { ledger } : {}),
+  ...(repeats ? { repeats } : {}),
 });
 
 /** The pages the record in `nav` was opened from. */
@@ -88,7 +112,10 @@ export function fromPage(next: Nav, under: Under): Nav {
   if (!next) {
     if (asset) return { kind: "asset", id: asset, ...below };
     if (below.collection) return { kind: "collection", id: below.collection };
+    const { repeat, ...rest } = below;
+    if (repeat) return { kind: "repeat", id: repeat, ...rest };
     if (below.account) return { kind: "account", id: below.account };
+    if (below.repeats) return { kind: "repeats" };
     return below.ledger ? { kind: "ledger" } : null;
   }
   switch (next.kind) {
@@ -102,6 +129,8 @@ export function fromPage(next: Nav, under: Under): Nav {
     case "asset-edit":
     case "asset-entry":
     case "asset-price":
+    case "repeat":
+    case "repeat-edit":
       return { ...next, ...below };
     default:
       return next;
@@ -110,6 +139,9 @@ export function fromPage(next: Nav, under: Under): Nav {
 
 /** True while All transactions shows, or stays under what was opened from it. */
 export const ledgerOpen = (nav: Nav): boolean => nav?.kind === "ledger" || !!underOf(nav).ledger;
+
+/** True while Repeating shows, or stays under what was opened from it. */
+export const repeatsOpen = (nav: Nav): boolean => nav?.kind === "repeats" || !!underOf(nav).repeats;
 
 /** `ctx` whose navigation keeps the pages a record was opened from. */
 export const carried = (ctx: Ctx, under: Under): Ctx => ({
@@ -148,9 +180,15 @@ export function collectionPageId(nav: Nav): string | null {
   }
 }
 
+/** The repeating item whose page shows, under its editor and what was opened from it. */
+export const repeatPageId = (nav: Nav): string | null =>
+  nav?.kind === "repeat" || nav?.kind === "repeat-edit" ? nav.id : (underOf(nav).repeat ?? null);
+
 /** The full-screen pages. An editor is one too, over the page it was opened from. */
 export type PageKind =
   | "ledger"
+  | "repeats"
+  | "repeat"
   | "account"
   | "collection"
   | "asset"
@@ -164,6 +202,9 @@ const TOP_PAGE: Record<NonNullable<Nav>["kind"], PageKind | null> = {
   "set-balance": "account",
   "account-edit": "editor",
   ledger: "ledger",
+  repeats: "repeats",
+  repeat: "repeat",
+  "repeat-edit": "editor",
   collection: "collection",
   "collection-assets": "collection",
   "collection-edit": "editor",

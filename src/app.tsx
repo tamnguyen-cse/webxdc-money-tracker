@@ -21,12 +21,15 @@ import { LoanEditor } from "@/components/loan-editor";
 import { LoanEntryEditor } from "@/components/loan-entry-sheet";
 import { LoanView } from "@/components/loan-view";
 import { MoveEditor, MoveView } from "@/components/move-sheets";
+import { RepeatEditor } from "@/components/repeat-editor";
+import { RepeatView, RepeatsView } from "@/components/repeat-view";
 import { SettingsView } from "@/components/settings-view";
 import { SplitsView } from "@/components/splits-view";
 import { SummaryView } from "@/components/summary-view";
 import { getRates, refreshFx, useFx } from "@/lib/fx";
 import { type Ctx, type Nav, type PageKind, topPage } from "@/lib/nav";
 import { useAppData } from "@/lib/use-app-data";
+import { useDue } from "@/lib/use-due";
 import {
   AFTER_DIALOG_MS,
   AskHost,
@@ -162,16 +165,22 @@ function Layer({ page, nav, children }: { page: PageKind; nav: Nav; children: Re
   return <div className={top && top !== page ? "invisible" : "contents"}>{children}</div>;
 }
 
-/* Pages before forms, so a form opens over its page; All transactions first, then the account's, a
-   group's and the asset's, as a transaction's or a deal's page opens over them. */
+/* Pages before forms, so a form opens over its page; All transactions and Repeating first, then
+   the account's, a repeating item's, a group's and the asset's, as a transaction's or a deal's page opens over them. */
 function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
   return (
     <>
       <Layer page="ledger" nav={nav}>
         <LedgerView ctx={ctx} nav={nav} />
       </Layer>
+      <Layer page="repeats" nav={nav}>
+        <RepeatsView ctx={ctx} nav={nav} />
+      </Layer>
       <Layer page="account" nav={nav}>
         <AccountView ctx={ctx} nav={nav} />
+      </Layer>
+      <Layer page="repeat" nav={nav}>
+        <RepeatView ctx={ctx} nav={nav} />
       </Layer>
       <Layer page="collection" nav={nav}>
         <CollectionView ctx={ctx} nav={nav} />
@@ -192,6 +201,7 @@ function Pages({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
       <CollectionEditor ctx={ctx} nav={nav} />
       <AssetEditor ctx={ctx} nav={nav} />
       <MoveEditor ctx={ctx} nav={nav} />
+      <RepeatEditor ctx={ctx} nav={nav} />
       <GroupEditor ctx={ctx} nav={nav} />
       <LoanEditor ctx={ctx} nav={nav} />
       <AssetEntryEditor ctx={ctx} nav={nav} />
@@ -245,7 +255,9 @@ export function App() {
   const notify = useCallback((text: string) => {
     setTimeout(() => toast.success(text), AFTER_DIALOG_MS);
   }, []);
-  const ctx: Ctx = { data, change, rates: getRates(), go: setNav, notify };
+  const due = useDue({ data, error, change });
+  const home = TABS.find((t) => t.value === tab)?.label ?? "";
+  const ctx: Ctx = { data, change, rates: getRates(), go: setNav, notify, home, ...due };
 
   return (
     // Clipped sideways: a swipe's neighbour sits beside the page, and any width past the screen

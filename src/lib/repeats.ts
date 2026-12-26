@@ -83,7 +83,7 @@ export function waitReason(s: AppState, r: Repeat): string {
 /** The items that are due and wait for the user, the oldest date first. */
 export const dueNow = (s: AppState, asOf: string): Repeat[] =>
   repeatsOf(s)
-    .filter((r) => isDue(r, asOf) && (!!r.varies || !!waitReason(s, r)))
+    .filter((r) => isDue(r, asOf) && !addsItself(s, r))
     .sort((a, b) => a.next.localeCompare(b.next));
 
 type Content<K> = { kind: K } & Pick<
@@ -124,6 +124,13 @@ function moveOn(r: Repeat): void {
   r.updated = today();
 }
 
+/* Items that need nothing from the user. */
+const addsItself = (s: AppState, r: Repeat): boolean => !r.varies && !waitReason(s, r);
+
+/** True while `addDue` has something to do. */
+export const hasDue = (s: AppState, asOf: string): boolean =>
+  repeatsOf(s).some((r) => isDue(r, asOf) && addsItself(s, r));
+
 /**
  * Adds every occurrence due up to `asOf` of the items that need nothing from the user, and gives
  * the ids added. One already here, from another device, stays as it is.
@@ -132,7 +139,7 @@ export function addDue(s: AppState, asOf: string): string[] {
   const added: string[] = [];
   const have = new Set(s.moves.map((m) => m.id));
   for (const r of repeatsOf(s)) {
-    if (r.varies || waitReason(s, r)) continue;
+    if (!addsItself(s, r)) continue;
     while (isDue(r, asOf)) {
       const m = occurrence(r, r.next);
       if (!have.has(m.id)) {

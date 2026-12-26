@@ -1,5 +1,6 @@
 import { FX_KEY } from "@/lib/fx";
 import { type AppState, STORAGE_KEY, countsLine } from "@/lib/model";
+import { NOTICE_KEY } from "@/lib/notice";
 
 /** The theme's own key: per device, outside the data and backups (`chooseTheme`). */
 export const THEME_KEY = "money-tracker-theme";
@@ -16,6 +17,7 @@ export const APP_KEYS = [
   THEME_KEY,
   LAYOUT_KEY,
   FX_KEY,
+  NOTICE_KEY,
   "money-tracker-cols",
   "money-tracker-v1",
 ];

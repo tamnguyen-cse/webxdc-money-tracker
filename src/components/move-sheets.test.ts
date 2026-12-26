@@ -10,8 +10,9 @@ import {
   SplitBanner,
   crumbOf,
   pageActions,
+  startDraft,
 } from "@/components/move-sheets";
-import { account, group, move, state } from "@/lib/fixtures";
+import { account, group, move, repeat, state } from "@/lib/fixtures";
 import type { DealType, Move } from "@/lib/model";
 import type { Ctx, Under } from "@/lib/nav";
 
@@ -225,4 +226,22 @@ describe("an asset's figures on the page", () => {
     expect(moveTone(state({ accounts: owned, moves: [buy, lose] }), lose)).toContain("red");
     expect(moveTone(s, upkeep)).toContain("red");
   });
+});
+
+it("opens a due item with everything filled in but its amount", () => {
+  const item = repeat({
+    id: "r",
+    name: "Power",
+    amount: 60,
+    toAmount: 66,
+    kind: "move",
+    to: "yen",
+    next: "2027-01-01",
+    varies: true,
+  });
+  const ctx = { data: state({ accounts: owned, repeats: [item] }), rates: null };
+  const nav = { kind: "move-edit", id: null, fromView: false, due: "r" } as const;
+  const d = startDraft(ctx as unknown as Ctx, nav);
+  expect(d).toMatchObject({ kind: "move", name: "Power", date: "2027-01-01", from: "bank" });
+  expect(d).toMatchObject({ to: "yen", arrives: "", money: { text: "", inCur: "EUR" } });
 });
