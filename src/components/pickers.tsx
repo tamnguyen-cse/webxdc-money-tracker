@@ -5,6 +5,7 @@ import { accountName, selectable } from "@/lib/accounts";
 import { assetsOf } from "@/lib/assets";
 import { collectionById, collectionsOf, costTarget } from "@/lib/collections";
 import { type Account, type AppState, colourIn } from "@/lib/model";
+import type { Cur } from "@/lib/money";
 import { ChoicePopover, Row } from "@/ui";
 
 type Option = { value: string; label: string; group?: string };
@@ -86,10 +87,13 @@ export function assetOptions(s: AppState, value: string): Option[] {
 
 export const SEARCH_GROUPS = "Search groups…";
 
-/** "None", then the groups not archived, and the asset's own `value` when it is not among them. */
-export function collectionOptions(s: AppState, value: string): Option[] {
+/**
+ * "None", then the groups not archived, and the asset's own `value` when it is not among them. `cur`
+ * is a saved asset's currency: a group holds only assets in its own.
+ */
+export function collectionOptions(s: AppState, value: string, cur?: Cur): Option[] {
   const inUse = collectionsOf(s)
-    .filter((c) => !c.archived)
+    .filter((c) => !c.archived && (!cur || c.currency === cur))
     .map((c) => ({ value: c.id, label: c.name }));
   const own = collectionById(s, value)?.name ?? "Removed group";
   return [{ value: "", label: "None" }, ...withOwn(inUse, value, own)];

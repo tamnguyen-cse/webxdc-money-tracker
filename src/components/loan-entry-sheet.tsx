@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { AccountRows, ENTRY_WORDS, leftOf, loanLabel } from "@/components/loan-sheets";
-import { MoneyFields } from "@/components/money-fields";
+import { AmountRow } from "@/components/money-fields";
 import { DateRow, FormError, Hint, NotesField } from "@/components/ui";
 import { archiveAccount } from "@/lib/accounts";
 import {
@@ -25,7 +25,7 @@ import {
   today,
   uid,
 } from "@/lib/model";
-import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
+import { amountResult, amountText } from "@/lib/money-draft";
 import { minor, money, moneyMinor, unitOf } from "@/lib/money";
 import { type Ctx, type Nav, carried, underOf, useLatest } from "@/lib/nav";
 import { FormDialog, Rows, Switch, ask, confirmDelete, tell } from "@/ui";
@@ -34,7 +34,7 @@ type EntryDraft = {
   date: string;
   notes: string;
   spread: boolean;
-  money: MoneyDraft;
+  amount: string;
   side: SideDraft;
 };
 type EntryNav = Extract<Nav, { kind: "loan-entry" }>;
@@ -43,26 +43,26 @@ const savedSide = (data: AppState, e: LoanEntry | undefined): SavedSide | undefi
   e && { ...entrySide(data, e.id), entryAmount: e.amount };
 
 /** An entry's draft; a new repayment starts at what is overdue, or else at what is due next. */
-function entryDraft(
+export function entryDraft(
   ctx: Ctx,
   loan: Loan,
   e: LoanEntry | undefined,
   kind: LoanEntryKind,
 ): EntryDraft {
-  const { data, rates } = ctx;
+  const { data } = ctx;
   const saved = savedSide(data, e);
   if (e && saved) {
-    const amount = moneyDraft(e, loan.currency, rates);
+    const amount = amountText(e);
     const side = savedSideDraft(saved);
-    return { date: e.date, notes: e.notes, spread: !!e.spread, money: amount, side };
+    return { date: e.date, notes: e.notes, spread: !!e.spread, amount, side };
   }
   const date = today();
   const st = kind === "repay" ? loanState(loan, date) : null;
   const owed = st ? st.overdue || (st.next ? leftOf(st.next) : 0) : 0;
   const due = owed / unitOf(loan.currency);
-  const amount = moneyDraft(due ? { amount: due } : null, loan.currency, rates);
+  const amount = due ? String(due) : "";
   const side = { account: startAccount(data), typed: null };
-  return { date, notes: "", spread: true, money: amount, side };
+  return { date, notes: "", spread: true, amount, side };
 }
 
 /** The loan with `entry` put in place of the one with its id, or left out when `entry` is null. */
@@ -78,7 +78,7 @@ const sideInput = (
   d: EntryDraft,
   original: LoanEntry | undefined,
 ): SideInput => ({
-  money: d.money,
+  amount: d.amount,
   cur: loan.currency,
   rates: ctx.rates,
   saved: savedSide(ctx.data, original),
@@ -92,7 +92,7 @@ export const closedProblem = (loan: Loan): string =>
 export const deleteEntryProblem = (loan: Loan, id: string): string =>
   closedProblem(loan) || historyProblem(withEntry(loan, id, null));
 
-type Field = "money" | "date" | "side" | "form";
+type Field = "amount" | "date" | "side" | "form";
 /** `field` is the one the problem is about. */
 type Made = { entry: LoanEntry | null; side: EntrySide; problem: string; field: Field };
 const NO_SIDE: EntrySide = { account: "", amount: 0 };
@@ -113,8 +113,9 @@ export function makeEntry(
 ): Made {
   const closed = closedProblem(loan);
   if (closed) return refused(closed, "form");
-  const m = moneyResult(d.money, loan.currency);
-  if (m.problem) return refused(m.problem, "money");
+  const original = loan.entries.find((x) => x.id === id);
+  const m = amountResult(d.amount, loan.currency, original);
+  if (m.problem) return refused(m.problem, "amount");
   if (!d.date) return refused("Pick a date.", "date");
   if (d.date < loan.start) {
     return refused(`Pick a date on or after ${loan.start}.`, "date");
@@ -126,11 +127,10 @@ export function makeEntry(
   if (kind === "repay") {
     const most = maxPayment(loan, d.date, id);
     if (minor(m.amount, loan.currency) > most) {
-      return refused(`At most ${moneyMinor(most, loan.currency)}.`, "money");
+      return refused(`At most ${moneyMinor(most, loan.currency)}.`, "amount");
     }
   }
   // a charge moves no money, so it has no account
-  const original = loan.entries.find((x) => x.id === id);
   const input = sideInput(ctx, loan, d, original);
   const used = kind === "charge" ? null : sideResult(ctx.data, d.side, input);
   if (used?.problem) return refused(used.problem, "side");
@@ -273,12 +273,11 @@ function EntryFields({ loan, kind, editing, draft, ctx, set, input, wrong }: Fie
     <>
       <FormError text={errorOf("form")} />
       <Rows>
-        <MoneyFields
-          draft={draft.money}
+        <AmountRow
+          text={draft.amount}
           cur={loan.currency}
-          rates={ctx.rates}
-          error={errorOf("money")}
-          onChange={(m) => set({ money: m })}
+          error={errorOf("amount")}
+          onChange={(amount) => set({ amount })}
         />
         <DateRow
           min={loan.start}

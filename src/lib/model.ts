@@ -7,7 +7,8 @@
  *   for names it in `pawnOf`. A balance, an asset's status or a group's figure is never stored.
  * moves: Move[]. A movement is stored once, with a `from` and a `to`; `amount` is positive, in
  *   the currency of `from` (of `to` when there is no `from`), and `toAmount` is what arrives when
- *   the two differ. `orig` is the amount as entered in another currency and the rate used; on a
+ *   the two differ. `orig` is the amount as entered in another currency and the rate used: written
+ *   only on a split's expense now, and kept on the older moves that have one; on a
  *   deal's move it describes the deal's side. A completed split's transaction carries the
  *   split's id in `split` and its breakdown by category in `parts`. Upkeep is a `spend` that
  *   names its asset in `asset`, or its group when the group shares the cost; its `toAmount` is

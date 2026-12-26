@@ -135,12 +135,12 @@ describe("completeSplit", () => {
     completeSplit(x, "g", { ...d, amount: "1.23" });
     expect(x.moves[0]).toMatchObject({
       amount: 1.23,
-      orig: { cur: "JPY", amount: 200, rate: 0.00615 },
       parts: [
         { category: "Food", amount: 0.74 },
         { category: "Transport", amount: 0.49 },
       ],
     });
+    expect(x.moves[0]).not.toHaveProperty("orig");
   });
 
   it("starts from the rate when there is one, in whole dong", () => {
@@ -198,16 +198,13 @@ describe("completing a split again", () => {
     expect(x.moves[0]).toMatchObject({ name: "Ski trip", notes: "Alps", amount: 80 });
   });
 
-  it("adds orig for another currency and drops it on the way back", () => {
+  it("takes the amount in the account's currency, and drops what an earlier one was entered as", () => {
     const x = reopened();
     x.groups[0]!.account = "usd";
     completeSplit(x, "g", { ...again, amount: "88" });
     expect(x.moves).toHaveLength(1);
-    expect(x.moves[0]).toMatchObject({
-      from: "usd",
-      amount: 88,
-      orig: { cur: "EUR", amount: 80, rate: 1.1 },
-    });
+    expect(x.moves[0]).toMatchObject({ from: "usd", amount: 88 });
+    x.moves[0]!.orig = { cur: "EUR", amount: 80, rate: 1.1 };
     delete x.groups[0]!.completed;
     x.groups[0]!.account = "bank";
     completeSplit(x, "g", again);

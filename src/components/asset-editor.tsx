@@ -2,11 +2,12 @@ import { useState } from "react";
 
 import { NewCollectionPane } from "@/components/collection-editor";
 import { AccountRows } from "@/components/loan-sheets";
-import { CurrencyRow, MoneyFields } from "@/components/money-fields";
+import { AmountRow, CurrencyRow } from "@/components/money-fields";
 import { SEARCH_GROUPS, collectionOptions } from "@/components/pickers";
 import { ColourField, DateRow, Hint, SelectRow, TextRow } from "@/components/ui";
 import { accountById, addAccount } from "@/lib/accounts";
 import { type AssetEntry, assetById, assetEntryProblem, writeAssetEntry } from "@/lib/assets";
+import { collectionById } from "@/lib/collections";
 import {
   NOT_CHOSEN,
   type SideDraft,
@@ -15,8 +16,8 @@ import {
   startAccount,
 } from "@/lib/deal-draft";
 import { type Errors, errorsOf, firstError } from "@/lib/errors";
-import { type Account, type AppState, keepExpr, keepOrig, today, uid } from "@/lib/model";
-import { type MoneyDraft, autoRate, moneyDraft, moneyResult } from "@/lib/money-draft";
+import { type Account, type AppState, keepExpr, today, uid } from "@/lib/model";
+import { amountResult } from "@/lib/money-draft";
 import type { Cur } from "@/lib/money";
 import { type Ctx, type Nav, fromPage, underOf } from "@/lib/nav";
 import { type Colour, EditorPage, Rows, TitleField } from "@/ui";
@@ -34,29 +35,34 @@ type AssetDraft = {
   currency: Cur;
   /** Set once the user picked a currency, so the account no longer sets it. */
   currencySet: boolean;
-  /** Its buy; only a new asset writes one from here. */
-  money: MoneyDraft;
+  /** What it was bought for, as typed; only a new asset writes its buy from here. */
+  amount: string;
   date: string;
   side: SideDraft;
 };
 
-/** `collection` is the group a new asset is added from. */
-export function assetDraft(
+/** What choosing a group sets on a new asset: its currency too, as a group holds only that one. */
+export function withGroup(
   s: AppState,
-  a: Account | undefined,
-  rates: Ctx["rates"],
-  collection = "",
-): AssetDraft {
+  collection: string,
+): Partial<AssetDraft> & { collection: string } {
+  const group = collectionById(s, collection);
+  return { collection, ...(group ? { currency: group.currency, currencySet: true } : {}) };
+}
+
+/** `collection` is the group a new asset is added from. */
+export function assetDraft(s: AppState, a: Account | undefined, collection = ""): AssetDraft {
   const account = a ? "" : startAccount(s);
   const currency = a?.currency ?? accountById(s, account)?.currency ?? s.settings.currency;
+  const group = a ? { collection: a.collection ?? "" } : withGroup(s, collection);
   return {
     name: a?.name ?? "",
     purpose: a?.purpose ?? "",
-    collection: a ? (a.collection ?? "") : collection,
     color: a?.color ?? "brown",
     currency,
     currencySet: !!a,
-    money: moneyDraft(null, currency, rates),
+    ...group,
+    amount: "",
     date: today(),
     side: { account, typed: null },
   };
@@ -64,12 +70,12 @@ export function assetDraft(
 
 /** What the buy's account side is worked out from. */
 const sideInput = (d: AssetDraft, rates: Ctx["rates"]): SideInput => ({
-  money: d.money,
+  amount: d.amount,
   cur: d.currency,
   rates,
 });
 
-type Field = "name" | "money" | "side" | "date";
+type Field = "name" | "amount" | "side" | "date";
 
 /** What stops Save, by field; an edited asset only needs its name. */
 export function assetErrors(
@@ -84,7 +90,7 @@ export function assetErrors(
   const unpaid = d.side.account === NOT_CHOSEN ? CHOOSE_PAYER : used.problem;
   return errorsOf({
     name,
-    money: moneyResult(d.money, d.currency).problem,
+    amount: amountResult(d.amount, d.currency).problem,
     side: unpaid,
     date: assetEntryProblem(s, "", { kind: "buy", date: d.date, side: used.side }, today()),
   });
@@ -102,7 +108,7 @@ const fieldsOf = (d: AssetDraft) => ({
 
 /** Writes a draft that has no problem as a new asset with its buy. */
 export function addAsset(s: AppState, id: string, d: AssetDraft, rates: Ctx["rates"]): void {
-  const m = moneyResult(d.money, d.currency);
+  const m = amountResult(d.amount, d.currency);
   const { side } = sideResult(s, d.side, sideInput(d, rates));
   addAccount(s, {
     id,
@@ -112,7 +118,6 @@ export function addAsset(s: AppState, id: string, d: AssetDraft, rates: Ctx["rat
     ...(d.collection ? { collection: d.collection } : {}),
   });
   const buy: AssetEntry = { kind: "buy", date: d.date, amount: m.amount, side, notes: "" };
-  keepOrig(buy, m.orig);
   keepExpr(buy, m.expr);
   writeAssetEntry(s, id, buy);
 }
@@ -134,25 +139,18 @@ type FieldsProps = {
 };
 
 function BuyRows({ ctx, draft, set, errors }: FieldsProps) {
-  // an amount typed in the asset's currency follows it; one typed in another keeps its own
-  const withCurrency = (currency: Cur): Partial<AssetDraft> => {
-    const m = draft.money;
-    const inCur = m.inCur === draft.currency ? currency : m.inCur;
-    return { currency, money: autoRate({ ...m, inCur, rateSet: false }, currency, ctx.rates) };
-  };
   const chooseSide = (side: SideDraft) => {
     const cur = accountById(ctx.data, side.account)?.currency;
     const follow = !draft.currencySet && cur && cur !== draft.currency;
-    set(follow ? { side, ...withCurrency(cur) } : { side });
+    set(follow ? { side, currency: cur } : { side });
   };
   return (
     <>
-      <MoneyFields
-        draft={draft.money}
+      <AmountRow
+        text={draft.amount}
         cur={draft.currency}
-        rates={ctx.rates}
-        error={errors.money}
-        onChange={(money) => set({ money })}
+        error={errors.amount}
+        onChange={(amount) => set({ amount })}
       />
       <DateRow
         label="Bought"
@@ -171,22 +169,25 @@ function BuyRows({ ctx, draft, set, errors }: FieldsProps) {
       />
       <CurrencyRow
         value={draft.currency}
-        onChange={(currency) => set({ ...withCurrency(currency), currencySet: true })}
+        locked={!!collectionById(ctx.data, draft.collection)}
+        onChange={(currency) => set({ currency, currencySet: true })}
       />
     </>
   );
 }
 
+type AssetFieldsProps = FieldsProps & { original: Account | undefined };
+
 /* Its group, and a way to make one without leaving the page. */
-function GroupRows({ ctx, draft, set }: FieldsProps) {
+function GroupRows({ ctx, draft, set, original }: AssetFieldsProps) {
   const [making, setMaking] = useState(false);
   return (
     <>
       <SelectRow
         label="Group"
         value={draft.collection}
-        onChange={(collection) => set({ collection })}
-        options={collectionOptions(ctx.data, draft.collection)}
+        onChange={(id) => set(original ? { collection: id } : withGroup(ctx.data, id))}
+        options={collectionOptions(ctx.data, draft.collection, original?.currency)}
         search={SEARCH_GROUPS}
       />
       <div className="flex justify-end border-b border-black/5 py-1.5 dark:border-white/10">
@@ -203,13 +204,13 @@ function GroupRows({ ctx, draft, set }: FieldsProps) {
         open={making}
         currency={draft.currency}
         onClose={() => setMaking(false)}
-        onMade={(collection) => set({ collection })}
+        onMade={(collection) => set({ collection, currencySet: true })}
       />
     </>
   );
 }
 
-function AssetFields(props: FieldsProps & { original: Account | undefined }) {
+function AssetFields(props: AssetFieldsProps) {
   const { draft, set, original, errors } = props;
   return (
     <>
@@ -220,11 +221,7 @@ function AssetFields(props: FieldsProps & { original: Account | undefined }) {
         onChange={(name) => set({ name: name.slice(0, 60) })}
       />
       <Rows>
-        {original ? (
-          <CurrencyRow value={original.currency} locked onChange={() => {}} />
-        ) : (
-          <BuyRows {...props} />
-        )}
+        {original ? <CurrencyRow value={original.currency} locked /> : <BuyRows {...props} />}
         <TextRow
           label="Purpose"
           placeholder="What is it for?"
@@ -248,8 +245,7 @@ type EditNav = Extract<Nav, { kind: "asset-edit" }>;
 function AssetEditorPage({ ctx, nav }: { ctx: Ctx; nav: EditNav }) {
   const { id } = nav;
   const original = assetById(ctx.data, id ?? undefined);
-  // the draft as opened: rates arriving later must not make an untouched one dirty
-  const [opened] = useState(() => assetDraft(ctx.data, original, ctx.rates, nav.collection));
+  const [opened] = useState(() => assetDraft(ctx.data, original, nav.collection));
   const [draft, setDraft] = useState(opened);
   const [tried, setTried] = useState(false);
   const dirty = JSON.stringify(draft) !== JSON.stringify(opened);

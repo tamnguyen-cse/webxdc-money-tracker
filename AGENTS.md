@@ -59,7 +59,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/components/repeat-view.tsx`, `repeat-editor.tsx`, `repeat-fields.tsx` | A repeating item's card, page and the Repeating page; its editor; the Repeat rows it shares with the transaction editor (tested) |
 | `src/components/due-panel.tsx` | Above the accounts in Daily: what was added on its own, and what is due and waits |
 | `src/components/complete-split.tsx` | The form that completes a split |
-| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category, asset and group options |
+| `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an amount row and an expense's Paid in rows, account, category, asset and group options |
 | `src/components/finances-view.tsx` | The Finances tab: loans, debts and investments as one list, its band by kind, filters |
 | `src/components/finances-warnings.tsx`, `asset-row.tsx` | The warnings below the band; an asset in a list |
 | `src/components/assets-view.tsx` | The Assets tab: the groups and the assets in none (tested) |
@@ -81,7 +81,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/lib/webxdc.ts` | Sharing a backup into the chat and picking a file, over `@/ui`'s `webxdc()` |
 | `src/lib/model.ts` | Types, default categories, reading outside data (`parseState`), load and save (tested) |
 | `src/lib/fixtures.ts` | Builders for tests: `account()`, `move()`, `state()`, `group()`, `expense()` |
-| `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an editor's amount block (tested) |
+| `src/lib/money.ts`, `money-draft.ts` | Currencies, minor units, the formula input, an amount in its record's currency, an expense's amount and rate (tested) |
 | `src/lib/accounts.ts` | Balances, the default account, set balance, archive and delete rules (tested) |
 | `src/lib/deals.ts`, `deal-draft.ts` | Deal account and moves to and from the engine's `Loan`, pawn debts included; the account side of an entry being edited (tested) |
 | `src/lib/assets.ts` | An asset's records: status, gain or loss, result, estimate; writing and removing them (tested) |
@@ -128,7 +128,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   refuses a leading `./`.
 - **The app is offline.** webxdc blocks the network: no CDN, no web fonts, no remote images.
   The one request is `src/lib/fx.ts`'s exchange rates, which only a browser gets; inside the
-  messenger it fails quietly and the user types the rate. Nothing may depend on it.
+  messenger it fails quietly and the user types both amounts, or an expense's rate. Nothing may depend on it.
 - **Stored text that fails to parse, or is not this app's data, is never overwritten.**
   `useAppData` shows the error and keeps changes in memory, so that copy survives until it is
   handled.
@@ -190,11 +190,23 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **Debts are compared with wallets only, and unlike currencies are never compared**
   (`warnings.ts`). Funds are set aside and money owed to you may not come; counting either, or
   adding currencies without a rate, says there is enough when there is not.
-- **An account's currency is fixed once it has a movement** (`currencyLocked`). A move's amounts
-  carry no currency of their own, so changing it would re-read every past amount.
-- **`orig` and `expr` on a deal's move describe the deal's side** (`origCur`, `writeEntry`).
-  Reading them as the wallet's or fund's side shows the amount as entered at a wrong rate in a
-  wrong currency, and an edit writes that back.
+- **Every amount is typed in its record's own currency** (`amountText`, `amountResult`); only a split's
+  expense has "Paid in" and a rate (`MoneyDraft`). A record that joins two currencies asks for both
+  amounts. The bank has already converted a payment, so an amount worked out from a rate does not
+  match the balance it left.
+- **An account's currency is fixed once it has a movement, and a group's once it has an asset or a
+  shared cost** (`currencyLocked`). A move's amounts carry no currency of their own, so changing it
+  would re-read every past amount.
+- **`orig` is written only on a split's expense, and an older move keeps the one it has while its
+  amount and currency stay** (`amountResult`), its formula too. Kept beside another amount, "As
+  entered" says something that never happened; dropped by an edit of the name, what was entered is
+  lost.
+- **`orig` and `expr` on a deal's or an asset's move describe that side** (`origCur`, `writeEntry`,
+  `keptOf`). Reading them as the wallet's or fund's side shows the amount as entered at a wrong rate
+  in a wrong currency, and an edit writes that back.
+- **An asset in another currency than its group is left out of the group's figures and counted**
+  (`collectionState`), never converted. The forms keep them apart, but earlier data or a sync can
+  bring one; there is normally no rate, and added as it is it would be read as the group's money.
 - **A deal's move is written only on the deal.** Its transaction page offers Open loan, Open debt
   or Open investment, no Edit or Delete: the transaction editor does not know the deal's sides and
   would break the entry. For the same reason a deal's kind and currency are fixed once it has

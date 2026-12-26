@@ -137,7 +137,8 @@ export async function refreshFx(force: boolean): Promise<void> {
 
 /** "1 EUR = 1.1606 USD · 168.42 JPY · …" */
 export function fxLine(fx: Fx | null): string {
-  if (!fx) return "No exchange rates yet — type the rate in an editor, or refresh when online.";
+  if (!fx)
+    return "No exchange rates yet. Refresh when online; totals leave out other currencies until then.";
   const rows = CUR_CODES.filter((c) => c !== "EUR" && (fx.rates[c] ?? 0) > 0).map(
     (c) =>
       `${Number((fx.rates[c] ?? 0).toPrecision(6)).toLocaleString("en-US", { maximumFractionDigits: 4 })} ${c}`,

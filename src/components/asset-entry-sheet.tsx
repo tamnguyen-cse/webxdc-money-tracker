@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ALREADY_OWNED, CHOOSE_PAYER } from "@/components/asset-editor";
 import { AccountRows } from "@/components/loan-sheets";
-import { MoneyFields } from "@/components/money-fields";
+import { AmountRow } from "@/components/money-fields";
 import { DateRow, FormError, Hint, NotesField } from "@/components/ui";
 import {
   type AssetEntry,
@@ -30,14 +30,14 @@ import {
 import { endDeleteProblem } from "@/lib/collections";
 import { type EntrySide, isUnredeemed } from "@/lib/deals";
 import { type Account, type AppState, type Move, keepExpr, keepOrig, today } from "@/lib/model";
-import { type MoneyDraft, moneyDraft, moneyResult } from "@/lib/money-draft";
+import { type Kept, amountResult, amountText } from "@/lib/money-draft";
 import { moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, fromPage, underOf, useLatest } from "@/lib/nav";
 import { FormDialog, Rows, confirmDelete, tell } from "@/ui";
 
 type EntryKind = AssetEntry["kind"];
 type EntryNav = Extract<Nav, { kind: "asset-entry" }>;
-type EntryDraft = { date: string; notes: string; money: MoneyDraft; side: SideDraft };
+type EntryDraft = { date: string; notes: string; amount: string; side: SideDraft };
 
 const NO_SIDE: EntrySide = { account: "", amount: 0 };
 const CHOOSE_RECEIVER = "Choose the account that received it.";
@@ -117,38 +117,39 @@ function savedEntry(s: AppState, value: EntryNav | null): Move | undefined {
 /* The entry's amount in the asset's currency: what arrived for a buy, what left for a sale. */
 const ownAmount = (m: Move): number => (m.kind === "buy" ? (m.toAmount ?? m.amount) : m.amount);
 
+/* `orig` and `expr` describe that same amount. */
+const keptOf = (m: Move): Kept => ({ ...m, amount: ownAmount(m) });
+
 const savedSide = (m: Move | undefined): SavedSide | undefined =>
   m && { ...assetSide(m), entryAmount: ownAmount(m) };
 
 /** The pane's draft: the saved entry, or a new one dated today. */
-export function entryDraft(ctx: Ctx, a: Account, m: Move | undefined): EntryDraft {
+export function entryDraft(ctx: Ctx, m: Move | undefined): EntryDraft {
   const saved = savedSide(m);
   if (!m || !saved) {
     return {
       date: today(),
       notes: "",
-      money: moneyDraft(null, a.currency, ctx.rates),
+      amount: "",
       side: { account: startAccount(ctx.data), typed: null },
     };
   }
-  const { orig, expr } = m;
-  const amount = { amount: ownAmount(m), ...(orig && { orig }), ...(expr && { expr }) };
   return {
     date: m.date,
     notes: m.notes,
-    money: moneyDraft(amount, a.currency, ctx.rates),
+    amount: amountText(keptOf(m)),
     side: savedSideDraft(saved),
   };
 }
 
 const sideInput = (ctx: Ctx, a: Account, d: EntryDraft, m: Move | undefined): SideInput => ({
-  money: d.money,
+  amount: d.amount,
   cur: a.currency,
   rates: ctx.rates,
   saved: savedSide(m),
 });
 
-type Field = "money" | "date" | "side" | "form";
+type Field = "amount" | "date" | "side" | "form";
 
 /**
  * The entry the draft makes, null while its amount is not one, and why it cannot be saved with the
@@ -174,8 +175,8 @@ export function makeEntry(
     const problem = check(NO_SIDE);
     return { entry: { ...common, amount: 0, side: NO_SIDE }, problem, field: fieldOf(problem) };
   }
-  const m = moneyResult(d.money, a.currency);
-  if (m.problem) return { entry: null, problem: m.problem, field: "money" };
+  const m = amountResult(d.amount, a.currency, original && keptOf(original));
+  if (m.problem) return { entry: null, problem: m.problem, field: "amount" };
   const used = sideResult(ctx.data, d.side, sideInput(ctx, a, d, original));
   const entry: AssetEntry = { ...common, amount: m.amount, side: used.side };
   keepOrig(entry, m.orig);
@@ -204,7 +205,7 @@ function useEntryDraft(ctx: Ctx, value: EntryNav | null) {
   const original = savedEntry(ctx.data, value);
   const kind = value?.entry ?? "sell";
   const fresh = () => ({
-    draft: asset ? entryDraft(ctx, asset, original) : null,
+    draft: asset ? entryDraft(ctx, original) : null,
     text: entryText(
       kind,
       !!original,
@@ -212,7 +213,7 @@ function useEntryDraft(ctx: Ctx, value: EntryNav | null) {
     ),
   });
   const [forNav, setForNav] = useState(value);
-  // as opened: rates or a synced record arriving later must not make it dirty or retitle it
+  // as opened: a synced record arriving later must not make it dirty or retitle it
   const [opened, setOpened] = useState(fresh);
   const [draft, setDraft] = useState(opened.draft);
   const [tried, setTried] = useState(false);
@@ -248,12 +249,11 @@ function EntryFields({ ctx, a, kind, draft, set, input, wrong }: FieldsProps) {
       <FormError text={errorOf("form")} />
       <Rows>
         {kind !== "lose" && (
-          <MoneyFields
-            draft={draft.money}
+          <AmountRow
+            text={draft.amount}
             cur={a.currency}
-            rates={ctx.rates}
-            error={errorOf("money")}
-            onChange={(money) => set({ money })}
+            error={errorOf("amount")}
+            onChange={(amount) => set({ amount })}
           />
         )}
         <DateRow value={draft.date} onChange={(date) => set({ date })} error={errorOf("date")} />

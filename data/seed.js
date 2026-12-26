@@ -28,7 +28,7 @@
              category?, name, notes, updated, spread?,
              split?, parts?: [{ category, amount }],   — a completed split's transaction
              repeat? (the repeating item that made it),
-             orig?: { cur, amount, rate }, expr? }]
+             orig?: { cur, amount, rate } (only on moves from before version 3.4), expr? }]
      A movement is listed once. Balances are not stored: a starting balance is an "adjust".
      A loan or investment is `to` when it is lent to and `from` when it pays back; a debt
      is the other way round. An asset is `to` in its "buy" and `from` in its "sell" or "lose",

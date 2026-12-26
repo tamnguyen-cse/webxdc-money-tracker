@@ -31,39 +31,39 @@ const s = state({
   settings: { currency: "EUR", categories: [], defaultAccount: "bank" },
 });
 
-const typed = (d: MoveDraft, text: string): MoveDraft => ({ ...d, money: { ...d.money, text } });
+const typed = (d: MoveDraft, text: string): MoveDraft => ({ ...d, amount: text });
 const RATES = { USD: 1.25 };
 /* The amount as the editor's field would set it. */
 const pay = (d: MoveDraft, text: string, rates: Rates | null = null) =>
-  patchDraft(s, d, { money: { ...d.money, text } }, rates);
+  patchDraft(s, d, { amount: text }, rates);
 
 describe("move draft", () => {
   it("starts spending from, and income into, the default account", () => {
-    expect(newMoveDraft(s, undefined, null)).toMatchObject({ kind: "spend", from: "bank" });
-    expect(newMoveDraft(s, { kind: "income" }, null)).toMatchObject({ to: "bank" });
-    expect(newMoveDraft(s, { kind: "move", to: "cash" }, null)).toMatchObject({
+    expect(newMoveDraft(s, undefined)).toMatchObject({ kind: "spend", from: "bank" });
+    expect(newMoveDraft(s, { kind: "income" })).toMatchObject({ to: "bank" });
+    expect(newMoveDraft(s, { kind: "move", to: "cash" })).toMatchObject({
       from: "bank",
       to: "cash",
     });
-    expect(newMoveDraft(s, { kind: "move", to: "bank" }, null)).toMatchObject({
+    expect(newMoveDraft(s, { kind: "move", to: "bank" })).toMatchObject({
       from: "",
       to: "bank",
     });
   });
 
   it("says what is missing", () => {
-    const d = { ...newMoveDraft(s, undefined, null), name: "Market" };
+    const d = { ...newMoveDraft(s, undefined), name: "Market" };
     expect(moveDraftProblem(s, { ...typed(d, "5"), from: "" })).toBe("Choose an account.");
     expect(moveDraftProblem(s, { ...typed(d, "5"), name: "" })).toBe(
       "Say what it was first (the title).",
     );
-    const m = typed(newMoveDraft(s, { kind: "move" }, null), "5");
+    const m = typed(newMoveDraft(s, { kind: "move" }), "5");
     expect(moveDraftProblem(s, { ...m, to: "" })).toBe("Choose both accounts.");
     expect(moveDraftProblem(s, { ...m, to: "bank" })).toBe("Choose two different accounts.");
   });
 
   it("needs the arriving amount when there is no rate", () => {
-    const m = typed(newMoveDraft(s, { kind: "move", to: "usd" }, null), "80");
+    const m = typed(newMoveDraft(s, { kind: "move", to: "usd" }), "80");
     expect(moveDraftProblem(s, m)).toBe("Type how much arrives in USD.");
     const ok = { ...m, arrives: "100", arrivesSet: true };
     expect(moveDraftProblem(s, ok)).toBe("");
@@ -76,7 +76,7 @@ describe("move draft", () => {
   });
 
   it("never takes an empty, zero or malformed arriving amount", () => {
-    const m = typed(newMoveDraft(s, { kind: "move", to: "usd" }, null), "80");
+    const m = typed(newMoveDraft(s, { kind: "move", to: "usd" }), "80");
     for (const arrives of ["", "0", "5+", "-3", "0.001"]) {
       expect(moveDraftProblem(s, { ...m, arrives, arrivesSet: true })).toBe(
         "Type how much arrives in USD.",
@@ -86,11 +86,11 @@ describe("move draft", () => {
 
   it("never stores a category on a move, or an account on the wrong side", () => {
     const m = {
-      ...typed(newMoveDraft(s, { kind: "move", to: "cash" }, null), "5"),
+      ...typed(newMoveDraft(s, { kind: "move", to: "cash" }), "5"),
       category: "Fun",
     };
     expect(draftMove(s, m, "m")).not.toHaveProperty("category");
-    const spend = { ...typed(newMoveDraft(s, undefined, null), "5"), name: "x", to: "cash" };
+    const spend = { ...typed(newMoveDraft(s, undefined), "5"), name: "x", to: "cash" };
     expect(draftMove(s, spend, "m")).not.toHaveProperty("to");
   });
 
@@ -111,15 +111,15 @@ describe("move draft", () => {
   });
 
   it("follows the rate until the arriving amount is typed", () => {
-    const d = newMoveDraft(s, { kind: "move", to: "usd" }, RATES);
-    const m = patchDraft(s, d, { money: { ...d.money, text: "80" } }, RATES);
+    const d = newMoveDraft(s, { kind: "move", to: "usd" });
+    const m = patchDraft(s, d, { amount: "80" }, RATES);
     expect(m.arrives).toBe("100");
     const own = patchDraft(s, m, { arrives: "99", arrivesSet: true }, RATES);
-    expect(patchDraft(s, own, { money: { ...own.money, text: "8" } }, RATES).arrives).toBe("99");
+    expect(patchDraft(s, own, { amount: "8" }, RATES).arrives).toBe("99");
   });
 
   it("drops the typed arriving amount when the receiving currency changes", () => {
-    const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }, null), "80");
+    const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }), "80");
     const own = { ...d, arrives: "100", arrivesSet: true };
     const next = patchDraft(s, own, { to: "cash" }, null);
     expect(next).toMatchObject({ arrives: "", arrivesSet: false });
@@ -144,7 +144,7 @@ describe("move draft", () => {
   });
 
   it("moves the account to the side the new type uses", () => {
-    const spend = newMoveDraft(s, undefined, null);
+    const spend = newMoveDraft(s, undefined);
     const income = patchDraft(s, spend, { kind: "income" }, null);
     expect(income).toMatchObject({ from: "", to: "bank" });
     expect(patchDraft(s, income, { kind: "spend" }, null)).toMatchObject({ from: "bank", to: "" });
@@ -152,14 +152,16 @@ describe("move draft", () => {
     expect(patchDraft(s, spend, { kind: "move" }, null)).toMatchObject({ from: "bank", to: "" });
   });
 
-  it("converts an amount paid in another currency and keeps what was typed", () => {
-    const d = newMoveDraft(s, undefined, RATES);
-    const usd = patchDraft(s, { ...typed(d, "4+1"), name: "x" }, { from: "usd" }, RATES);
-    expect(draftMove(s, usd, "m")).toMatchObject({
-      amount: 6.25,
-      orig: { cur: "EUR", amount: 5, rate: 1.25 },
-      expr: { amount: "4+1" },
-    });
+  it("reads the amount in the currency of the account chosen, and writes no other", () => {
+    const usd = patchDraft(
+      s,
+      { ...typed(newMoveDraft(s, undefined), "4+1"), name: "x" },
+      { from: "usd" },
+      RATES,
+    );
+    const m = draftMove(s, usd, "m");
+    expect(m).toMatchObject({ from: "usd", amount: 5, expr: { amount: "4+1" } });
+    expect(m).not.toHaveProperty("orig");
   });
 
   const sent = move({ id: "m", kind: "move", from: "bank", to: "usd", amount: 80, toAmount: 100 });
@@ -178,30 +180,6 @@ describe("move draft", () => {
     expect(patchDraft(s, moveDraftOf(s, sent, null), { from: "yen" }, null).arrives).toBe("");
   });
 
-  it("takes an amount typed in the arriving currency as what arrives", () => {
-    const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }, null), "100");
-    const usd = { ...d, money: { ...d.money, inCur: "USD" as const, rate: "0.8" } };
-    expect(moveDraftProblem(s, usd)).toBe("");
-    expect(draftMove(s, usd, "m")).toMatchObject({ amount: 80, toAmount: 100 });
-    const own = { ...usd, arrives: "7", arrivesSet: true };
-    expect(draftMove(s, own, "m")).toMatchObject({ amount: 80, toAmount: 100 });
-  });
-
-  it("restores the saved amount when its currency comes back unedited", () => {
-    const paid = move({
-      id: "p",
-      from: "bank",
-      amount: 90,
-      name: "x",
-      orig: { cur: "USD", amount: 100, rate: 0.9 },
-    });
-    const away = patchDraft(s, moveDraftOf(s, paid, RATES), { from: "usd" }, RATES);
-    const back = patchDraft(s, away, { from: "cash" }, RATES);
-    expect(draftMove(s, back, "p")).toMatchObject({ amount: 90, orig: { rate: 0.9 } });
-    const edited = patchDraft(s, pay(away, "50", RATES), { from: "cash" }, RATES);
-    expect(draftMove(s, edited, "p")).toMatchObject({ amount: 40, orig: { rate: 0.8 } });
-  });
-
   it("turns a move into income from what arrived, and into spending from what left", () => {
     const got = { ...sent, toAmount: 97 };
     const d = moveDraftOf(s, got, RATES);
@@ -218,8 +196,45 @@ describe("move draft", () => {
     expect(draftMove(s, again, "m")).toMatchObject({ amount: 80, toAmount: 97 });
   });
 
+  it("takes the saved amount up again after a detour through another currency", () => {
+    const was = { ...sent, orig: { cur: "GBP", amount: 70, rate: 1.142857 } as const };
+    const x = {
+      ...s,
+      moves: [was],
+      accounts: [...s.accounts, account({ id: "usd2", currency: "USD" })],
+    };
+    const steps: Partial<MoveDraft>[] = [
+      { kind: "income" },
+      { to: "usd2" },
+      { kind: "move" },
+      { from: "bank" },
+    ];
+    const back = steps.reduce<MoveDraft>(
+      (d, p) => patchDraft(x, d, p, null),
+      moveDraftOf(x, was, null),
+    );
+    expect(back).toMatchObject({ amount: "80", arrives: "100", to: "usd2" });
+    expect(draftMove(x, back, "m")).toMatchObject({ amount: 80, toAmount: 100, orig: was.orig });
+    const typedIn = [
+      { kind: "income" },
+      { amount: "120" },
+      { kind: "move" },
+      { from: "bank" },
+    ] as Partial<MoveDraft>[];
+    expect(
+      typedIn.reduce<MoveDraft>((d, p) => patchDraft(x, d, p, null), moveDraftOf(x, was, null))
+        .amount,
+    ).toBe("120");
+  });
+
+  it("turns a move into income from an arriving amount that was only suggested", () => {
+    const d = pay(newMoveDraft(s, { kind: "move", to: "usd" }), "80", RATES);
+    const income = { ...patchDraft(s, d, { kind: "income" }, RATES), name: "x" };
+    expect(draftMove(s, income, "m")).toMatchObject({ to: "usd", amount: 100 });
+  });
+
   it("turns a typed move into income from the typed arriving amount", () => {
-    const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }, RATES), "80");
+    const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }), "80");
     const own = patchDraft(s, d, { arrives: "97", arrivesSet: true }, RATES);
     const income = { ...patchDraft(s, own, { kind: "income" }, RATES), name: "x" };
     expect(draftMove(s, income, "m")).toMatchObject({ amount: 97 });
@@ -237,27 +252,47 @@ describe("move draft", () => {
   });
 });
 
-describe("an empty amount", () => {
-  it("takes the currency of the account chosen", () => {
-    const d = newMoveDraft(s, undefined, null);
-    const next = patchDraft(s, d, { from: "yen" }, null);
-    expect(next.money).toMatchObject({ text: "", inCur: "JPY", rate: "" });
-    const saved = { ...typed(next, "1000"), name: "x" };
-    expect(draftMove(s, saved, "m")).toMatchObject({ from: "yen", amount: 1000 });
+describe("a record that was entered in another currency", () => {
+  const paid = move({
+    id: "p",
+    from: "bank",
+    amount: 90,
+    name: "x",
+    orig: { cur: "USD", amount: 100, rate: 0.9 },
+    expr: { amount: "50+50" },
+  });
+  const x = { ...s, moves: [paid] };
+  const opened = moveDraftOf(x, paid, RATES);
+  const save = (d: MoveDraft) => draftMove(x, d, "p");
+
+  it("opens with the amount as kept", () => {
+    expect(opened.amount).toBe("90");
   });
 
-  it("follows the From account of a move", () => {
-    const d = newMoveDraft(s, { kind: "move", to: "cash" }, null);
-    expect(patchDraft(s, d, { from: "yen" }, null).money.inCur).toBe("JPY");
-    expect(patchDraft(s, d, { to: "yen" }, null).money.inCur).toBe("EUR");
+  it("keeps what was entered while the amount stays", () => {
+    expect(save({ ...opened, name: "y" })).toEqual({ ...paid, name: "y", updated: today() });
+    const back = patchDraft(
+      x,
+      patchDraft(x, opened, { amount: "8" }, null),
+      { amount: "90" },
+      null,
+    );
+    expect(save(back)).toMatchObject({ orig: paid.orig, expr: paid.expr });
   });
 
-  it("keeps the currency of text already typed", () => {
-    const d = typed(newMoveDraft(s, undefined, RATES), "5");
-    expect(patchDraft(s, d, { from: "usd" }, RATES).money).toMatchObject({
-      inCur: "EUR",
-      rate: "1.25",
-    });
+  it("drops it, and its formula, with another amount", () => {
+    const next = save(patchDraft(x, opened, { amount: "85" }, RATES));
+    expect(next).toMatchObject({ amount: 85 });
+    expect(next).not.toHaveProperty("orig");
+    expect(next).not.toHaveProperty("expr");
+    expect(save({ ...opened, amount: "80+5" })).toMatchObject({ expr: { amount: "80+5" } });
+  });
+
+  it("drops it when the same number is now in another currency", () => {
+    const usd = patchDraft(x, opened, { from: "usd" }, RATES);
+    expect(save(usd)).toMatchObject({ from: "usd", amount: 90 });
+    expect(save(usd)).not.toHaveProperty("orig");
+    expect(save(patchDraft(x, usd, { from: "cash" }, RATES))).toMatchObject({ orig: paid.orig });
   });
 });
 
@@ -301,20 +336,20 @@ describe("a look at Income", () => {
   it("brings a move's amount back after a look at Income", () => {
     const start = patchDraft(
       s,
-      newMoveDraft(s, { kind: "move", to: "usd" }, null),
-      { money: { text: "80", inCur: "EUR", rate: "", rateSet: false } },
+      newMoveDraft(s, { kind: "move", to: "usd" }),
+      { amount: "80" },
       null,
     );
     const d = patchDraft(s, start, { arrives: "100", arrivesSet: true }, null);
     const income = patchDraft(s, d, { kind: "income" }, null);
-    expect(income.money).toMatchObject({ text: "100", inCur: "USD" });
+    expect(income).toMatchObject({ amount: "100", to: "usd" });
     expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
-    const typedIn = patchDraft(s, income, { money: { ...income.money, text: "120" } }, null);
-    expect(patchDraft(s, typedIn, { kind: "move" }, null).money.text).toBe("120");
+    const typedIn = patchDraft(s, income, { amount: "120" }, null);
+    expect(patchDraft(s, typedIn, { kind: "move" }, null).amount).toBe("120");
   });
 
   it("leaves a side that was not chosen yet empty", () => {
-    const d = newMoveDraft(s, { kind: "move" }, null);
+    const d = newMoveDraft(s, { kind: "move" });
     const income = patchDraft(s, d, { kind: "income" }, null);
     expect(income.to).toBe("bank");
     expect(patchDraft(s, income, { kind: "move" }, null)).toEqual(d);
@@ -345,7 +380,7 @@ describe("switching type and back", () => {
   });
 
   it("leaves a new transaction unchanged after Move, Income and back", () => {
-    const d = newMoveDraft(s, undefined, null);
+    const d = newMoveDraft(s, undefined);
     expect(contentOf(through(d, "move", "income", "spend"))).toBe(contentOf(d));
   });
 });
@@ -354,8 +389,8 @@ const edit = (d: MoveDraft, patch: Partial<MoveDraft>, rates: Rates | null = nul
   patchDraft(s, d, patch, rates);
 
 const upkeep = (asset: string, from = "bank") => ({
-  ...edit(newMoveDraft(s, { kind: "spend", from, asset }, null), {
-    money: { text: "50", inCur: "EUR", rate: "", rateSet: false },
+  ...edit(newMoveDraft(s, { kind: "spend", from, asset }), {
+    amount: "50",
   }),
   name: "Service",
 });
@@ -386,13 +421,12 @@ describe("upkeep of an asset", () => {
   it("drops the second amount in the asset's currency, and the asset with the type", () => {
     const x = { ...s, moves: [clean] };
     const d = moveDraftOf(x, clean, null);
-    const money = { text: "8000", inCur: "JPY" as const, rate: "", rateSet: false };
-    const yen = patchDraft(x, patchDraft(x, d, { from: "yen" }, null), { money }, null);
+    const yen = patchDraft(x, patchDraft(x, d, { from: "yen" }, null), { amount: "8000" }, null);
     expect(moveDraftProblem(x, yen)).toBe("");
     expect(draftMove(x, yen, "m")).toMatchObject({ from: "yen", amount: 8000, asset: "gold" });
     expect(draftMove(x, yen, "m")).not.toHaveProperty("toAmount");
     const income = patchDraft(x, d, { kind: "income" }, null);
-    expect(income.money.text).toBe("50");
+    expect(income.amount).toBe("50");
     expect(draftMove(x, income, "m")).not.toHaveProperty("asset");
     expect(draftMove(x, income, "m")).not.toHaveProperty("toAmount");
   });
@@ -447,7 +481,7 @@ describe("upkeep of an asset", () => {
   it("follows saved upkeep's own rate, not today's, when its amount changes", () => {
     const rates = { JPY: 200 };
     const d = moveDraftOf(s, clean, rates);
-    const more = edit(d, { money: { ...d.money, text: "60" } }, rates);
+    const more = edit(d, { amount: "60" }, rates);
     expect(draftMove(s, more, "m")).toMatchObject({ amount: 60, toAmount: 9600 });
   });
 
@@ -466,7 +500,7 @@ describe("upkeep of an asset", () => {
     expect(gold.arrives).toBe("8000");
     expect(edit(gold, { asset: "watch" }, rates).arrives).toBe("62.5");
     const own = edit(gold, { arrives: "7900", arrivesSet: true }, rates);
-    expect(edit(own, { money: { ...own.money, text: "51" } }, rates).arrives).toBe("7900");
+    expect(edit(own, { amount: "51" }, rates).arrives).toBe("7900");
     expect(edit(own, { asset: "watch" }, rates)).toMatchObject({
       arrives: "62.5",
       arrivesSet: false,
@@ -478,14 +512,6 @@ describe("upkeep of an asset", () => {
     const yen = edit(own, { from: "yen" });
     expect(yen).toMatchObject({ arrives: "", arrivesSet: false });
     expect(edit(yen, { from: "bank" })).toMatchObject({ arrives: "", arrivesSet: false });
-  });
-
-  it("takes an amount typed in the asset's currency as it is", () => {
-    const d = edit(upkeep("gold"), {
-      money: { text: "8000", inCur: "JPY", rate: "0.00625", rateSet: true },
-    });
-    expect(moveDraftProblem(s, d)).toBe("");
-    expect(draftMove(s, d, "m")).toMatchObject({ amount: 50, toAmount: 8000 });
   });
 
   it("takes the asset off", () => {
@@ -514,18 +540,18 @@ describe("upkeep of an asset", () => {
 
 describe("a look at Spending", () => {
   it("brings a move's accounts back after a look at Spending", () => {
-    const d = pay(newMoveDraft(s, { kind: "move", to: "cash" }, null), "80");
+    const d = pay(newMoveDraft(s, { kind: "move", to: "cash" }), "80");
     const spend = patchDraft(s, d, { kind: "spend" }, null);
     expect(patchDraft(s, spend, { kind: "move" }, null)).toEqual(d);
   });
 
   it("keeps what was edited there instead", () => {
-    const d = pay(newMoveDraft(s, { kind: "move", to: "cash" }, null), "80");
+    const d = pay(newMoveDraft(s, { kind: "move", to: "cash" }), "80");
     const spend = pay(patchDraft(s, d, { kind: "spend" }, null), "90");
     expect(patchDraft(s, spend, { kind: "move" }, null)).toMatchObject({
       from: "bank",
       to: "",
-      money: { text: "90" },
+      amount: "90",
     });
   });
 
@@ -536,7 +562,7 @@ describe("a look at Spending", () => {
       null,
     );
     const spend = through(d, "income", "spend", "move", "spend");
-    expect(spend).toMatchObject({ from: "bank", money: { text: "80", inCur: "EUR" } });
+    expect(spend).toMatchObject({ from: "bank", amount: "80" });
   });
 });
 
@@ -577,7 +603,7 @@ describe("an account that went away while the editor was open", () => {
 
 describe("a second amount typed for another type", () => {
   it("never carries over", () => {
-    const sending = pay(newMoveDraft(s, { kind: "move", to: "yen" }, null), "50");
+    const sending = pay(newMoveDraft(s, { kind: "move", to: "yen" }), "50");
     const sent = edit(sending, { arrives: "9000", arrivesSet: true });
     const spend = edit(edit(sent, { kind: "spend" }), { asset: "gold" });
     expect(spend).toMatchObject({ arrives: "", arrivesSet: false });
@@ -593,7 +619,7 @@ describe("a second amount typed for another type", () => {
 it("takes a cost shared by a group, in the group's currency", () => {
   const cam = account({ id: "cam", type: "collection", currency: "USD" });
   const x = { ...s, accounts: [...s.accounts, cam] };
-  const film = newMoveDraft(x, { kind: "spend", asset: "cam" }, null);
+  const film = newMoveDraft(x, { kind: "spend", asset: "cam" });
   const spend = { ...typed(film, "30"), name: "Film" };
   expect(arrivingCur(x, spend)).toBe("USD");
   expect(moveDraftErrors(x, { ...spend, arrives: "" })).toEqual({

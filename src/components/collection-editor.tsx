@@ -26,7 +26,7 @@ export function saveCollection(s: AppState, id: string, d: CollectionDraft): voi
   };
   const c = collectionById(s, id);
   if (!c) return addAccount(s, { id, type: "collection", currency: d.currency, ...fields });
-  /* A shared cost may have arrived while the page was open. */
+  /* An asset or a shared cost may have arrived while the page was open. */
   Object.assign(c, fields, currencyLocked(s, id) ? {} : { currency: d.currency });
 }
 
@@ -78,8 +78,8 @@ function CollectionEditorPage({ ctx, c }: { ctx: Ctx; c: Account }) {
       </Rows>
       <Hint>
         {locked
-          ? "Its currency is fixed once it has a shared cost, a repeating one included."
-          : "The figures of its assets are added up in this currency."}
+          ? "Its currency is fixed once it has an asset or a shared cost."
+          : "It holds assets in this currency only."}
       </Hint>
       <ColourField value={draft.color} onChange={(color) => set({ color })} />
     </EditorPage>
@@ -95,7 +95,7 @@ export function CollectionEditor({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
 type NewProps = {
   ctx: Ctx;
   open: boolean;
-  /** What it starts from: the currency of the asset it is made for. */
+  /** The currency of the asset it is made for, which it takes. */
   currency: Cur;
   onClose: () => void;
   onMade: (id: string) => void;
@@ -103,52 +103,40 @@ type NewProps = {
 
 /** Makes a group from the editor of an asset, which then picks it. */
 export function NewCollectionPane({ ctx, open, currency, onClose, onMade }: NewProps) {
-  const fresh = { name: "", currency };
   const [wasOpen, setWasOpen] = useState(open);
-  const [opened, setOpened] = useState(fresh);
-  const [draft, setDraft] = useState(fresh);
+  const [name, setName] = useState("");
   const [tried, setTried] = useState(false);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setOpened(fresh);
-      setDraft(fresh);
+      setName("");
       setTried(false);
     }
   }
-  const problem = draft.name.trim() ? "" : NO_NAME;
+  const problem = name.trim() ? "" : NO_NAME;
 
   const save = () => {
     setTried(true);
     if (problem) return;
     const id = uid();
-    ctx.change((s) => saveCollection(s, id, { ...draft, purpose: "", color: "indigo" }));
+    ctx.change((s) => saveCollection(s, id, { name, currency, purpose: "", color: "indigo" }));
     ctx.notify("Group added");
     onMade(id);
     onClose();
   };
 
   return (
-    <FormDialog
-      open={open}
-      title="New group"
-      dirty={JSON.stringify(draft) !== JSON.stringify(opened)}
-      onSave={save}
-      onClose={onClose}
-    >
+    <FormDialog open={open} title="New group" dirty={!!name} onSave={save} onClose={onClose}>
       <Rows>
         <TextRow
           label="Name"
           placeholder="Cameras"
           maxLength={NAME_MAX}
-          value={draft.name}
+          value={name}
           error={tried ? problem : ""}
-          onChange={(name) => setDraft((d) => ({ ...d, name }))}
+          onChange={setName}
         />
-        <CurrencyRow
-          value={draft.currency}
-          onChange={(next) => setDraft((d) => ({ ...d, currency: next }))}
-        />
+        <CurrencyRow value={currency} locked />
       </Rows>
     </FormDialog>
   );
@@ -160,14 +148,20 @@ export const memberChange = (was: ReadonlySet<string>, now: ReadonlySet<string>)
   remove: [...was].filter((id) => !now.has(id)),
 });
 
-type TickProps = { a: Account; other: string; checked: boolean; onChange: (on: boolean) => void };
+/** The assets a group may hold, by name, and any in another currency that it holds already. */
+export const choosable = (s: AppState, c: Account, held: ReadonlySet<string>): Account[] =>
+  assetsOf(s)
+    .filter((a) => a.currency === c.currency || held.has(a.id))
+    .sort(BY_NAME_SORT.name);
 
-/* One asset to tick; `other` is the group it would leave. */
-function AssetTick({ a, other, checked, onChange }: TickProps) {
+type TickProps = { a: Account; note: string; checked: boolean; onChange: (on: boolean) => void };
+
+/* One asset to tick; `note` says which group it would leave, or that its currency differs. */
+function AssetTick({ a, note, checked, onChange }: TickProps) {
   return (
     <div className="flex min-h-12 items-center justify-between gap-3 border-b border-black/5 py-1.5 last:border-b-0 dark:border-white/10">
       <Checkbox label={a.name} checked={checked} onChange={onChange} />
-      {other && <span className="min-w-0 truncate text-sm opacity-60">in {other}</span>}
+      {note && <span className="min-w-0 truncate text-sm opacity-60">{note}</span>}
     </div>
   );
 }
@@ -204,11 +198,12 @@ export function CollectionAssetsPane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
     }
     leave();
   };
-  const otherOf = (a: Account): string => {
+  const noteOf = (a: Account): string => {
+    if (a.currency !== c?.currency) return a.currency;
     const group = collectionOf(s, a);
-    return group && group.id !== c?.id ? group.name : "";
+    return group && group.id !== c.id ? `in ${group.name}` : "";
   };
-  const list = assetsOf(s).sort(BY_NAME_SORT.name);
+  const list = c ? choosable(s, c, opened) : [];
   return (
     <FormDialog
       open={open && !!c}
@@ -223,14 +218,14 @@ export function CollectionAssetsPane({ ctx, nav }: { ctx: Ctx; nav: Nav }) {
             <AssetTick
               key={a.id}
               a={a}
-              other={otherOf(a)}
+              note={noteOf(a)}
               checked={now.has(a.id)}
               onChange={(on) => tick(a.id, on)}
             />
           ))}
         </Rows>
       ) : (
-        <Hint>No assets yet.</Hint>
+        <Hint>No assets in {c?.currency} yet.</Hint>
       )}
     </FormDialog>
   );

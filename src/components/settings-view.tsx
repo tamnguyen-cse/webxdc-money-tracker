@@ -310,7 +310,8 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
         </Hint>
         <Hint>
           Rates come from open.er-api.com (jsDelivr currency-api as fallback), at most every 12 h,
-          cached on this device. Inside Delta Chat there is no internet: type the rate.
+          cached on this device. Inside Delta Chat there is no internet, so you type both amounts,
+          or the rate of a split’s expense.
         </Hint>
         <div className="mt-3">
           <GlassActionButton

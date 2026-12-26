@@ -41,11 +41,12 @@ export const collectionFigure = (st: CollectionState, cur: Cur): string =>
 
 /** "5 owned · 3 sold", and how many the figure beside it leaves out. */
 export function collectionLine(st: CollectionState): string {
+  const left = st.foreign + st.unarrived;
   const counts = [
     st.owned ? `${st.owned} owned` : "",
     st.sold ? `${st.sold} sold` : "",
     st.lost ? `${st.lost} lost` : "",
-    st.missing ? `${st.missing} left out` : "",
+    left ? `${left} left out` : "",
   ];
   return counts.filter(Boolean).join(" · ") || "No assets yet";
 }
@@ -74,7 +75,7 @@ export async function runDeleteCollection(
 
 /** A group's card in the Assets list; it opens the group's page. */
 export function CollectionRow({ c, ctx, asOf }: { c: Account; ctx: Ctx; asOf: string }) {
-  const st = collectionState(ctx.data, c, ctx.rates, asOf);
+  const st = collectionState(ctx.data, c, asOf);
   return (
     <RowCard
       name={c.name}
@@ -153,21 +154,23 @@ function Figures({ c, st }: { c: Account; st: CollectionState }) {
   );
 }
 
-/** What the figures above leave out. */
-function LeftOut({ st }: { st: CollectionState }) {
-  return (
-    <>
-      {st.unpriced > 0 && st.ifAllSold !== null && (
-        <Hint>The estimate leaves out {plural(st.unpriced, "asset")} with no market price.</Hint>
-      )}
-      {st.missing > 0 && (
-        <Hint>
-          {plural(st.missing, "asset")} {st.missing === 1 ? "is" : "are"} left out of these figures
-          (no exchange rate or no buy yet).
-        </Hint>
-      )}
-    </>
-  );
+const leftOut = (n: number): string =>
+  `${plural(n, "asset")} ${n === 1 ? "is" : "are"} left out of these figures`;
+
+/** What the figures leave out, and why. */
+export function leftOutLines(st: CollectionState, cur: Cur): string[] {
+  const one = st.unarrived === 1;
+  return [
+    st.unpriced && st.ifAllSold !== null
+      ? `The estimate leaves out ${plural(st.unpriced, "asset")} with no market price.`
+      : "",
+    st.foreign
+      ? `${leftOut(st.foreign)}: ${st.foreign === 1 ? "it is" : "they are"} not in ${cur}.`
+      : "",
+    st.unarrived
+      ? `${leftOut(st.unarrived)}: ${one ? "its buy has" : "their buys have"} not arrived yet.`
+      : "",
+  ].filter(Boolean);
 }
 
 function Members({ ctx, c, asOf }: { ctx: Ctx; c: Account; asOf: string }) {
@@ -203,7 +206,7 @@ function ownActions(ctx: Ctx, c: Account): PageAction[] {
 function CollectionPage({ ctx, c }: { ctx: Ctx; c: Account }) {
   const asOf = today();
   const at = carried(ctx, { collection: c.id });
-  const st = collectionState(ctx.data, c, ctx.rates, asOf);
+  const st = collectionState(ctx.data, c, asOf);
   const leave = () => ctx.go(null);
   const restore = () => {
     ctx.change((s) => {
@@ -229,7 +232,9 @@ function CollectionPage({ ctx, c }: { ctx: Ctx; c: Account }) {
         </Banner>
       )}
       <Figures c={c} st={st} />
-      <LeftOut st={st} />
+      {leftOutLines(st, c.currency).map((line) => (
+        <Hint key={line}>{line}</Hint>
+      ))}
       {!c.archived && (
         <MainButton onClick={() => at.go({ kind: "asset-edit", id: null })}>Add asset</MainButton>
       )}

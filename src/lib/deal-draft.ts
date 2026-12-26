@@ -6,7 +6,7 @@
 import { accountById, balances, defaultAccountId, everydayAccounts } from "@/lib/accounts";
 import type { EntrySide } from "@/lib/deals";
 import { type AppState, today } from "@/lib/model";
-import { type MoneyDraft, crossAmount, moneyResult, typedAmount } from "@/lib/money-draft";
+import { amountResult, crossAmount } from "@/lib/money-draft";
 import { type Cur, type Rates, calcInvalid, readCalc, roundCur } from "@/lib/money";
 
 /** The account of a new entry before one is chosen, when there is no default to start on. */
@@ -28,8 +28,8 @@ export type SavedSide = EntrySide & { entryAmount: number };
 
 /** What the account amount is worked out from. */
 export type SideInput = {
-  /** The entry's amount fields. */
-  money: MoneyDraft;
+  /** The entry's amount as typed, in `cur`. */
+  amount: string;
   /** The deal's currency. */
   cur: Cur;
   rates: Rates | null;
@@ -97,8 +97,8 @@ const amountNeeded = (cur: Cur) => `Type the amount in ${cur}.`;
 /** What the field shows and what Save writes for the account. */
 export function sideResult(s: AppState, draft: SideDraft, input: SideInput): SideResult {
   const { account, typed } = draft;
-  const { money, cur: dealCur } = input;
-  const { amount } = moneyResult(money, dealCur);
+  const { cur: dealCur } = input;
+  const { amount } = amountResult(input.amount, dealCur);
   if (account === NOT_CHOSEN) {
     return hidden(account, 0, "Choose an account, or Not from an account.");
   }
@@ -107,11 +107,6 @@ export function sideResult(s: AppState, draft: SideDraft, input: SideInput): Sid
   const cur = accountById(s, account)?.currency;
   if (!cur) return saved ? unarrived(account, amount, saved) : hidden(account, amount);
   if (cur === dealCur) return hidden(account, amount);
-  // what was typed in the account's own currency is what left or reached it
-  if (money.inCur === cur) {
-    const typedIn = roundCur(typedAmount(money), cur);
-    return hidden(account, typedIn, typedIn > 0 ? "" : amountNeeded(cur));
-  }
   const follows = followed(amount, cur, input, saved);
   const text = typed ?? (follows > 0 ? String(follows) : "");
   const value = calcInvalid(text) ? NaN : roundCur(readCalc(text).n, cur);

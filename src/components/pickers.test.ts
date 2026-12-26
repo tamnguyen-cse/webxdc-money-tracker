@@ -112,3 +112,15 @@ it("offers the groups in use, and the asset's own when it is archived or not her
     { value: "gone", label: "Removed group" },
   ]);
 });
+
+it("offers a saved asset only the groups in its currency, and its own", () => {
+  const mixed = state({
+    accounts: [
+      account({ id: "eur", type: "collection" }),
+      account({ id: "usd", type: "collection", currency: "USD" }),
+    ],
+  });
+  const ids = (value: string) => collectionOptions(mixed, value, "EUR").map((o) => o.value);
+  expect(ids("")).toEqual(["", "eur"]);
+  expect(ids("usd")).toEqual(["", "eur", "usd"]);
+});
