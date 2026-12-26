@@ -38,6 +38,15 @@ const ABOUT = {
    table. */
 const CHANGES = [
   {
+    v: "3.4.0",
+    date: "2026-12-26",
+    what:
+      "Every amount is typed in the currency of its account, loan or asset: Paid in and the " +
+      "exchange rate are gone from the forms, except on a split’s expense. Between two " +
+      "currencies you type both amounts, what left and what arrived. A group of assets has one " +
+      "currency, and holds only assets in it. What you entered before stays as it is.",
+  },
+  {
     v: "3.3.0",
     date: "2026-12-26",
     what:
@@ -157,7 +166,8 @@ const HELP: [string, string][] = [
     "Record a transaction",
     "Daily → open an account → Add transaction, or press it right under your default account: " +
       "choose Spending, Income or Move, enter the amount (12.5+8 adds up) and the category, then " +
-      "Save. Paid in another currency? Pick it and check or type the rate. An overspent " +
+      "Save. The amount is in the account’s currency: for a card payment abroad, what the bank " +
+      "took. Between two currencies you also type what arrived. An overspent " +
       "account’s page offers Add income, Move money and Borrow.",
   ],
   [
@@ -176,7 +186,8 @@ const HELP: [string, string][] = [
   ],
   [
     "Split a shared bill",
-    "Splits → +: add people and the currency, then add expenses (even, by shares or exact). " +
+    "Splits → +: add people and the currency, then add expenses (even, by shares or exact), " +
+      "paid in any currency. " +
       "Press Record on a settle-up line once it is paid; that does not change your accounts.",
   ],
   [
@@ -202,7 +213,8 @@ const HELP: [string, string][] = [
   ],
   [
     "Group your assets",
-    "In an asset’s editor, choose a Group or press New group. The group’s page adds up what its " +
+    "In an asset’s editor, choose a Group or press New group. A group holds assets in one " +
+      "currency. The group’s page adds up what its " +
       "assets cost and brought back. Its ⋯ menu adds a cost they share, such as film or " +
       "insurance, which is ordinary spending, and chooses assets already recorded. “If all " +
       "sold now” is an estimate from your market prices, on that page only.",
@@ -260,7 +272,7 @@ function AboutBody({ ctx }: { ctx: Ctx }) {
         <li>Stays on this device. Nothing is uploaded; erasing the app’s storage deletes it.</li>
         <li>
           Works offline. In a browser it only fetches public exchange rates when online; in Delta
-          Chat, type the rate.
+          Chat, type both amounts, or the rate of a split’s expense.
         </li>
         <li>Settings → Make a backup saves everything in one file you can restore later.</li>
       </ul>

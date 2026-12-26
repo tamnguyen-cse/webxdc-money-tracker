@@ -18,6 +18,10 @@ loans and things you own across currencies, in Liquid Glass UI.
   or notified while the app is closed. One whose amount varies waits in Daily under Due now, to
   enter its amount or skip it. An item can be edited, paused, skipped once or deleted; its
   transactions stay.
+- **One currency for each record:** Every amount is typed in the currency of its account, deal, asset
+  or group. A record that joins two currencies holds both amounts: what left and what arrived, the
+  second suggested from the latest rate when there is one. Only a split's expense can be paid in
+  another currency, at a rate you can change.
 - **Splits:** Split shared bills evenly, by shares, or by exact amounts, view live balances, and
   settle up with the fewest payments. On a split's page, choose the wallet or fund that covers it:
   that account, on its page and on its row in Daily, then shows about what your share will leave
@@ -36,7 +40,8 @@ loans and things you own across currencies, in Liquid Glass UI.
   marks the asset lost and closes the debt.
 - **Groups of assets:** Put assets in a group, such as a camera collection, to see what it cost,
   what came back, what was gained on the ones sold and what the rest cost. A cost the group shares,
-  such as film or insurance, is ordinary spending recorded on the group. From your market prices the
+  such as film or insurance, is ordinary spending recorded on the group. A group and its assets share
+  one currency. From your market prices the
   group's page estimates what selling everything would bring, there only.
 - **Warnings:** At the top of Finances: debts overdue or due in the next 30 days against the
   money in your wallets (not funds), and a person who owes you something overdue, or at least
@@ -76,7 +81,9 @@ moves: [{ id, kind: "spend"|"income"|"move"|"adjust"|"lend"|"repay"|"charge"|"bu
           category?, asset? (the asset or group it is a cost of), name, notes, updated,
           split?, parts?: [{ category, amount }]   — a completed split's transaction
           repeat? (the repeating item that made it),
-          spread?, orig?: { cur, amount, rate }, expr?: { amount } }]
+          spread?, expr?: { amount },
+          orig?: { cur, amount, rate }             — only on moves from before version 3.4
+          }]
 groups: [{ id, name, notes, currency, updated,
            account? (covers it), completed? "YYYY-MM-DD",
            people: [{ id, name }]            — id "me" is you
