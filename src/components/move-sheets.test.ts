@@ -243,5 +243,5 @@ it("opens a due item with everything filled in but its amount", () => {
   const nav = { kind: "move-edit", id: null, fromView: false, due: "r" } as const;
   const d = startDraft(ctx as unknown as Ctx, nav);
   expect(d).toMatchObject({ kind: "move", name: "Power", date: "2027-01-01", from: "bank" });
-  expect(d).toMatchObject({ to: "yen", arrives: "", money: { text: "", inCur: "EUR" } });
+  expect(d).toMatchObject({ to: "yen", arrives: "", amount: "" });
 });

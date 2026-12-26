@@ -15,7 +15,7 @@ const setup = () =>
 it("starts a new asset brown, in the paying account's currency", () => {
   const s = setup();
   s.settings.defaultAccount = "yen";
-  expect(assetDraft(s, undefined, null)).toMatchObject({
+  expect(assetDraft(s, undefined)).toMatchObject({
     color: "brown",
     currency: "JPY",
     side: { account: "yen" },
@@ -25,12 +25,12 @@ it("starts a new asset brown, in the paying account's currency", () => {
 it("says what is missing, in order", () => {
   const s = setup();
   delete s.settings.defaultAccount;
-  const d = assetDraft(s, undefined, null);
+  const d = assetDraft(s, undefined);
   const why = () => assetProblem(s, d, true, null);
   expect(why()).toBe("Name it first.");
   d.name = "Bike";
   expect(why()).toBe("Enter an amount above zero.");
-  d.money = { ...d.money, text: "2000" };
+  d.amount = "2000";
   expect(why()).toBe("Choose an account, or Already owned.");
   d.side = { account: "yen", typed: null };
   expect(why()).toBe("Type the amount in JPY.");
@@ -43,9 +43,9 @@ it("says what is missing, in order", () => {
 
 it("adds the asset and its buy together, with the paid amount typed when there is no rate", () => {
   const s = setup();
-  const d = assetDraft(s, undefined, null);
+  const d = assetDraft(s, undefined);
   d.name = " Bike ";
-  d.money = { ...d.money, text: "1000+1000" };
+  d.amount = "1000+1000";
   d.date = "2026-02-01";
   d.side = { account: "yen", typed: "340000" };
   addAsset(s, "x", d, null);
@@ -62,7 +62,7 @@ it("adds the asset and its buy together, with the paid amount typed when there i
 
 it("keeps a group that is not on this device, and drops one set to None", () => {
   const s = state({ accounts: [account({ id: "x", type: "asset", collection: "gone" })] });
-  const opened = assetDraft(s, assetById(s, "x"), null);
+  const opened = assetDraft(s, assetById(s, "x"));
   editAsset(s, "x", { ...opened, name: "Leica" });
   expect(assetById(s, "x")).toMatchObject({ name: "Leica", collection: "gone" });
   editAsset(s, "x", { ...opened, collection: "" });
@@ -71,9 +71,9 @@ it("keeps a group that is not on this device, and drops one set to None", () => 
 
 it("starts a new asset in the group it is added from", () => {
   const s = setup();
-  const d = assetDraft(s, undefined, null, "cam");
-  addAsset(s, "x", { ...d, name: "Leica", money: { ...d.money, text: "1000" } }, null);
+  const d = assetDraft(s, undefined, "cam");
+  addAsset(s, "x", { ...d, name: "Leica", amount: "1000" }, null);
   expect(assetById(s, "x")?.collection).toBe("cam");
-  addAsset(s, "y", { ...assetDraft(s, undefined, null), name: "Bike" }, null);
+  addAsset(s, "y", { ...assetDraft(s, undefined), name: "Bike" }, null);
   expect(assetById(s, "y")).not.toHaveProperty("collection");
 });

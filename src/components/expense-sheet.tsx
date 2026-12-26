@@ -300,7 +300,6 @@ function ExpenseFields(props: FieldsProps) {
           onChange={(title) => set({ title })}
         />
         <MoneyFields
-          short
           draft={draft.money}
           cur={g.currency}
           rates={ctx.rates}

@@ -136,8 +136,8 @@ it("keeps a saved sale's own rate when there is no exchange rate", () => {
   writeAssetEntry(s, "y", { ...entry("sell", "2026-06-01", 250000), side: at(1500) });
   const ctx = ctxOf(s);
   const sale = endOf(s, "y");
-  const draft = entryDraft(ctx, yen, sale);
-  const edited = { ...draft, money: { ...draft.money, text: "200000" } };
+  const draft = entryDraft(ctx, sale);
+  const edited = { ...draft, amount: "200000" };
   expect(makeEntry(ctx, yen, "sell", edited, sale)).toMatchObject({
     entry: { amount: 200000, side: { account: "bank", amount: 1200 } },
     problem: "",
@@ -148,12 +148,25 @@ it("says which field stops a sale", () => {
   const s = owned();
   const bike = s.accounts.find((a) => a.id === "x")!;
   const ctx = ctxOf(s);
-  const draft = { ...entryDraft(ctx, bike, undefined), date: "2026-06-01" };
+  const draft = { ...entryDraft(ctx, undefined), date: "2026-06-01" };
   const made = (over: object) => makeEntry(ctx, bike, "sell", { ...draft, ...over }, undefined);
-  const money = { ...draft.money, text: "1700" };
+  const amount = "1700";
   const side = { account: "bank", typed: null };
-  expect(made({ side })).toMatchObject({ entry: null, field: "money" });
-  expect(made({ money, side: { account: "", typed: null } })).toMatchObject({ field: "side" });
-  expect(made({ money, side, date: "2026-01-01" })).toMatchObject({ field: "date" });
-  expect(made({ money, side })).toMatchObject({ problem: "" });
+  expect(made({ side })).toMatchObject({ entry: null, field: "amount" });
+  expect(made({ amount, side: { account: "", typed: null } })).toMatchObject({ field: "side" });
+  expect(made({ amount, side, date: "2026-01-01" })).toMatchObject({ field: "date" });
+  expect(made({ amount, side })).toMatchObject({ problem: "" });
+});
+
+it("keeps what a buy was entered as, on the asset's side, while its price stays", () => {
+  const s = owned();
+  const buy = s.moves.find((m) => m.kind === "buy")!;
+  buy.orig = { cur: "USD", amount: 2200, rate: 0.9090909 };
+  const bike = s.accounts.find((a) => a.id === "x")!;
+  const d = entryDraft(ctxOf(s), buy);
+  expect(d.amount).toBe("2000");
+  const save = (amount: string) =>
+    makeEntry(ctxOf(s), bike, "buy", { ...d, amount, notes: "x" }, buy).entry;
+  expect(save("2000")).toMatchObject({ amount: 2000, orig: buy.orig });
+  expect(save("1900")).not.toHaveProperty("orig");
 });

@@ -12,7 +12,7 @@ import {
 import { dealById } from "@/lib/deals";
 import { account, move, state } from "@/lib/fixtures";
 import type { AppState } from "@/lib/model";
-import { moneyResult } from "@/lib/money-draft";
+import { amountResult } from "@/lib/money-draft";
 import type { Ctx } from "@/lib/nav";
 
 const borrow = {
@@ -122,9 +122,9 @@ describe("pawnDraftProblem", () => {
 
 const editProblem = (data: AppState) => {
   const saved = dealById(data, "p");
-  const d = loanDraft(data, saved, null, null);
+  const d = loanDraft(data, saved, null);
   const ctx = { data, rates: null } as unknown as Ctx;
-  return loanProblem(ctx, d, saved, moneyResult(d.money, d.currency));
+  return loanProblem(ctx, d, saved, amountResult(d.amount, d.currency));
 };
 
 describe("loanErrors", () => {
@@ -134,26 +134,26 @@ describe("loanErrors", () => {
   });
   const nav = { kind: "loan-edit", id: null, fromView: false } as const;
   const errors = (over: object) => {
-    const d = { ...loanDraft(s, undefined, nav, null), ...over };
+    const d = { ...loanDraft(s, undefined, nav), ...over };
     const ctx = { data: s, rates: null } as unknown as Ctx;
-    return loanErrors(ctx, d, undefined, moneyResult(d.money, d.currency));
+    return loanErrors(ctx, d, undefined, amountResult(d.amount, d.currency));
   };
-  const money = { text: "100", inCur: "EUR", rate: "", rateSet: false } as const;
+  const amount = "100";
 
   it("names every bad field at once", () => {
     expect(errors({})).toEqual({
       person: "Say who the deal is with.",
-      money: "Enter an amount above zero.",
+      amount: "Enter an amount above zero.",
     });
   });
 
   it("judges the terms once the amount is right", () => {
-    const terms = { ...loanDraft(s, undefined, nav, null).terms, earn: "rate" as const };
-    expect(errors({ person: "Ann", money, terms })).toEqual({
+    const terms = { ...loanDraft(s, undefined, nav).terms, earn: "rate" as const };
+    expect(errors({ person: "Ann", amount, terms })).toEqual({
       earn: "Enter a yearly rate above 0.",
     });
     const due = { ...terms, earn: "none" as const, payback: "due" as const };
-    expect(errors({ person: "Ann", money, terms: due })).toEqual({
+    expect(errors({ person: "Ann", amount, terms: due })).toEqual({
       payback: "Enter the due date.",
     });
   });
@@ -171,7 +171,7 @@ describe("a pawn's draft", () => {
 
   it("is a debt in the asset's currency, whatever the account's", () => {
     const nav = { kind: "loan-edit", id: null, fromView: false, pawnOf: "x", asset: "x" } as const;
-    const d = loanDraft(s, undefined, nav, null);
+    const d = loanDraft(s, undefined, nav);
     expect(d).toMatchObject({ ...kept, currencySet: true, name: "Pawn of Land" });
     expect(d.side.account).toBe("w");
     expect(dealLocked(d, undefined)).toBe(true);
@@ -180,7 +180,7 @@ describe("a pawn's draft", () => {
 
   it("stays one when edited before it has entries", () => {
     const saved = dealById(s, "p");
-    const d = loanDraft(s, saved, null, null);
+    const d = loanDraft(s, saved, null);
     expect(saved?.entries).toEqual([]);
     expect(dealLocked(d, saved)).toBe(true);
     expect(draftLoan(d, "p", saved)).toMatchObject(kept);

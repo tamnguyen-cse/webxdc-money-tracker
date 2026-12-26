@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 
 import { CrossField } from "@/components/cross-field";
-import { MoneyFields } from "@/components/money-fields";
+import { AmountRow } from "@/components/money-fields";
 import { dealTypeOf, dealWord, ownerOf, runDeleteMove } from "@/components/move-actions";
 import { moveTone } from "@/components/move-row";
 import {
@@ -65,7 +65,6 @@ import {
   patchDraft,
 } from "@/lib/move-draft";
 import { itemOf, nextOnSaving, occurrence, recordDue, saveRepeating } from "@/lib/repeats";
-import { typedAmount } from "@/lib/money-draft";
 import { type Ctx, type Nav, type Under, fromPage, underOf } from "@/lib/nav";
 import { EditorPage, Pill, RecordPage, Row, Rows, TitleField } from "@/ui";
 
@@ -337,25 +336,15 @@ type ArrivesProps = {
   error: string | undefined;
 };
 
-/* The second amount: typed, unless the amount was typed in its currency already. */
-function ArrivesField({ label, draft, cur, set, error }: ArrivesProps) {
-  if (draft.money.inCur === cur) {
-    return (
-      <Row label={label} error={error}>
-        <span className="tabular-nums">{money(typedAmount(draft.money), cur)}</span>
-      </Row>
-    );
-  }
-  return (
-    <CrossField
-      label={label}
-      cur={cur}
-      value={draft.arrives}
-      error={error}
-      onChange={(text) => set({ arrives: text, arrivesSet: true })}
-    />
-  );
-}
+const ArrivesField = ({ label, draft, cur, set, error }: ArrivesProps) => (
+  <CrossField
+    label={label}
+    cur={cur}
+    value={draft.arrives}
+    error={error}
+    onChange={(text) => set({ arrives: text, arrivesSet: true })}
+  />
+);
 
 /* The asset or group a cost is booked on, once there is one to choose. */
 function AssetRows({
@@ -438,24 +427,12 @@ function AmountRows({
     );
   }
   return (
-    <MoneyFields
-      draft={draft.money}
+    <AmountRow
+      text={draft.amount}
       cur={amountCur(ctx.data, draft)}
-      rates={ctx.rates}
-      error={errors.money}
-      onChange={(next) => set({ money: next })}
+      error={errors.amount}
+      onChange={(amount) => set({ amount })}
     />
-  );
-}
-
-function AmountHint({ s, draft }: { s: AppState; draft: MoveDraft }) {
-  if (draft.saved?.fixed) return <Hint>This came from a split, so its amounts are fixed.</Hint>;
-  const account = accountById(s, draft.kind === "income" ? draft.to : draft.from);
-  return (
-    <Hint>
-      Kept in {amountCur(s, draft)}
-      {account ? `, the currency of ${account.name}` : ", the main currency"}.
-    </Hint>
   );
 }
 
@@ -502,7 +479,7 @@ export function MoveFields(props: MoveFieldsProps) {
         <AssetRows {...props} />
         <AccountRows ctx={ctx} draft={draft} set={set} errors={errors} />
       </Rows>
-      <AmountHint s={s} draft={draft} />
+      {fixed && <Hint>This came from a split, so its amounts are fixed.</Hint>}
       {children}
       <NotesField value={draft.notes} onChange={(notes) => set({ notes })} />
     </>
@@ -516,16 +493,14 @@ function dueDraft(ctx: Ctx, due: string): MoveDraft | null {
   const r = itemOf(ctx.data, due);
   if (!r) return null;
   const d = moveDraftOf(ctx.data, occurrence(r, r.next), ctx.rates);
-  const blank = { ...d.money, text: "" };
-  const saved = d.saved && { ...d.saved, money: blank };
-  return { ...d, money: blank, arrives: "", saved };
+  return { ...d, amount: "", arrives: "" };
 }
 
 export function startDraft(ctx: Ctx, nav: EditNav): MoveDraft {
   const m = moveById(ctx.data, nav.id);
   if (m) return moveDraftOf(ctx.data, m, ctx.rates);
   const due = nav.due ? dueDraft(ctx, nav.due) : null;
-  return due ?? newMoveDraft(ctx.data, nav.preset, ctx.rates);
+  return due ?? newMoveDraft(ctx.data, nav.preset);
 }
 
 /** What is being written: a due occurrence, the first of an item, or a transaction alone. */

@@ -11,7 +11,6 @@ import {
   startAccount,
 } from "@/lib/deal-draft";
 import { account, move, state } from "@/lib/fixtures";
-import type { MoneyDraft } from "@/lib/money-draft";
 
 const s = state({
   accounts: [
@@ -22,15 +21,8 @@ const s = state({
     account({ id: "d", type: "loan" }),
   ],
 });
-const money = (text: string, over: Partial<MoneyDraft> = {}): MoneyDraft => ({
-  text,
-  inCur: "EUR",
-  rate: "",
-  rateSet: false,
-  ...over,
-});
 const input = (text: string, saved?: SavedSide): SideInput => ({
-  money: money(text),
+  amount: text,
   cur: "EUR",
   rates: { USD: 2, VND: 30500 },
   saved,
@@ -74,41 +66,6 @@ describe("a saved cross-currency entry", () => {
     });
     const back = pickAccount(s, { ...dong, typed: "5" }, "usd", input("200", cross));
     expect(sideResult(s, back, input("200", cross)).side.amount).toBe(216);
-  });
-});
-
-describe("an amount typed in the account's own currency", () => {
-  const dong: SideInput = {
-    money: money("1000000", { inCur: "VND", rate: String(1 / 30500) }),
-    cur: "EUR",
-    rates: { VND: 30500 },
-  };
-
-  it("is what the account takes, with no field of its own", () => {
-    expect(sideResult(s, { account: "vnd", typed: null }, dong)).toEqual({
-      side: { account: "vnd", amount: 1_000_000 },
-      problem: "",
-      cur: null,
-      text: "",
-    });
-  });
-
-  it("wins over a saved rate and needs no cached one", () => {
-    const saved = { account: "vnd", amount: 7, entryAmount: 100 };
-    const out = sideResult(s, savedSideDraft(saved), { ...dong, saved, rates: null });
-    expect(out.side.amount).toBe(1_000_000);
-  });
-
-  it("is refused when it rounds to nothing", () => {
-    const small = { ...dong, money: { ...dong.money, text: "0.4" } };
-    expect(sideResult(s, { account: "vnd", typed: null }, small).problem).toBe(
-      "Type the amount in VND.",
-    );
-  });
-
-  it("evaluates a formula", () => {
-    const sum = { ...dong, money: { ...dong.money, text: "400000+600000" } };
-    expect(sideResult(s, { account: "vnd", typed: null }, sum).side.amount).toBe(1_000_000);
   });
 });
 

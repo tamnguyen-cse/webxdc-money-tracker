@@ -10,7 +10,7 @@
 
 import { accountById, isEveryday, sideMinor } from "@/lib/accounts";
 import { type Account, type AppState, type Group, type Move, today } from "@/lib/model";
-import { type Rates, convertMinor, minor, niceRate, readCalc, unitOf } from "@/lib/money";
+import { type Rates, convertMinor, minor, readCalc, unitOf } from "@/lib/money";
 import { crossAmount } from "@/lib/money-draft";
 import { allSettled, allocate, coveredSplits, myParts, myShare, openSplit } from "@/lib/splits";
 
@@ -91,22 +91,20 @@ const spendingId = (g: Group): string => `split-${g.id}`;
 
 /* The one transaction of a completed split, or null when you had no share. */
 function spending(s: AppState, g: Group, d: CompleteDraft): Move | null {
-  const share = myShare(g);
   const a = coverOf(s, g);
-  if (!share || !a) return null;
+  if (!myShare(g) || !a) return null;
   const total = coveredTotal(g, a, d);
   const mine = myParts(g);
   const amounts = allocate(
     total,
     mine.map((p) => p.c),
   );
-  const amount = total / unitOf(a.currency);
-  const move: Move = {
+  return {
     id: spendingId(g),
     kind: "spend",
     date: d.date,
     from: a.id,
-    amount,
+    amount: total / unitOf(a.currency),
     split: g.id,
     parts: mine
       .map((p, i) => ({ category: p.category, amount: (amounts[i] ?? 0) / unitOf(a.currency) }))
@@ -115,11 +113,6 @@ function spending(s: AppState, g: Group, d: CompleteDraft): Move | null {
     notes: "",
     updated: today(),
   };
-  if (a.currency !== g.currency) {
-    const paid = share / unitOf(g.currency);
-    move.orig = { cur: g.currency, amount: paid, rate: Number(niceRate(amount / paid)) };
-  }
-  return move;
 }
 
 /*

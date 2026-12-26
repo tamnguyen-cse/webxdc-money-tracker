@@ -59,11 +59,19 @@ type Props = {
   error?: string | undefined;
 };
 
-/** The amount as typed: a formula such as 12.5+8 works, and its result shows under it. */
-function AmountRow({ draft, onChange, error }: Pick<Props, "draft" | "onChange" | "error">) {
-  const bad = calcInvalid(draft.text);
-  const read = commaRead(draft.text, draft.inCur);
-  const result = read || (!bad && hasOp(draft.text) ? `= ${calc(draft.text)}` : "");
+type AmountProps = {
+  text: string;
+  /** The currency it is typed in. */
+  cur: Cur;
+  onChange: (text: string) => void;
+  error?: string | undefined;
+};
+
+/** An amount as typed: a formula such as 12.5+8 works, and its result shows under it. */
+export function AmountRow({ text, cur, onChange, error }: AmountProps) {
+  const bad = calcInvalid(text);
+  const read = commaRead(text, cur);
+  const result = read || (!bad && hasOp(text) ? `= ${calc(text)}` : "");
   return (
     <Row label="Amount" error={error}>
       <input
@@ -75,11 +83,11 @@ function AmountRow({ draft, onChange, error }: Pick<Props, "draft" | "onChange" 
         aria-label="Amount"
         aria-invalid={bad || !!error || undefined}
         placeholder="0.00"
-        value={draft.text}
-        onChange={(event) => onChange({ ...draft, text: calcClean(event.target.value) })}
+        value={text}
+        onChange={(event) => onChange(calcClean(event.target.value))}
         className={`${FIELD} w-32 text-right tabular-nums`}
       />
-      <span className="text-sm opacity-60">{draft.inCur}</span>
+      <span className="text-sm opacity-60">{cur}</span>
       {result && <span className="w-full text-sm tabular-nums opacity-70">{result}</span>}
     </Row>
   );
@@ -129,18 +137,21 @@ export function PaidInRows({ draft, cur, rates, onChange, error }: Props) {
 export const decimal = (text: string): string => text.trim().replace(",", ".");
 
 /**
- * The amount rows of an editor. `short` leaves out the currency it was paid in while it is the
- * record's own: a form with little room keeps that choice elsewhere (`PaidInRows`).
+ * The amount of a split's expense, and the currency it was paid in once that is not the split's
+ * own: the form has little room, so it keeps that choice elsewhere (`PaidInRows`).
  */
-export function MoneyFields({ short = false, ...props }: Props & { short?: boolean }) {
+export function MoneyFields(props: Props) {
   const { draft, cur, onChange, error } = props;
   const rate = !!error && isRateProblem(draft, cur);
   return (
     <>
-      <AmountRow draft={draft} onChange={onChange} error={rate ? undefined : error} />
-      {!(short && draft.inCur === cur) && (
-        <PaidInRows {...props} error={rate ? error : undefined} />
-      )}
+      <AmountRow
+        text={draft.text}
+        cur={draft.inCur}
+        onChange={(text) => onChange({ ...draft, text })}
+        error={rate ? undefined : error}
+      />
+      {draft.inCur !== cur && <PaidInRows {...props} error={rate ? error : undefined} />}
     </>
   );
 }
