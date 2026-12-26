@@ -35,13 +35,15 @@ export type MoveDraft = {
   /** The second amount, in `arrivingCur`; `arrivesSet` once typed here. */
   arrives: string;
   arrivesSet: boolean;
+  /** What was typed before Income took the arriving amount, to return to in its currency. */
+  sent?: { amount: string; cur: Cur } | undefined;
   /** What the record being edited holds, to return to it. */
   saved?: Saved;
   /** The types looked away from, oldest first, each as it was: going back takes it up again. */
   left?: Left[];
 };
 
-type Left = Pick<MoveDraft, "kind" | "from" | "to" | "amount" | "arrives" | "arrivesSet">;
+type Left = Pick<MoveDraft, "kind" | "from" | "to" | "amount" | "sent" | "arrives" | "arrivesSet">;
 
 export type Saved = {
   from: string;
@@ -110,12 +112,19 @@ function followArrives(s: AppState, d: MoveDraft, rates: Rates | null): MoveDraf
   return { ...d, arrives: value > 0 ? String(value) : "" };
 }
 
-/* A move turned into income starts from what arrived, when that was saved or typed. */
-function received(s: AppState, d: MoveDraft, kind: MoveDraft["kind"]): string | undefined {
-  const to = d.kind === "move" ? arrivingCur(s, d) : undefined;
-  if (kind !== "income" || !to || !(d.arrivesSet || savedRate(s, d))) return undefined;
-  const value = arrivingAmount(s, d);
-  return value ? String(value) : undefined;
+/* A move turned into income starts from what arrived, and what left is taken up again once its
+   currency is back, unless an amount was typed meanwhile. */
+function amountAfter(
+  s: AppState,
+  d: MoveDraft,
+  next: MoveDraft,
+): Pick<MoveDraft, "amount" | "sent"> {
+  const { amount, sent } = next;
+  const arrived = d.kind === "move" && next.kind === "income" ? arrivingAmount(s, d) : 0;
+  if (arrived) return { amount: String(arrived), sent: { amount, cur: amountCur(s, d) } };
+  return sent?.cur === amountCur(s, next)
+    ? { amount: sent.amount, sent: undefined }
+    : { amount, sent };
 }
 
 /* The account goes to the side the new type uses. */
@@ -136,8 +145,8 @@ function switched(d: MoveDraft, next: MoveDraft): MoveDraft | undefined {
 function leftOf(d: MoveDraft, patch: Partial<MoveDraft>): MoveDraft["left"] {
   if ("amount" in patch || "from" in patch || "to" in patch) return undefined;
   if (!patch.kind || patch.kind === d.kind) return d.left;
-  const { kind, from, to, amount, arrives, arrivesSet } = d;
-  return [...(d.left ?? []), { kind, from, to, amount, arrives, arrivesSet }];
+  const { kind, from, to, amount, sent, arrives, arrivesSet } = d;
+  return [...(d.left ?? []), { kind, from, to, amount, sent, arrives, arrivesSet }];
 }
 
 /** What the draft holds: what is kept to go back to is no change. */
@@ -154,7 +163,8 @@ export function patchDraft(
   const back = next.left && next.kind !== d.kind && switched(d, next);
   if (back) return back;
   if (next.kind !== d.kind) next = sided(next);
-  next.amount = received(s, d, next.kind) ?? next.amount;
+  if ("amount" in patch) next.sent = undefined;
+  next = { ...next, ...amountAfter(s, d, next) };
   if (next.kind !== d.kind || arrivingCur(s, next) !== arrivingCur(s, d)) next.arrivesSet = false;
   return followArrives(s, next, rates);
 }

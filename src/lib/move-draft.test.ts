@@ -196,6 +196,43 @@ describe("move draft", () => {
     expect(draftMove(s, again, "m")).toMatchObject({ amount: 80, toAmount: 97 });
   });
 
+  it("takes the saved amount up again after a detour through another currency", () => {
+    const was = { ...sent, orig: { cur: "GBP", amount: 70, rate: 1.142857 } as const };
+    const x = {
+      ...s,
+      moves: [was],
+      accounts: [...s.accounts, account({ id: "usd2", currency: "USD" })],
+    };
+    const steps: Partial<MoveDraft>[] = [
+      { kind: "income" },
+      { to: "usd2" },
+      { kind: "move" },
+      { from: "bank" },
+    ];
+    const back = steps.reduce<MoveDraft>(
+      (d, p) => patchDraft(x, d, p, null),
+      moveDraftOf(x, was, null),
+    );
+    expect(back).toMatchObject({ amount: "80", arrives: "100", to: "usd2" });
+    expect(draftMove(x, back, "m")).toMatchObject({ amount: 80, toAmount: 100, orig: was.orig });
+    const typedIn = [
+      { kind: "income" },
+      { amount: "120" },
+      { kind: "move" },
+      { from: "bank" },
+    ] as Partial<MoveDraft>[];
+    expect(
+      typedIn.reduce<MoveDraft>((d, p) => patchDraft(x, d, p, null), moveDraftOf(x, was, null))
+        .amount,
+    ).toBe("120");
+  });
+
+  it("turns a move into income from an arriving amount that was only suggested", () => {
+    const d = pay(newMoveDraft(s, { kind: "move", to: "usd" }), "80", RATES);
+    const income = { ...patchDraft(s, d, { kind: "income" }, RATES), name: "x" };
+    expect(draftMove(s, income, "m")).toMatchObject({ to: "usd", amount: 100 });
+  });
+
   it("turns a typed move into income from the typed arriving amount", () => {
     const d = typed(newMoveDraft(s, { kind: "move", to: "usd" }), "80");
     const own = patchDraft(s, d, { arrives: "97", arrivesSet: true }, RATES);
