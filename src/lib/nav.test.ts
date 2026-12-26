@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { assetPageId, collectionPageId, fromPage, ledgerOpen, topPage, underOf } from "@/lib/nav";
+import {
+  assetPageId,
+  collectionPageId,
+  fromPage,
+  ledgerOpen,
+  repeatPageId,
+  repeatsOpen,
+  topPage,
+  underOf,
+} from "@/lib/nav";
 
 describe("fromPage", () => {
   it("goes back to the account page when the deal is left", () => {
@@ -123,5 +132,39 @@ describe("a group's page", () => {
     expect(collectionPageId(null)).toBeNull();
     expect(topPage({ kind: "collection-assets", id: "cam" })).toBe("collection");
     expect(topPage({ kind: "collection-edit", id: "cam" })).toBe("editor");
+  });
+});
+
+describe("a repeating item's page", () => {
+  it("is returned to from a transaction it made, then the page it was opened from", () => {
+    const made = { repeat: "r", account: "a" };
+    expect(fromPage(null, made)).toEqual({ kind: "repeat", id: "r", account: "a" });
+    expect(fromPage(null, { account: "a" })).toEqual({ kind: "account", id: "a" });
+    expect(fromPage(null, { repeat: "r", repeats: true })).toEqual({
+      kind: "repeat",
+      id: "r",
+      repeats: true,
+    });
+    expect(fromPage(null, { repeats: true })).toEqual({ kind: "repeats" });
+    expect(fromPage({ kind: "repeat-edit", id: "r" }, { repeats: true })).toEqual({
+      kind: "repeat-edit",
+      id: "r",
+      repeats: true,
+    });
+  });
+
+  it("stays under its editor and what it opened", () => {
+    expect(repeatPageId({ kind: "repeat", id: "r" })).toBe("r");
+    expect(repeatPageId({ kind: "repeat-edit", id: "r" })).toBe("r");
+    expect(repeatPageId({ kind: "move", id: "m", repeat: "r" })).toBe("r");
+    expect(repeatPageId({ kind: "move", id: "m" })).toBeNull();
+    expect(repeatsOpen({ kind: "repeats" })).toBe(true);
+    expect(repeatsOpen({ kind: "move", id: "m", repeat: "r", repeats: true })).toBe(true);
+    expect(repeatsOpen({ kind: "repeat", id: "r" })).toBe(false);
+    expect([topPage({ kind: "repeats" }), topPage({ kind: "repeat", id: "r" })]).toEqual([
+      "repeats",
+      "repeat",
+    ]);
+    expect(topPage({ kind: "repeat-edit", id: "r" })).toBe("editor");
   });
 });

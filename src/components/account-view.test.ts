@@ -40,6 +40,8 @@ describe("accountPageId under a deal", () => {
 
   it("stays under an asset opened from its transactions", () => {
     expect(accountPageId({ kind: "asset", id: "x", account: "a" })).toBe("a");
+    expect(accountPageId({ kind: "repeat", id: "r", account: "a" })).toBe("a");
+    expect(accountPageId({ kind: "repeat-edit", id: "r", account: "a" })).toBe("a");
     expect(accountPageId({ kind: "asset-entry", id: "x", entry: "buy", account: "a" })).toBe("a");
     expect(accountPageId({ kind: "asset-edit", id: null })).toBeNull();
   });

@@ -238,6 +238,15 @@ export function removeEnd(s: AppState, id: string): void {
   s.moves = s.moves.filter((m) => !((m.kind === "sell" || m.kind === "lose") && m.from === id));
 }
 
+/** Takes a deleted asset or group off its costs, which stay, and repeat, as plain spending. */
+export function forgetCostTarget(s: AppState, id: string): void {
+  for (const r of [...s.moves, ...s.repeats]) {
+    if (r.asset !== id) continue;
+    delete r.asset;
+    if (!r.to) delete r.toAmount;
+  }
+}
+
 /**
  * Removes it with its buy, its end and a pawn debt it was not redeemed from, which would read as
  * owed again without the loss. Its upkeep and any other pawn debt stay as ordinary records.
@@ -248,10 +257,6 @@ export function removeAsset(s: AppState, id: string): void {
     else delete accountById(s, l.id)?.pawnOf;
   }
   s.moves = s.moves.filter((m) => m.from !== id && m.to !== id);
-  for (const m of s.moves) {
-    if (m.asset !== id) continue;
-    delete m.asset;
-    if (!m.to) delete m.toAmount;
-  }
+  forgetCostTarget(s, id);
   removeAccount(s, id);
 }

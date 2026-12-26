@@ -40,10 +40,11 @@ import {
   tell,
 } from "@/ui";
 
-/** How many records use a category: each move once, and each split expense. */
+/** How many records use a category: each move once, each split expense and repeating item. */
 export function usedBy(s: AppState, name: string): number {
   return (
     s.moves.filter((m) => m.category === name || m.parts?.some((p) => p.category === name)).length +
+    s.repeats.filter((r) => r.category === name).length +
     s.groups.reduce((n, g) => n + g.expenses.filter((e) => e.category === name).length, 0)
   );
 }
@@ -257,6 +258,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
       for (const k of Object.keys(s)) delete (s as Record<string, unknown>)[k];
       Object.assign(s, next);
     });
+    ctx.dismissAdded();
     ctx.notify("Backup restored");
   };
 
@@ -366,7 +368,7 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
               // springs the thumb back.
               const yes = await ask(
                 "Erase everything?",
-                "Every account, transaction, split and setting on this device goes. " +
+                "Every account, transaction, repeating item, split and setting on this device goes. " +
                   "You can’t undo this.",
                 "Erase",
               );
@@ -378,8 +380,8 @@ export function SettingsView({ ctx }: { ctx: Ctx }) {
             Slide to erase everything
           </GlassSlideToConfirm>
           <Hint>
-            Deletes every account, transaction, split and setting on this device, then starts fresh.
-            Make a backup first if you may want them back.
+            Deletes every account, transaction, repeating item, split and setting on this device,
+            then starts fresh. Make a backup first if you may want them back.
           </Hint>
         </div>
       </Panel>

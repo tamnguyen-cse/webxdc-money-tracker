@@ -118,12 +118,23 @@ describe("entryDeleteDetail", () => {
   });
 });
 
+const ctxOf = (data: AppState): Ctx => ({
+  data,
+  change: vi.fn(),
+  rates: null,
+  go: vi.fn(),
+  notify: vi.fn(),
+  home: "Assets",
+  added: [],
+  dismissAdded: vi.fn(),
+});
+
 it("keeps a saved sale's own rate when there is no exchange rate", () => {
   const s = owned();
   const yen = account({ id: "y", type: "asset", currency: "JPY" });
   s.accounts.push(yen);
   writeAssetEntry(s, "y", { ...entry("sell", "2026-06-01", 250000), side: at(1500) });
-  const ctx: Ctx = { data: s, change: vi.fn(), rates: null, go: vi.fn(), notify: vi.fn() };
+  const ctx = ctxOf(s);
   const sale = endOf(s, "y");
   const draft = entryDraft(ctx, yen, sale);
   const edited = { ...draft, money: { ...draft.money, text: "200000" } };
@@ -136,7 +147,7 @@ it("keeps a saved sale's own rate when there is no exchange rate", () => {
 it("says which field stops a sale", () => {
   const s = owned();
   const bike = s.accounts.find((a) => a.id === "x")!;
-  const ctx: Ctx = { data: s, change: vi.fn(), rates: null, go: vi.fn(), notify: vi.fn() };
+  const ctx = ctxOf(s);
   const draft = { ...entryDraft(ctx, bike, undefined), date: "2026-06-01" };
   const made = (over: object) => makeEntry(ctx, bike, "sell", { ...draft, ...over }, undefined);
   const money = { ...draft.money, text: "1700" };

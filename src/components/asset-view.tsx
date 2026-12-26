@@ -26,6 +26,7 @@ import { loanState, shortDate } from "@/lib/loans";
 import { type Account, type AppState, type Loan, type Move, today } from "@/lib/model";
 import { minor, money, moneyMinor } from "@/lib/money";
 import { type Ctx, type Nav, assetPageId, carried, underOf } from "@/lib/nav";
+import { costsOf } from "@/lib/repeats";
 import {
   BlockTitle,
   type Colour,
@@ -79,6 +80,7 @@ export function deleteDetail(s: AppState, asset: Account): string {
   return [
     first && `${first[0]?.toUpperCase()}${first.slice(1)}.`,
     upkeepOf(s, asset.id, ALL_DATES).length ? "Its upkeep stays as spending." : "",
+    costsOf(s, asset.id).length ? "Its repeating costs go on as plain spending." : "",
     unredeemed === 1 ? "Its unredeemed pawn debt goes too." : "",
     unredeemed > 1 ? "Its unredeemed pawn debts go too." : "",
   ]

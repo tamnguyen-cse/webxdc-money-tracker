@@ -1,6 +1,7 @@
 import { useState } from "react";
 
 import { runDeleteAccount } from "@/components/account-view";
+import { DuePanel } from "@/components/due-panel";
 import { WalletIcon } from "@/components/icons";
 import {
   BY_NAME_SORT,
@@ -242,6 +243,7 @@ export function DailyView({ ctx }: { ctx: Ctx }) {
           onNew={f.shelf ? null : () => ctx.go({ kind: "account-edit", id: null, fromView: false })}
         />
       </TabHero>
+      <DuePanel ctx={ctx} />
       {(band.archived || band.note) && (
         <div className="mb-3 flex flex-col gap-1">
           {band.archived && <Hint>{band.archived}</Hint>}

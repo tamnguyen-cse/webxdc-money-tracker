@@ -190,6 +190,86 @@ Move to Household          €200.00   Bank to Household
 - A completed split is read-only and can only be deleted. Deleting it keeps the transaction.
 - Deleting a split in progress leaves no trace in any account.
 
+## Repeating transactions
+
+Added 2026-12-26, approved by the user. For a salary, bills, subscriptions, or a monthly move to a
+fund: entered once, then recorded when due, without retyping.
+
+A **repeating item** holds what a transaction holds, how often it comes, and its next date. When it
+falls due it becomes an ordinary transaction, so balances, categories and Summary need nothing new.
+
+### Behaviour
+
+- **Set up** in the transaction editor: a Repeat choice (Never, Weekly, Monthly, Quarterly, Yearly),
+  an optional end date, and "Amount varies". Only spending, income and moves can repeat; entries of
+  a deal, an asset's buy or sale, and splits cannot.
+- The transaction being saved is the first occurrence. Dated ahead, it is not saved as a
+  transaction: the item starts on that date. Dated in the past, the next occurrence is the first one
+  from today on, and the dates between are not filled in.
+- **Same amount:** opening the app adds every occurrence due up to today, each with its own date. It
+  runs again when the app comes back to the screen on a later day.
+- **Amount varies:** nothing is added. The item waits under "Due now" on Daily with "about" the last
+  amount, and "Enter amount" opens the transaction editor filled in with the due date. Saving adds
+  it. "Skip" moves on without adding. Several due at once are taken oldest first.
+- **Notice:** what was added on its own is listed on Daily, above the accounts, until OK is pressed.
+  A tap on a line opens its transaction. The notice belongs to the device and is not synced.
+- An occurrence is edited or deleted like any transaction. A deleted one does not come back.
+- **Editing an item changes only what comes later.** Items can be paused, skipped once, or deleted;
+  deleting one keeps its transactions. Resuming goes on from the first date from today on, without
+  filling in the pause. One past its end date is listed as ended.
+- Monthly, quarterly and yearly items keep their day: one set for the 31st falls on the last day of
+  a shorter month, then on the 31st again.
+- A move or upkeep between two currencies saves both amounts on the item and uses them each time.
+- An item whose account is archived or not on this device adds nothing and waits under "Due now",
+  saying why. An account's currency is fixed while an item names it.
+- Being short of money does not stop an item: the account shows "Overspent" as it does today.
+
+```
+Added while you were away
+  Salary             +€3,000   1 Dec   Bank
+  Supermarket fund      €400   1 Dec   Bank to Groceries
+                                           [OK]
+Due now
+  Electricity      about €60   Bank    [Enter amount] [Skip]
+```
+
+- **Where they are:** an account's page lists the items that use it. Summary has a "Repeating" page
+  beside "All transactions", with all of them. An item opens on its own page: amount, accounts, how
+  often, next date, end, and the transactions it made; Edit, Skip next, Pause or Resume, and Delete.
+- Help says that items are added when the app is opened, and that it cannot notify while closed.
+
+### Data
+
+- A fourth synced list, `repeats`, under the same key. Data and backups without it read as none:
+
+```
+repeats: [{ id, kind: spend|income|move, name, notes, from?, to?, amount, toAmount?, category?,
+            asset?, every: week|month|quarter|year, start, next, end?, varies?, paused?, updated }]
+```
+
+- `start` gives the day the later dates are counted from. `next` is the first date not yet handled,
+  and moves on in the same write that adds or skips an occurrence. That is why a deleted one does
+  not come back.
+- An occurrence's id is `repeat-<item id>-<date>`, and it names its item in `repeat`. Two devices
+  that add the same one then sync to one transaction; a random id would count it twice.
+- Known limit: a device that opens before it has synced can add again an occurrence that was edited
+  or deleted on another one.
+- Release step: the Snaptic bot entry's `collections` gains `"repeats"`. Without it items stay on
+  the device where they were made.
+
+### Approaches
+
+| Approach | Trade-off | Picked |
+|---|---|---|
+| **Add real transactions when due** | The past stays as it happened; nothing is added until the app opens | **Yes** |
+| Work them out on each read | Nothing to catch up on; every total has to include them, and an edit could rewrite past months | No |
+| Create a year ahead | Simplest; fills the lists with what has not happened, and a new price means many edits | No |
+
+### Not included
+
+Notifications while the app is closed, forecasts of future balances, and other intervals, such as
+every two weeks.
+
 ## Data
 
 New storage key `money-tracker-v2`. The workspace rule against new keys protects saved records;

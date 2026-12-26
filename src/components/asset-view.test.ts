@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { assetActions, deleteDetail, historyOf } from "@/components/asset-view";
 import { assetById, writeAssetEntry } from "@/lib/assets";
 import { writeDeal, writeEntry } from "@/lib/deals";
-import { account, move, state } from "@/lib/fixtures";
+import { account, move, repeat, state } from "@/lib/fixtures";
 import type { AppState } from "@/lib/model";
 
 const DAY = "2026-12-24";
@@ -57,6 +57,15 @@ it("offers what each status allows", () => {
 });
 
 describe("deleteDetail", () => {
+  it("says that a repeating cost goes on, until it has ended", () => {
+    const s = owned();
+    const goesOn = "Its repeating costs go on as plain spending.";
+    s.repeats.push(repeat({ id: "r", asset: "x" }));
+    expect(detail(s)).toContain(goesOn);
+    s.repeats[0]!.end = "2026-12-05";
+    expect(detail(s)).not.toContain(goesOn);
+  });
+
   it("names what goes, the balances that change, and the upkeep that stays", () => {
     const s = owned();
     expect(detail(s)).toBe("Its buy goes with it, and the balance of Bank changes.");

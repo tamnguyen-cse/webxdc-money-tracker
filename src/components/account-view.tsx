@@ -1,4 +1,5 @@
 import { MoveList } from "@/components/move-list";
+import { ItemList } from "@/components/repeat-view";
 import { askRemoval } from "@/components/remove";
 import { Banner, Hint, MainButton } from "@/components/ui";
 import {
@@ -15,7 +16,8 @@ import { type Estimate, splitEstimate } from "@/lib/covering";
 import { NO_FILTER, bookingSpend, dailyBookings } from "@/lib/ledger";
 import { type Account, colourIn, plural, today } from "@/lib/model";
 import { type Cur, minor, moneyMinor, unitOf } from "@/lib/money";
-import type { Ctx, Nav } from "@/lib/nav";
+import { type Ctx, type Nav, carried } from "@/lib/nav";
+import { repeatsUsing } from "@/lib/repeats";
 import { BlockTitle, type PageAction, Pill, RecordPage, Row, Rows } from "@/ui";
 
 /** The account whose page shows: it stays under its own panes and what was opened from it. */
@@ -30,6 +32,8 @@ export function accountPageId(n: Nav): string | null {
     case "move-edit":
     case "loan":
     case "loan-entry":
+    case "repeat":
+    case "repeat-edit":
     case "asset":
     case "asset-edit":
     case "asset-entry":
@@ -219,6 +223,7 @@ function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
   const balance = balanceOf(ctx.data, a.id, today());
   const estimate = a.archived ? null : splitEstimate(ctx.data, a, balance, ctx.rates);
   const after = estimateLines(estimate, balance, a.currency);
+  const repeating = repeatsUsing(ctx.data, a.id);
   const edit = () => ctx.go({ kind: "account-edit", id: a.id, fromView: true });
   const add = () =>
     ctx.go({
@@ -256,6 +261,12 @@ function AccountPage({ ctx, a }: { ctx: Ctx; a: Account }) {
       {after.low && <Hint warn>Your share of splits would take this account below zero.</Hint>}
       {!a.archived && <MainButton onClick={add}>Add transaction</MainButton>}
       <MonthSpending ctx={ctx} a={a} />
+      {repeating.length > 0 && (
+        <>
+          <BlockTitle>Repeating</BlockTitle>
+          <ItemList ctx={carried(ctx, { account: a.id })} list={repeating} account={a.id} />
+        </>
+      )}
       <BlockTitle>Transactions</BlockTitle>
       <MoveList ctx={ctx} account={a.id} />
     </RecordPage>

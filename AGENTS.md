@@ -56,6 +56,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/components/move-list.tsx`, `ledger-view.tsx` | A list of transactions with search, filters, sort and totals (tested), on an account's page and on All transactions |
 | `src/components/account-view.tsx`, `account-editor.tsx` | An account's page with the overspent alert; its editor and Set balance |
 | `src/components/move-sheets.tsx`, `move-row.tsx` | A transaction's page and editor; its list row |
+| `src/components/repeat-view.tsx`, `repeat-editor.tsx`, `repeat-fields.tsx` | A repeating item's card, page and the Repeating page; its editor; the Repeat rows it shares with the transaction editor (tested) |
+| `src/components/due-panel.tsx` | Above the accounts in Daily: what was added on its own, and what is due and waits |
 | `src/components/complete-split.tsx` | The form that completes a split |
 | `src/components/cross-field.tsx`, `money-fields.tsx`, `pickers.tsx` | The amount on the other side of a currency change, an editor's amount block, account, category, asset and group options |
 | `src/components/finances-view.tsx` | The Finances tab: loans, debts and investments as one list, its band by kind, filters |
@@ -87,6 +89,8 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 | `src/lib/warnings.ts` | The two Finances warnings, in words, across currencies (tested) |
 | `src/lib/bookings.ts` | What each move counts as: the spending and income lines (tested) |
 | `src/lib/move-draft.ts` | The transaction editor's draft, its problems and the move it makes (tested) |
+| `src/lib/repeats.ts` | Repeating items: their dates, adding what is due, waiting, skipping, pausing, editing (tested) |
+| `src/lib/use-due.ts`, `notice.ts` | When the due check runs; the device's own list of what it added (tested) |
 | `src/lib/splits.ts` | Shares, balances, settle-up, your share by category, which splits are open and who covers them (tested) |
 | `src/lib/covering.ts` | A split and its account: the estimate, what stops Complete, completing (tested) |
 | `src/lib/loans.ts` | Interest engine: balances, schedules, repayment splits, due soon, terms checks (tested) |
@@ -217,6 +221,22 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - **A split syncs as one record**, expenses, payments and covering account included. Two devices
   that edit it offline keep one of the two edits, so nothing may rely on both arriving: keeping
   an expense or payment as a record of its own would need a new collection, not a silent merge.
+- **Adding or skipping an occurrence and moving the item's `next` on are one write** (`addDue`,
+  `recordDue`, `skipNext`). `next` is the only record of what was handled: moved on apart from it,
+  a deleted occurrence comes back, or a due one is never added.
+- **An occurrence has the id `repeat-<item id>-<date>`**, the date it was due and not the one it was
+  saved with. Two devices that add the same one then sync to one transaction; a random id counts
+  it twice.
+- **An item's dates are counted from `start`** (`firstFrom`), never from the date before. After one
+  February, counting on from the 28th would lose the 31st for good.
+- **The due check never runs on data that failed to load, and a second run changes nothing**
+  (`useDue`, `hasDue`). It runs on each open and each change, so anything it did twice would be
+  booked twice.
+- **An item that names an account, asset or group fixes its currency and keeps the account**
+  (`currencyLocked`, `deleteProblem`), and waits while one is archived or not here (`waitReason`).
+  Its amounts carry no currency of their own, and money added to an account put away is not seen.
+- **What the due check added is this device's own list** (`money-tracker-added`), never in the
+  data. Synced, one device's OK would hide the notice on another.
 - **A currency code this copy does not know is kept as it is** (`isCode`, not `isCur`, when
   reading data). Replacing it with the main currency re-reads every amount, and the next save
   writes that back.
@@ -232,11 +252,12 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
   only while one is open. `GlassSelect` has no `open` prop and stays outside. A page or dialog of
   the app's own makes Back close the whole app over it, and skips the discard question.
 - **A record's page stays mounted under the editor it opened** (`accountPageId`, `pageNav`,
-  `groupPageId`, `loanPageId`, `assetPageId`, `collectionPageId`, `ledgerOpen`), so Save or Back lands on it where it was scrolled.
+  `groupPageId`, `loanPageId`, `assetPageId`, `collectionPageId`, `repeatPageId`, `ledgerOpen`, `repeatsOpen`), so Save or Back lands on it where it was scrolled.
   An account's page likewise stays under a transaction, a deal, an asset and Borrow opened from it,
   an asset's page under a transaction and a deal opened from it, a group's page under an asset and
-  a shared cost, and All transactions under all of these. `Nav` carries them as `account`, `asset`,
-  `collection` and `ledger` (`Under`), read by `underOf` and kept by `fromPage` and `carried`; a
+  a shared cost, a repeating item's under what it made, and All transactions or Repeating under all
+  of these. `Nav` carries them as `account`, `asset`, `collection`, `repeat`, `ledger` and `repeats`
+  (`Under`), read by `underOf` and kept by `fromPage` and `carried`; a
   `go` that drops one, or lists them by hand and misses one, closes the pages underneath.
 - **Only the top page is visible** (`Layer` in `app.tsx`, from `topPage`). Glass buttons at the same
   place in two pages melt into one body, which smears Save over a hidden Edit. A new kind of `Nav`
@@ -280,6 +301,7 @@ pnpm xdc         # build, then pack the root files, data/seed.js and LICENSE (bu
 - The app's research (`README.local.md`, `notes.md`, `sources.md`) is gitignored; real data
   lives in `../_data/<app>/`, never in this public repo.
 - Release step: the app's Snaptic bot entry (`bot.toml`) needs
-  `state_key = "money-tracker-v2"` and `collections = ["accounts", "moves", "groups"]`, and the
-  real seed needs the new shape. Without this nothing syncs.
+  `state_key = "money-tracker-v2"` and `collections = ["accounts", "moves", "groups", "repeats"]`, and the
+  real seed needs the new shape. Without this nothing syncs; without
+  `"repeats"` alone, repeating items stay on the device where they were made.
 - Never `rm -rf`; use `trash`. Never `git push --force`.

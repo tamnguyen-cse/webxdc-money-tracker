@@ -234,7 +234,7 @@ function AccountFields({ draft, set, isNew, locked, errors }: FieldsProps) {
       </Rows>
       <Hint>
         {fund ? "Money set aside for one purpose." : "Money you spend from: a bank, a card, cash."}
-        {locked && " Type and currency are fixed once the account has transactions."}
+        {locked && " Type and currency are fixed once a transaction or a repeating one uses it."}
       </Hint>
       <ColourField value={draft.color} onChange={(color) => set({ color })} />
     </>

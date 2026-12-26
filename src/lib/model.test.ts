@@ -229,6 +229,25 @@ describe("loadState", () => {
   });
 });
 
+describe("repeating items", () => {
+  const item = { id: "r", kind: "spend", every: "month", start: "2026-12-01", next: "2027-01-01" };
+
+  it("reads data and backups without the list as none", () => {
+    expect(parseState({ accounts: [], moves: [] }).repeats).toEqual([]);
+    expect(readBackup({ accounts: [], moves: [] })).toMatchObject({ repeats: [] });
+  });
+
+  it("keeps each item, its texts made safe", () => {
+    const s = parseState({ accounts: [], moves: [], repeats: [item, null, { name: "no id" }] });
+    expect(s.repeats).toEqual([{ ...item, name: "", notes: "" }]);
+  });
+
+  it("counts them when there are any", () => {
+    const s = parseState({ accounts: [], moves: [], repeats: [item] });
+    expect(countsLine(s)).toBe("0 accounts · 0 transactions · 1 repeating · 0 splits");
+  });
+});
+
 describe("backups", () => {
   it("tells an old backup from a new one", () => {
     expect(isOldBackup({ transactions: [], groups: [] })).toBe(true);
