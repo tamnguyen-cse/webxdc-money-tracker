@@ -270,6 +270,39 @@ repeats: [{ id, kind: spend|income|move, name, notes, from?, to?, amount, toAmou
 Notifications while the app is closed, forecasts of future balances, and other intervals, such as
 every two weeks.
 
+## One currency for each record
+
+Added 2026-12-26, approved by the user. People pay in the right currency, and a bank has already
+converted a card payment, so the amount that matters is the one that left the account.
+
+- **Every account, deal, asset and group keeps one currency, and every amount in it is typed in
+  that currency.** "Paid in" and the exchange rate go from the forms of transactions, repeating
+  items, loans, debts, investments and assets. No form there asks for a rate.
+- **A second amount is asked only when a record joins two currencies**: a move between accounts, a
+  deal's entry or an asset's buy, sale or upkeep through an account in another currency, a shared
+  cost likewise, and completing a split into an account in another currency. Both amounts are
+  typed: what left and what arrived. The second starts from the latest rate when there is one, can
+  always be typed over, and must be filled in when there is none.
+- **Shared bills keep "Paid in" and its rate** on an expense: friends pay in different currencies,
+  and their payments do not pass through the user's bank.
+- Totals over several accounts, in the heroes and Summary, are converted to the main currency as
+  before.
+- **A group and its assets share one currency.** Only assets in the group's currency can be put in
+  it. A new asset made in a group takes its currency. A group's currency is fixed once it has an
+  asset or a shared cost, and an asset's while it is in a group.
+
+Data keeps its shape:
+
+- `orig` is no longer written, except on a split's expense. A record that has one keeps it, and its
+  page still shows "As entered". Its editor shows the amount as kept; saving with another amount
+  removes `orig`, which would no longer be true. A formula typed for the original amount goes with
+  it.
+- An asset that is in a group of another currency, from earlier data or by sync, is left out of the
+  group's figures, and the page says how many and why. It is not converted, and it can be taken out.
+
+Approach: remove the choice from the forms and keep the stored shape. Converting old records to drop
+`orig` was not picked: it would erase what was entered and gain nothing on screen.
+
 ## Data
 
 New storage key `money-tracker-v2`. The workspace rule against new keys protects saved records;

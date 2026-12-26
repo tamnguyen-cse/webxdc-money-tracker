@@ -156,8 +156,9 @@ Every figure counts all the group's assets, archived ones included, in the group
   loss that is not there. With no price on any owned asset the row reads "—".
 - **Once nothing is still owned**, that row becomes "Result", Got back − Spent, without "about".
 - The estimate appears on the group's page only: never in a balance, a hero or Summary.
-- An asset in another currency is converted at the latest rate. Without a rate it is left out of
-  every figure, and the page says so. An asset whose buy has not arrived by sync is treated alike.
+- A group and its assets share one currency (`accounts-redesign-requirements.md`, *One currency for
+  each record*). An asset in another one, from earlier data or by sync, is left out of every figure,
+  and the page says so. An asset whose buy has not arrived by sync is treated alike.
 - Upkeep and shared costs count from their date, so ones dated ahead are not in the figures yet.
 - A pawn debt and its interest are not part of the figures, as on an asset's page.
 
@@ -166,12 +167,12 @@ What it offers:
 - "Add asset" is the main button and opens a new asset with the group chosen.
 - ⋯ holds "Add shared cost", "Choose assets" and Delete. Choose assets is a list of tick boxes over
   assets, to put ones already recorded into the group; one that is in another group says so, and
-  ticking it moves it.
+  ticking it moves it. Only assets in the group's currency are listed.
 - **A shared cost is ordinary spending** with the group chosen in place of an asset. It is paid from
   an account, has a category, and counts once in the month's spending. The transaction editor's
   asset picker lists groups too.
 - Name, colour, currency and an optional purpose are edited on its editor page. The currency is
-  fixed once the group has a shared cost.
+  fixed once the group has an asset or a shared cost.
 - **Deleting a group deletes no asset and no transaction.** Its assets become ungrouped and its
   shared costs stay as spending. The alert says so.
 - A group can be archived once it holds nothing still owned. An archived group takes no new assets
