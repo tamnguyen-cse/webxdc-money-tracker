@@ -90,9 +90,14 @@ export function setBalance(
   });
 }
 
-/** True once an amount somewhere is in its currency: a move, upkeep, or a pawn debt of it. */
+/* A move or a repeating item with an amount in the account's, asset's or group's currency. */
+const names = (r: Pick<Move, "from" | "to" | "asset">, id: string): boolean =>
+  r.from === id || r.to === id || r.asset === id;
+
+/** True once an amount somewhere is in its currency: a move, a repeating item, or a pawn debt. */
 export const currencyLocked = (s: AppState, id: string): boolean =>
-  s.moves.some((m) => m.from === id || m.to === id || m.asset === id) ||
+  s.moves.some((m) => names(m, id)) ||
+  s.repeats.some((r) => names(r, id)) ||
   s.accounts.some((a) => a.pawnOf === id);
 
 /* "" or why an account that covers a split in progress has to stay. */
@@ -117,9 +122,11 @@ export function archiveProblem(s: AppState, id: string): string {
 
 export function deleteProblem(s: AppState, id: string): string {
   if (!currencyLocked(s, id)) return coverProblem(s, id);
+  const repeatsOnly = !s.moves.some((m) => names(m, id)) && s.repeats.some((r) => names(r, id));
+  const why = repeatsOnly ? "A repeating transaction uses it" : "It has transactions";
   return accountById(s, id)?.archived
-    ? "It has transactions, so it stays in the archive."
-    : "It has transactions, so it can only be archived.";
+    ? `${why}, so it stays in the archive.`
+    : `${why}, so it can only be archived.`;
 }
 
 function dropDefault(s: AppState, id: string): void {

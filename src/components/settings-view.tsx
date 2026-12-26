@@ -40,10 +40,11 @@ import {
   tell,
 } from "@/ui";
 
-/** How many records use a category: each move once, and each split expense. */
+/** How many records use a category: each move once, each split expense and repeating item. */
 export function usedBy(s: AppState, name: string): number {
   return (
     s.moves.filter((m) => m.category === name || m.parts?.some((p) => p.category === name)).length +
+    s.repeats.filter((r) => r.category === name).length +
     s.groups.reduce((n, g) => n + g.expenses.filter((e) => e.category === name).length, 0)
   );
 }

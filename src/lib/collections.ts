@@ -8,7 +8,14 @@
  */
 
 import { removeAccount } from "@/lib/accounts";
-import { type AssetState, assetById, assetState, assetsOf, upkeepOf } from "@/lib/assets";
+import {
+  type AssetState,
+  assetById,
+  assetState,
+  assetsOf,
+  forgetCostTarget,
+  upkeepOf,
+} from "@/lib/assets";
 import { type Account, type AppState, plural, today } from "@/lib/model";
 import { type Cur, type Rates, convertMinor, minor } from "@/lib/money";
 
@@ -157,10 +164,6 @@ export function setMembers(
 /** Removes the group alone: its assets are in none, and its shared costs stay as spending. */
 export function removeCollection(s: AppState, id: string): void {
   for (const a of membersOf(s, id)) delete a.collection;
-  for (const m of s.moves) {
-    if (m.asset !== id) continue;
-    delete m.asset;
-    if (!m.to) delete m.toAmount;
-  }
+  forgetCostTarget(s, id);
   removeAccount(s, id);
 }

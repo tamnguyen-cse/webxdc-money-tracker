@@ -15,6 +15,8 @@
  * groups: Group[], shared bills the Halvsies way, amounts in the group's `currency`. Person id
  *   "me" is you, in every group. `account` is the wallet or fund that covers one, `completed`
  *   the date it became read-only.
+ * repeats: Repeat[], the repeating transactions. `start` is the date the later ones are counted
+ *   from, `next` the first one not yet handled. A transaction an item made names it in `repeat`.
  * settings: the main currency, the Category list, and the default account's id.
  * `expr` keeps the formula behind an amount ("12+8"); `archived` (ISO date) hides a record.
  */
@@ -166,6 +168,8 @@ export type Move = {
   asset?: string;
   /** The id of the completed split it came from. */
   split?: string;
+  /** The id of the repeating item that made it. */
+  repeat?: string;
   /** Its breakdown by category, in place of `category`. */
   parts?: SharePart[];
   name: string;
@@ -176,10 +180,40 @@ export type Move = {
   expr?: Expr;
 };
 
+export type Every = "week" | "month" | "quarter" | "year";
+export const EVERIES: { value: Every; label: string }[] = [
+  { value: "week", label: "Weekly" },
+  { value: "month", label: "Monthly" },
+  { value: "quarter", label: "Quarterly" },
+  { value: "year", label: "Yearly" },
+];
+
+/** What a transaction holds, how often it comes, and its next date. */
+export type Repeat = Pick<
+  Move,
+  "id" | "name" | "notes" | "from" | "to" | "amount" | "toAmount" | "category" | "asset" | "updated"
+> & {
+  kind: "spend" | "income" | "move";
+  every: Every;
+  start: string;
+  next: string;
+  /** The last date it may fall on. */
+  end?: string;
+  /** Its amount is typed each time; `amount` is the last one. */
+  varies?: true;
+  paused?: true;
+};
+
 export type ListValue = { name: string; color: Colour };
 export type Settings = { currency: Cur; categories: ListValue[]; defaultAccount?: string };
 
-export type AppState = { accounts: Account[]; moves: Move[]; groups: Group[]; settings: Settings };
+export type AppState = {
+  accounts: Account[];
+  moves: Move[];
+  groups: Group[];
+  repeats: Repeat[];
+  settings: Settings;
+};
 
 export const DEFAULT_CATEGORIES: [string, Colour][] = [
   ["Groceries", "green"],
@@ -304,6 +338,13 @@ function cleanGroup(g: Loose, main: Cur): Loose {
   };
 }
 
+/* One whose dates or interval cannot be read stays as it is: `repeatsOf` leaves it out. */
+const cleanRepeat = (r: Loose): Loose => ({
+  ...r,
+  name: String(r.name ?? ""),
+  notes: String(r.notes ?? ""),
+});
+
 /** Outside data (stored, the seed, a backup file) made safe to read; the input is not changed. */
 export function parseState(input: unknown): AppState {
   const s = structuredClone(obj(input));
@@ -317,7 +358,8 @@ export function parseState(input: unknown): AppState {
   const accounts = records(s.accounts).map((a) => cleanAccount(a, currency));
   const moves = records(s.moves).map(cleanMove);
   const groups = arr(s.groups).map((g) => cleanGroup(g, currency));
-  return { accounts, moves, groups, settings } as unknown as AppState;
+  const repeats = records(s.repeats).map(cleanRepeat);
+  return { accounts, moves, groups, repeats, settings } as unknown as AppState;
 }
 
 /** True when a parsed value is this app's data (it has accounts and moves lists). */
@@ -381,7 +423,7 @@ export function plural(n: number, word: string): string {
   return `${n} ${/[^aeiou]y$/.test(word) ? word.slice(0, -1) + "ies" : word + "s"}`;
 }
 
-/** "3 accounts · 12 transactions · 2 splits", with assets and groups when there are any. */
+/** "3 accounts · 12 transactions · 2 splits", with what else there is when there is any. */
 export function countsLine(s: AppState): string {
   const count = (type: AccountType) => s.accounts.filter((a) => a.type === type).length;
   const assets = count("asset");
@@ -391,6 +433,7 @@ export function countsLine(s: AppState): string {
     assets ? plural(assets, "asset") : "",
     collections ? plural(collections, "group") : "",
     plural(s.moves.length, "transaction"),
+    s.repeats.length ? `${s.repeats.length} repeating` : "",
     plural(s.groups.length, "split"),
   ]
     .filter(Boolean)
